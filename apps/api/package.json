@@ -1,0 +1,34 @@
+{
+  "name": "@agentis/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsdown",
+    "start": "node --env-file-if-exists=../../.env dist/index.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=../../.env src/db/seed.ts",
+    "db:reset": "tsx --env-file-if-exists=../../.env src/db/reset.ts && tsx --env-file-if-exists=../../.env src/db/seed.ts",
+    "auth:generate": "auth generate --config src/auth/cli.ts --adapter drizzle --dialect postgresql --output src/db/schema/auth.ts"
+  },
+  "dependencies": {
+    "@agentis/core": "*",
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/hono": "2.0.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "postgres": "3.4.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "auth": "1.7.29",
+    "drizzle-kit": "0.31.11",
+    "tsdown": "0.23.7",
+    "tsx": "4.23.15"
+  }
+}

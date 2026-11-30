@@ -1,0 +1,192 @@
+{
+  "format": "agentis.agent",
+  "version": 2,
+  "savedAt": "2026-11-30T12:00:00.000Z",
+  "app": {
+    "name": "Agentis",
+    "version": "0.1.0"
+  },
+  "workspace": {
+    "id": "ws-1",
+    "name": "Meu time",
+    "description": "Time de revisão e testes",
+    "agents": [
+      {
+        "id": "ag-1",
+        "slug": "revisor-de-codigo",
+        "name": "Revisor de Código",
+        "description": "Revisa PRs e aponta problemas de legibilidade.",
+        "instructions": "Revise o diff com foco em **legibilidade**.\n\n- Aponte nomes ruins\n- Sugira testes",
+        "model": "",
+        "tools": [],
+        "color": "cyan",
+        "icon": "code",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ag-2",
+        "slug": "testador",
+        "name": "Testador",
+        "description": "Escreve e roda testes.",
+        "instructions": "Escreva testes de unidade e rode a suíte.",
+        "model": "sonnet",
+        "tools": [
+          "Read",
+          "Bash"
+        ],
+        "color": "green",
+        "icon": "bug",
+        "position": {
+          "x": 0,
+          "y": 200
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ag-3",
+        "slug": "coordenador",
+        "name": "Coordenador",
+        "description": "Coordenador do time.",
+        "instructions": "Faça o trabalho de Coordenador.",
+        "model": "",
+        "tools": [],
+        "color": "purple",
+        "icon": "bot",
+        "position": {
+          "x": 0,
+          "y": 200
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ag-4",
+        "slug": "lider-de-squad",
+        "name": "Líder de Squad",
+        "description": "Líder de Squad do time.",
+        "instructions": "Faça o trabalho de Líder de Squad.",
+        "model": "",
+        "tools": [],
+        "color": "orange",
+        "icon": "bot",
+        "position": {
+          "x": 0,
+          "y": 400
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ag-5",
+        "slug": "especialista",
+        "name": "Especialista",
+        "description": "Especialista do time.",
+        "instructions": "Faça o trabalho de Especialista.",
+        "model": "",
+        "tools": [],
+        "color": "green",
+        "icon": "bot",
+        "position": {
+          "x": 0,
+          "y": 600
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ag-6",
+        "slug": "executor",
+        "name": "Executor",
+        "description": "Executor do time.",
+        "instructions": "Faça o trabalho de Executor.",
+        "model": "",
+        "tools": [],
+        "color": "pink",
+        "icon": "bot",
+        "position": {
+          "x": 0,
+          "y": 800
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      }
+    ],
+    "skills": [
+      {
+        "id": "sk-1",
+        "slug": "checklist-de-pr",
+        "name": "Checklist de PR",
+        "description": "Use ao revisar um PR.",
+        "instructions": "# Checklist\n\n1. Testes passam\n2. Sem comentários",
+        "files": [
+          {
+            "id": "fl-1",
+            "path": "references/guia.md",
+            "content": "# Guia\n\nTexto de apoio."
+          }
+        ],
+        "position": {
+          "x": 420,
+          "y": 0
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "sk-2",
+        "slug": "padroes-de-teste",
+        "name": "Padrões de teste",
+        "description": "Use ao escrever testes.",
+        "instructions": "Prefira testes pequenos e nomeados pelo comportamento.",
+        "files": [],
+        "position": {
+          "x": 420,
+          "y": 200
+        },
+        "createdAt": "2026-11-30T12:00:00.000Z",
+        "updatedAt": "2026-11-30T12:00:00.000Z"
+      }
+    ],
+    "links": [
+      {
+        "id": "ln-1",
+        "agentId": "ag-1",
+        "skillId": "sk-1",
+        "createdAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ln-2",
+        "agentId": "ag-2",
+        "skillId": "sk-1",
+        "createdAt": "2026-11-30T12:00:00.000Z"
+      },
+      {
+        "id": "ln-3",
+        "agentId": "ag-2",
+        "skillId": "sk-2",
+        "createdAt": "2026-11-30T12:00:00.000Z"
+      }
+    ],
+    "delegations": [
+      {
+        "id": "dl-1",
+        "fromAgentId": "ag-3",
+        "toAgentId": "ag-3",
+        "createdAt": "2026-11-30T12:00:00.000Z"
+      }
+    ],
+    "viewport": {
+      "x": 10,
+      "y": 20,
+      "zoom": 1
+    },
+    "createdAt": "2026-11-30T12:00:00.000Z",
+    "updatedAt": "2026-11-30T12:00:00.000Z"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@agentis/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./agent-file": "./src/agent-file/index.ts",
+    "./commands": "./src/commands/index.ts",
+    "./contract": "./src/contract/index.ts",
+    "./export": "./src/export/index.ts",
+    "./layout": "./src/layout/index.ts",
+    "./testing": "./src/testing.ts",
+    "./fixtures/*": "./src/agent-file/fixtures/*"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "smol-toml": "^1.9.1",
+    "yaml": "^2.9.1"
+  }
+}

@@ -1,0 +1,53 @@
+import type { Database } from './db/client'
+import type { Env } from './env'
+import type { Logger } from './logger'
+import type { Mailer } from './mail/mailer'
+import { createMcpTokenService, type McpTokenService } from './mcp-tokens/service'
+import {
+  allowAllRateLimiter,
+  createPostgresRateLimiter,
+  type RateLimiter,
+} from './security/rateLimit'
+import { createClientIpResolver, type ClientIpResolver } from './security/clientIp'
+import { createWorkflowEvents, type WorkflowEvents } from './workflows/events'
+import { createWorkflowService, type WorkflowService } from './workflows/service'
+
+export interface AppDeps {
+  env: Env
+  db: Database
+  logger: Logger
+  mailer: Mailer
+  rateLimitEnabled: boolean
+  clientIp?: ClientIpResolver
+  events?: WorkflowEvents
+}
+
+export interface Services {
+  env: Env
+  db: Database
+  logger: Logger
+  mailer: Mailer
+  events: WorkflowEvents
+  limiter: RateLimiter
+  authLimiter: RateLimiter | null
+  clientIp: ClientIpResolver
+  workflows: WorkflowService
+  mcpTokens: McpTokenService
+}
+
+export function createServices(deps: AppDeps): Services {
+  const events = deps.events ?? createWorkflowEvents()
+  const authLimiter = deps.rateLimitEnabled ? createPostgresRateLimiter(deps.db) : null
+  return {
+    env: deps.env,
+    db: deps.db,
+    logger: deps.logger,
+    mailer: deps.mailer,
+    events,
+    limiter: authLimiter ?? allowAllRateLimiter,
+    authLimiter,
+    clientIp: deps.clientIp ?? createClientIpResolver(deps.env),
+    workflows: createWorkflowService({ db: deps.db, events }),
+    mcpTokens: createMcpTokenService(deps.db),
+  }
+}

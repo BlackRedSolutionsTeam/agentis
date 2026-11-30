@@ -1,0 +1,1223 @@
+.canvas-root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+
+.canvas-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 50% 45% at 15% 20%, rgb(34 211 238 / 0.07), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 85% 80%, rgb(167 139 250 / 0.07), transparent 70%),
+    var(--color-canvas);
+}
+
+.canvas-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.canvas-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.45) 100%);
+}
+
+.react-flow.canvas-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: transparent;
+  --xy-selection-background-color: rgb(103 232 249 / 0.08);
+  --xy-selection-border: 1px solid rgb(103 232 249 / 0.5);
+  background: transparent;
+}
+
+.canvas-flow .react-flow__node {
+  outline: none;
+}
+
+.canvas-flow .react-flow__node:focus-visible .node {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+.canvas-flow .react-flow__edge:focus-visible {
+  outline: none;
+}
+
+.canvas-flow .react-flow__edge:focus-visible .energy-rail {
+  --e-rail-w: 2.4;
+  --e-rail-o: 1;
+}
+
+.canvas-flow .react-flow__edge-path {
+  cursor: pointer;
+}
+
+.node-enter {
+  position: relative;
+}
+
+.node {
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
+  --accent-line: color-mix(in oklab, var(--accent) 38%, var(--color-border));
+  --accent-glow: color-mix(in oklab, var(--accent) 45%, transparent);
+  --glow-hover: 0 0 26px -6px var(--accent-glow);
+  --glow-select: 0 0 0 1px var(--accent), 0 0 34px -4px var(--accent-glow);
+  position: relative;
+  border: 1px solid var(--accent-line);
+  background: linear-gradient(180deg, var(--color-surface-3), var(--color-surface-2));
+  box-shadow: var(--shadow-node);
+  color: var(--color-text);
+  cursor: grab;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease),
+    --accent var(--dur) var(--ease);
+}
+
+.node[data-kind='agent'] {
+  width: 248px;
+  border-radius: var(--r-node-agent);
+}
+
+.node[data-kind='skill'] {
+  width: 248px;
+  border-radius: var(--r-node-skill);
+}
+
+.node:hover {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--color-border));
+  box-shadow: var(--shadow-node), var(--glow-hover);
+  transform: translateY(-1px);
+}
+
+.node:active {
+  transform: scale(0.985);
+  transition-duration: 0ms;
+}
+
+.node.is-selected {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-node), var(--glow-select);
+}
+
+.node.is-dragging {
+  cursor: grabbing;
+  will-change: transform;
+  box-shadow:
+    0 24px 48px -12px rgb(0 0 0 / 0.7),
+    var(--glow-select);
+}
+
+.node.has-error {
+  border-color: var(--color-err);
+}
+
+.node-sweep {
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: node-fade-in var(--dur) var(--ease) both;
+}
+
+.node-sweep i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 140%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(from 0deg, transparent 0 70%, var(--accent) 100%);
+  will-change: transform;
+  animation: node-sweep 3.2s linear infinite;
+}
+
+@keyframes node-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.node[data-conn='candidate']::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: calc(var(--r-node-agent) + 6px);
+  border: 1.5px dashed var(--color-skill);
+  pointer-events: none;
+  animation:
+    node-candidate 1.2s ease-in-out infinite,
+    node-fade-in var(--dur-fast) var(--ease);
+}
+
+.node[data-conn='valid'] {
+  border-color: var(--color-ok);
+  box-shadow:
+    var(--shadow-node),
+    0 0 0 2px var(--color-ok),
+    0 0 28px -4px var(--color-ok);
+}
+
+.node[data-conn='invalid'] {
+  border-color: var(--color-err);
+  box-shadow:
+    var(--shadow-node),
+    0 0 0 2px var(--color-err);
+  opacity: 0.5;
+  animation: node-shake 240ms var(--ease) 1;
+}
+
+@keyframes node-candidate {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes node-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes node-shake {
+  20% {
+    transform: translateX(-3px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+
+.node-conn-label {
+  position: absolute;
+  left: 50%;
+  top: -28px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-strong);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: node-fade-in var(--dur-fast) var(--ease);
+}
+
+.node[data-conn='valid'] .node-conn-label {
+  color: var(--color-ok);
+}
+
+.node[data-conn='invalid'] .node-conn-label {
+  color: var(--color-err);
+}
+
+.node-materialize,
+.node-ping {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1.5px solid var(--accent);
+  pointer-events: none;
+}
+
+.node-materialize {
+  animation: node-materialize 500ms var(--ease) both;
+}
+
+.node-ping {
+  animation: node-ping 500ms var(--ease) both;
+}
+
+@keyframes node-materialize {
+  from {
+    transform: scale(0.8);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes node-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+.node-error {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+}
+
+.node-error-badge {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-err);
+  color: var(--color-on-accent);
+  box-shadow: 0 0 0 3px var(--color-canvas);
+  animation: badge-in var(--dur) var(--ease) both;
+}
+
+@keyframes badge-in {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1) translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.node-handle {
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: crosshair;
+}
+
+.node-handle::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--color-surface-1);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  transition:
+    transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.node-handle:hover::before,
+.node-handle.connectingfrom::before {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--accent) 28%, transparent);
+}
+
+.node-handle.connectingto.valid::before {
+  border-color: var(--color-ok);
+  transform: scale(1.25);
+}
+
+.node-handle.connectingto:not(.valid)::before {
+  border-color: var(--color-err);
+}
+
+.node-handle.is-lonely::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  pointer-events: none;
+  animation: handle-breathe 2.4s ease-in-out infinite;
+}
+
+.node-handle.is-ping {
+  animation: handle-ping 500ms var(--ease) both;
+}
+
+@keyframes handle-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.2;
+  }
+}
+
+@keyframes handle-ping {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 16px transparent;
+  }
+}
+
+.agent-body {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  transition: box-shadow var(--dur) var(--ease);
+}
+
+.node.is-selected .agent-avatar {
+  box-shadow: 0 0 18px -2px var(--accent-glow);
+}
+
+.node-title {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-chip {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--color-text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-height: 2.9em;
+}
+
+.agent-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.agent-pill {
+  color: var(--color-text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.agent-dots {
+  display: flex;
+  align-items: center;
+}
+
+.agent-dots i {
+  width: 14px;
+  height: 14px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--color-skill);
+  box-shadow: 0 0 0 2px var(--color-surface-2);
+}
+
+.agent-dots b {
+  margin-left: 6px;
+  color: var(--color-text-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.skill-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding-block: 6px;
+  padding-inline: 12px;
+}
+
+.skill-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--color-skill);
+}
+
+.skill-title {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  font-size: 14px;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.skill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-surface-1);
+  color: var(--color-text-2);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.skill-badge.is-orphan {
+  color: var(--color-warn);
+  border: 1px solid color-mix(in oklab, var(--color-warn) 40%, transparent);
+}
+
+.energy-edge path {
+  fill: none;
+  stroke-linecap: round;
+  transition:
+    stroke-width var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.energy-edge {
+  transition: opacity var(--dur) var(--ease);
+}
+
+.energy-glow {
+  stroke-width: var(--e-glow-w, 7);
+  opacity: var(--e-glow-o, 0.12);
+}
+
+.energy-rail {
+  stroke-width: var(--e-rail-w, 1.5);
+  opacity: var(--e-rail-o, 0.5);
+}
+
+.energy-dash {
+  stroke-width: 2;
+  stroke-dasharray: 3 21;
+  opacity: var(--e-dash-o, 0.7);
+  animation: energy-flow var(--energy-dash-dur, 600ms) linear infinite;
+}
+
+@keyframes energy-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.energy-edge[data-intensity='related'] {
+  --e-glow-o: 0.3;
+  --e-glow-w: 9;
+  --e-rail-w: 2;
+  --e-rail-o: 0.8;
+  --e-dash-o: 1;
+}
+
+.energy-edge[data-intensity='selected'] {
+  --e-glow-o: 0.45;
+  --e-glow-w: 11;
+  --e-rail-w: 2.4;
+  --e-rail-o: 1;
+  --e-dash-o: 1;
+}
+
+.energy-edge[data-intensity='dimmed'] {
+  opacity: 0.28;
+}
+
+.energy-edge[data-fresh] .energy-rail {
+  stroke-dasharray: 1;
+  animation: energy-draw var(--dur-energy-create) var(--ease) both;
+}
+
+.energy-edge[data-fresh] .energy-dash,
+.energy-edge[data-fresh] .energy-comet {
+  animation: energy-appear 300ms var(--ease) 400ms both;
+}
+
+.energy-edge[data-fresh] .energy-dash {
+  animation:
+    energy-appear 300ms var(--ease) 400ms both,
+    energy-flow var(--energy-dash-dur, 600ms) linear infinite;
+}
+
+@keyframes energy-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes energy-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.energy-edge[data-leaving] .energy-rail {
+  stroke-dasharray: 1;
+  animation: energy-draw 200ms var(--ease-exit) reverse both;
+}
+
+.energy-edge[data-leaving] .energy-dash,
+.energy-edge[data-leaving] .energy-comet,
+.energy-edge[data-leaving] .energy-glow,
+.energy-edge[data-leaving] .energy-end {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-exit);
+}
+
+.energy-edge[data-fx='off'][data-fresh] .energy-rail {
+  stroke-dasharray: none;
+  animation: energy-appear 150ms var(--ease) both;
+}
+
+.energy-end {
+  opacity: 0.9;
+}
+
+.energy-edge[data-fx='off'] .energy-end,
+.energy-edge[data-fx='low'] .energy-end {
+  opacity: 1;
+}
+
+[data-fx-paused] .energy-dash,
+[data-fx-paused] .node-sweep i,
+[data-fx-paused] .energy-conn path,
+[data-fx-paused] .node-handle.is-lonely::after {
+  animation-play-state: paused;
+}
+
+.energy-conn path {
+  fill: none;
+  stroke-linecap: round;
+  stroke: currentColor;
+}
+
+.energy-conn-glow {
+  stroke-width: 8;
+  opacity: 0.14;
+}
+
+.energy-conn-dash {
+  stroke-width: 2;
+  stroke-dasharray: 6 8;
+  animation: conn-flow 500ms linear infinite;
+}
+
+.energy-conn[data-reverse] .energy-conn-dash {
+  animation-direction: reverse;
+}
+
+@keyframes conn-flow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+.energy-conn-tip {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: conn-tip 700ms ease-in-out infinite;
+}
+
+@keyframes conn-tip {
+  50% {
+    transform: scale(1.35);
+  }
+}
+
+.energy-conn[data-state='valid'] {
+  color: var(--color-ok) !important;
+}
+
+.energy-conn[data-state='valid'] .energy-conn-dash {
+  stroke-dasharray: none;
+  animation: none;
+}
+
+.energy-conn[data-state='valid'] .energy-conn-glow {
+  opacity: 0.28;
+}
+
+.energy-conn[data-state='invalid'] {
+  color: var(--color-err) !important;
+}
+
+.energy-conn[data-state='invalid'] .energy-conn-tip {
+  animation: none;
+}
+
+.edge-delete {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-3);
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.edge-delete:hover {
+  background: var(--color-err);
+  color: var(--color-on-accent);
+}
+
+.edge-delete:active {
+  transform: scale(0.94);
+  transition-duration: 0ms;
+}
+
+.canvas-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 56px;
+  padding: 0 8px;
+  border-radius: 28px;
+  background: rgb(14 20 34 / 0.94);
+  box-shadow: var(--shadow-float);
+  translate: -50% 0;
+}
+
+.dock-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.dock-item:hover {
+  background: var(--color-surface-3);
+}
+
+.dock-plus {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  color: var(--color-text);
+}
+
+.dock-separator {
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--color-border-strong);
+}
+
+.canvas-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  background: rgb(14 20 34 / 0.94);
+  box-shadow: var(--shadow-float);
+}
+
+.canvas-minimap {
+  display: none;
+  margin-left: 72px;
+  transition:
+    opacity var(--dur) var(--ease),
+    visibility 0s linear 0s;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+  overflow: hidden;
+}
+
+@media (min-width: 1100px) {
+  .canvas-minimap {
+    display: block;
+  }
+}
+
+.canvas-minimap.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-exit),
+    visibility 0s linear var(--dur-fast);
+}
+
+.empty-state {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 72px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.empty-state > * {
+  pointer-events: auto;
+}
+
+.empty-demo {
+  position: relative;
+  width: 420px;
+  height: 140px;
+  margin-bottom: 16px;
+  pointer-events: none;
+}
+
+.ghost-node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1.5px dashed var(--color-border-strong);
+  background: rgb(19 27 46 / 0.5);
+  opacity: 0.6;
+}
+
+.ghost-node span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+}
+
+.ghost-agent {
+  left: 0;
+  top: 20px;
+  width: 148px;
+  height: 72px;
+  border-radius: var(--r-node-agent);
+}
+
+.ghost-skill {
+  left: 300px;
+  top: 66px;
+  width: 120px;
+  height: 44px;
+  border-radius: var(--r-node-skill);
+}
+
+.empty-wire {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+@keyframes energy-glow-breathe {
+  from {
+    opacity: calc(var(--e-glow-o, 0.12) * 0.55);
+  }
+  to {
+    opacity: var(--e-glow-o, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node-sweep i,
+  .node-handle.is-lonely::after,
+  .energy-dash,
+  .energy-conn-dash,
+  .energy-conn-tip,
+  .node[data-conn='candidate']::before {
+    animation: none;
+  }
+
+  .node-sweep i {
+    transform: none;
+    background: var(--accent);
+    opacity: 0.55;
+  }
+
+  .energy-edge .energy-glow {
+    animation: energy-glow-breathe 3.2s ease-in-out infinite alternate !important;
+  }
+}
+
+:root[data-motion='reduced'] {
+  .node-sweep i,
+  .node-handle.is-lonely::after,
+  .energy-dash,
+  .energy-conn-dash,
+  .energy-conn-tip,
+  .node[data-conn='candidate']::before {
+    animation: none;
+  }
+
+  .node-sweep i {
+    transform: none;
+    background: var(--accent);
+    opacity: 0.55;
+  }
+
+  .energy-edge .energy-glow {
+    animation: energy-glow-breathe 3.2s ease-in-out infinite alternate !important;
+  }
+}
+
+.agent-role {
+  display: flex;
+  align-items: center;
+  min-height: 18px;
+  margin-bottom: -2px;
+}
+
+.node[data-role='orchestrator'] {
+  outline: 1px solid color-mix(in oklab, var(--accent) 35%, transparent);
+  outline-offset: 4px;
+}
+
+.node[data-flavor='delegation'][data-conn='candidate']::before {
+  border-color: var(--color-delegate);
+}
+
+.node[data-conn='valid'][data-warn] {
+  border-color: var(--color-warn);
+  box-shadow:
+    var(--shadow-node),
+    0 0 0 2px var(--color-warn),
+    0 0 28px -4px var(--color-warn);
+}
+
+.node[data-conn='valid'][data-warn] .node-conn-label {
+  color: var(--color-warn);
+}
+
+.node-handle.is-entry::before {
+  opacity: 0.4;
+  border-color: var(--color-delegate);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-delegate) 30%, transparent);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
+.node:hover .node-handle.is-entry::before,
+.node[data-conn='candidate'] .node-handle.is-entry::before,
+.node[data-conn='valid'] .node-handle.is-entry::before,
+.node-handle.is-entry.connectingto::before,
+.node-handle.is-entry.connectingfrom::before {
+  opacity: 1;
+  transform: scale(1.2);
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--color-delegate) 26%, transparent);
+}
+
+.energy-edge[data-variant='delegation'] .energy-glow {
+  --e-glow-w: 8;
+}
+
+.energy-edge[data-variant='delegation'] .energy-rail {
+  stroke-width: calc(var(--e-rail-w, 1.5) * 2.6);
+  opacity: calc(var(--e-rail-o, 0.5) + 0.05);
+}
+
+.energy-edge[data-variant='delegation'] .energy-core {
+  stroke: var(--color-canvas);
+  stroke-width: calc(var(--e-rail-w, 1.5) * 1.2);
+  opacity: 1;
+}
+
+.energy-edge[data-variant='delegation'][data-intensity='selected'] .energy-core {
+  stroke: color-mix(in oklab, var(--color-delegate) 38%, var(--color-canvas));
+}
+
+.energy-edge[data-variant='delegation'] .energy-dash {
+  stroke-width: 1.5;
+  stroke-dasharray: 2 14;
+  animation-name: energy-flow-delegation;
+}
+
+.energy-edge[data-variant='delegation'][data-fresh] .energy-dash {
+  animation:
+    energy-appear 300ms var(--ease) 400ms both,
+    energy-flow-delegation var(--energy-dash-dur, 600ms) linear infinite;
+}
+
+@keyframes energy-flow-delegation {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+.energy-arrow {
+  fill: none;
+  stroke: none;
+  opacity: 0.95;
+}
+
+.energy-edge[data-fresh] .energy-core {
+  stroke-dasharray: 1;
+  animation: energy-draw var(--dur-energy-create) var(--ease) both;
+}
+
+.energy-edge[data-fresh] .energy-arrow {
+  animation: energy-appear 300ms var(--ease) 400ms both;
+}
+
+.energy-edge[data-leaving] .energy-core {
+  stroke-dasharray: 1;
+  animation: energy-draw 200ms var(--ease-exit) reverse both;
+}
+
+.energy-edge[data-leaving] .energy-arrow {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-exit);
+}
+
+.energy-edge[data-fx='off'][data-fresh] .energy-core {
+  stroke-dasharray: none;
+  animation: energy-appear 150ms var(--ease) both;
+}
+
+.energy-edge[data-cycle] .energy-glow,
+.energy-edge[data-cycle] .energy-rail {
+  stroke: var(--color-warn);
+}
+
+.energy-edge[data-cycle] .energy-arrow-head {
+  fill: var(--color-warn) !important;
+}
+
+.energy-edge[data-cycle] .energy-glow {
+  animation: energy-glow-breathe 2.4s ease-in-out infinite alternate;
+}
+
+.edge-cycle-chip {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--color-warn) 55%, transparent);
+  background: var(--color-surface-3);
+  color: var(--color-warn);
+  pointer-events: none;
+  animation: node-fade-in var(--dur) var(--ease) both;
+}
+
+.energy-conn[data-kind='delegation'] {
+  color: var(--color-delegate) !important;
+}
+
+.energy-conn[data-kind='delegation'] .energy-conn-glow {
+  stroke-width: 10;
+}
+
+.energy-conn[data-kind='delegation'] .energy-conn-dash {
+  stroke-width: 3;
+  stroke-dasharray: 2 9;
+}
+
+.energy-conn[data-kind='delegation'][data-state='valid'] {
+  color: var(--color-ok) !important;
+}
+
+.energy-conn[data-kind='delegation'][data-state='invalid'] {
+  color: var(--color-err) !important;
+}
+
+.drop-line {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.drop-ghost {
+  position: absolute;
+  z-index: 24;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--r-node-agent);
+  background: rgb(19 27 46 / 0.5);
+  pointer-events: none;
+  transition:
+    width var(--dur-fast) var(--ease),
+    height var(--dur-fast) var(--ease);
+}
+
+.drop-ghost.is-skill {
+  border-radius: var(--r-node-skill);
+}
+
+.drop-menu {
+  position: absolute;
+  z-index: 30;
+  padding: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: rgb(14 20 34 / 0.97);
+  box-shadow: var(--shadow-float);
+}
+
+.drop-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.drop-item:hover,
+.drop-item:focus-visible {
+  background: var(--color-surface-3);
+}
+
+.drop-item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.drop-item:active {
+  transform: scale(0.98);
+  transition-duration: 0ms;
+}
+
+.drop-item-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--color-surface-2);
+  color: var(--color-delegate);
+}
+
+.drop-item-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.drop-item-hint {
+  display: block;
+  color: var(--color-text-3);
+  font-size: 11px;
+}
+
+.drop-footer {
+  margin: 4px 8px 2px;
+  color: var(--color-text-3);
+  font-size: 11px;
+}
+
+[data-fx-paused] .energy-edge[data-cycle] .energy-glow {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .energy-edge[data-variant='delegation'] .energy-dash {
+    animation: none;
+  }
+}
+
+:root[data-motion='reduced'] {
+  .energy-edge[data-variant='delegation'] .energy-dash {
+    animation: none;
+  }
+}
+
+.agent-description,
+.agent-foot,
+.skill-body .node-chip {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.canvas-root[data-far] :is(.agent-description, .agent-foot, .skill-body .node-chip) {
+  opacity: 0;
+}

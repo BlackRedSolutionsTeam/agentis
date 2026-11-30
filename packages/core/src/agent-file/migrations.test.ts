@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import {
+  lowestVersion,
+  migrateEnvelope,
+  MigrationError,
+  migrations,
+  type MigrationTable,
+} from './migrations'
+import { parseAgentFile } from './parseAgentFile'
+import completo from './fixtures/v1-completo.agent?raw'
+
+interface Envelope {
+  version: number
+  workspace: Record<string, unknown>
+  [key: string]: unknown
+}
+
+function asV0(): string {
+  const envelope = JSON.parse(completo) as Envelope
+  const { name, ...rest } = envelope.workspace
+  return JSON.stringify({
+    ...envelope,
+    version: 0,
+    workspace: { ...rest, title: name },
+  })
+}
+
+const v0ToV1: MigrationTable = {
+  0: (input) => {
+    const workspace = input.workspace as Record<string, unknown>
+    const { title, ...rest } = workspace
+    return { ...input, workspace: { ...rest, name: title } }
+  },
+}
+
+const v0ToCurrent: MigrationTable = { ...migrations, ...v0ToV1 }
+
+describe('migrateEnvelope', () => {
+  it('aplica a cadeia de v0 até a atual e sobe a versão a cada passo', () => {
+    const migrated = migrateEnvelope(JSON.parse(asV0()) as Envelope, 0, 1, v0ToV1)
+    expect(migrated.version).toBe(1)
+    expect((migrated.workspace as { name: string }).name).toBe('Meu time')
+  })
+
+  it('encadeia vários passos', () => {
+    const table: MigrationTable = {
+      1: (input) => ({ ...input, trail: 'a' }),
+      2: (input) => ({ ...input, trail: `${String(input.trail)}b` }),
+    }
+    const result = migrateEnvelope({ version: 1 }, 1, 3, table)
+    expect(result).toMatchObject({ version: 3, trail: 'ab' })
+  })
+
+  it('falha com MigrationError quando falta o passo ou o passo lança', () => {
+    expect(() => migrateEnvelope({}, 0, 1, {})).toThrow(MigrationError)
+    const broken: MigrationTable = {
+      0: () => {
+        throw new Error('quebrou')
+      },
+    }
+    expect(() => migrateEnvelope({}, 0, 1, broken)).toThrow('quebrou')
+  })
+})
+
+describe('migração v1 para v2', () => {
+  it('acrescenta delegations vazio sem alterar o resto', () => {
+    const v1 = JSON.parse(completo) as Envelope
+    const migrated = migrateEnvelope(v1, 1, 2, migrations)
+    expect(migrated.version).toBe(2)
+    expect(migrated.workspace).toEqual({ ...v1.workspace, delegations: [] })
+  })
+
+  it('deixa passar um workspace inválido para o schema acusar', () => {
+    const migrated = migrateEnvelope({ workspace: 'x' }, 1, 2, migrations)
+    expect(migrated.workspace).toBe('x')
+    const result = parseAgentFile(
+      JSON.stringify({ format: 'agentis.agent', version: 1, workspace: 'x' }),
+    )
+    expect(!result.ok && result.errors.map((error) => error.message)).toContain(
+      'workspace: tipo de valor inválido.',
+    )
+  })
+
+  it('o arquivo v1 congelado chega à v2 sem perda', () => {
+    const result = parseAgentFile(completo)
+    expect(result.ok && result.migratedFrom).toBe(1)
+    expect(result.ok && result.workspace.links).toHaveLength(3)
+    expect(result.ok && result.workspace.delegations).toEqual([])
+  })
+})
+
+describe('parseAgentFile com migração', () => {
+  it('migra uma v0 fictícia sem perder dados e informa a versão de origem', () => {
+    const result = parseAgentFile(asV0(), undefined, { migrations: v0ToCurrent })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.migratedFrom).toBe(0)
+    const original = parseAgentFile(completo)
+    expect(original.ok && result.workspace).toEqual(original.ok && original.workspace)
+  })
+
+  it('sem a migração registrada a v0 é inválida', () => {
+    expect(parseAgentFile(asV0())).toMatchObject({
+      ok: false,
+      errors: [{ code: 'versao-invalida' }],
+    })
+  })
+
+  it('converte exceção da migração em erro legível', () => {
+    const table: MigrationTable = {
+      0: () => {
+        throw new Error('campo sumiu')
+      },
+    }
+    const result = parseAgentFile(asV0(), undefined, { migrations: table })
+    expect(result).toMatchObject({ ok: false, errors: [{ code: 'migracao-falhou' }] })
+    expect(!result.ok && result.errors[0]?.message).toBe(
+      'Não foi possível atualizar o arquivo da versão 0 para a 1: campo sumiu.',
+    )
+  })
+
+  it('valida o resultado da migração contra o schema atual', () => {
+    const table: MigrationTable = { 0: (input) => input }
+    const result = parseAgentFile(asV0(), undefined, { migrations: table })
+    expect(result.ok).toBe(false)
+  })
+
+  it('calcula a menor versão aceita', () => {
+    expect(lowestVersion({}, 2)).toBe(2)
+    expect(lowestVersion(v0ToV1, 2)).toBe(0)
+    expect(lowestVersion(migrations, 2)).toBe(1)
+  })
+})

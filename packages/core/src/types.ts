@@ -1,0 +1,154 @@
+export const AGENT_COLORS = [
+  'red',
+  'blue',
+  'green',
+  'yellow',
+  'purple',
+  'orange',
+  'pink',
+  'cyan',
+] as const
+export type AgentColor = (typeof AGENT_COLORS)[number]
+
+export const AGENT_ICONS = [
+  'bot',
+  'brain',
+  'sparkles',
+  'code',
+  'shield-check',
+  'search',
+  'pen-tool',
+  'database',
+  'server',
+  'bug',
+  'rocket',
+  'book-open',
+  'message-square',
+  'git-branch',
+  'terminal',
+  'palette',
+  'chart-line',
+  'file-text',
+  'wrench',
+  'globe',
+  'lock',
+  'cpu',
+  'zap',
+  'compass',
+] as const
+export type AgentIcon = (typeof AGENT_ICONS)[number]
+
+export const EXPORT_TARGET_IDS = ['claude-code', 'codex', 'cursor', 'gemini-cli'] as const
+export type ExportTargetId = (typeof EXPORT_TARGET_IDS)[number]
+
+export type Id = string
+
+export interface Position {
+  x: number
+  y: number
+}
+
+export interface Viewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+export interface Agent {
+  id: Id
+  slug: string
+  name: string
+  description: string
+  instructions: string
+  model: string
+  tools: string[]
+  color: AgentColor
+  icon: AgentIcon
+  position: Position
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SkillFile {
+  id: Id
+  path: string
+  content: string
+}
+
+export interface Skill {
+  id: Id
+  slug: string
+  name: string
+  description: string
+  instructions: string
+  files: SkillFile[]
+  position: Position
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Link {
+  id: Id
+  agentId: Id
+  skillId: Id
+  createdAt: string
+}
+
+export interface Delegation {
+  id: Id
+  fromAgentId: Id
+  toAgentId: Id
+  createdAt: string
+}
+
+export type AgentRole = 'orchestrator' | 'subagent' | 'agent'
+
+export interface Workspace {
+  id: Id
+  name: string
+  description: string
+  agents: Agent[]
+  skills: Skill[]
+  links: Link[]
+  delegations: Delegation[]
+  viewport: Viewport
+  createdAt: string
+  updatedAt: string
+}
+
+export interface WorkspaceSummary {
+  id: Id
+  name: string
+  agentCount: number
+  skillCount: number
+  linkCount: number
+  delegationCount: number
+  updatedAt: string
+}
+
+export type IssueSeverity = 'error' | 'warning'
+
+export type IssueCode =
+  | 'description-missing'
+  | 'instructions-missing'
+  | 'skill-too-long'
+  | 'skill-orphan'
+  | 'agent-too-many-skills'
+  | 'slug-duplicated'
+  | 'limit-exceeded'
+  | 'delegation-cycle'
+  | 'delegation-too-deep'
+  | 'workspace-empty'
+
+export interface IssueTarget {
+  kind: 'agent' | 'skill' | 'workspace'
+  id: Id
+  field?: string
+}
+
+export interface Issue {
+  code: IssueCode
+  severity: IssueSeverity
+  message: string
+  target: IssueTarget
+}

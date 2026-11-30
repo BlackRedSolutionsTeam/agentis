@@ -1,0 +1,153 @@
+import { z } from 'zod'
+
+const thumbNode = z.object({
+  x: z.number(),
+  y: z.number(),
+  kind: z.enum(['agent', 'skill']),
+})
+
+const thumbEdge = z.object({
+  from: z.number().int(),
+  to: z.number().int(),
+  kind: z.enum(['skill', 'delegation']),
+})
+
+export const THUMBNAIL_SCALE = 1000
+
+export const thumbnailSchema = z.object({
+  nodes: z.array(thumbNode),
+  edges: z.array(thumbEdge),
+})
+
+export type Thumbnail = z.infer<typeof thumbnailSchema>
+export type ThumbNode = z.infer<typeof thumbNode>
+export type ThumbEdge = z.infer<typeof thumbEdge>
+
+export const editSourceSchema = z.enum(['web', 'mcp', 'import'])
+export type EditSource = z.infer<typeof editSourceSchema>
+
+export const workflowSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().default(''),
+  agentCount: z.number().int(),
+  skillCount: z.number().int(),
+  linkCount: z.number().int(),
+  delegationCount: z.number().int().default(0),
+  revision: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  lastEditSource: editSourceSchema.default('web'),
+  thumbnail: thumbnailSchema.nullable().catch(null),
+})
+
+export type WorkflowSummary = z.infer<typeof workflowSummarySchema>
+
+export const storageUsageSchema = z.object({
+  bytes: z.number(),
+  limitBytes: z.number(),
+})
+
+export type StorageUsage = z.infer<typeof storageUsageSchema>
+
+export const workflowListSchema = z.object({
+  usage: storageUsageSchema.optional(),
+  items: z.array(workflowSummarySchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+})
+
+export type WorkflowList = z.infer<typeof workflowListSchema>
+
+export const workflowDetailSchema = z.object({
+  id: z.string(),
+  revision: z.number().int(),
+  updatedAt: z.string(),
+  document: z.unknown(),
+  migratedFrom: z.number().int().optional(),
+})
+
+export type WorkflowDetail = z.infer<typeof workflowDetailSchema>
+
+export const workflowHeadSchema = z.object({
+  revision: z.number().int(),
+  updatedAt: z.string(),
+  lastEditSource: editSourceSchema.default('web'),
+})
+
+export type WorkflowHead = z.infer<typeof workflowHeadSchema>
+
+export const saveResultSchema = z.object({
+  revision: z.number().int(),
+  updatedAt: z.string(),
+  summary: workflowSummarySchema.optional(),
+})
+
+export type SaveResult = z.infer<typeof saveResultSchema>
+
+export const importResultSchema = z.object({
+  summary: workflowSummarySchema,
+  migratedFrom: z.number().int().optional(),
+})
+
+export type ImportResult = z.infer<typeof importResultSchema>
+
+export const WORKFLOW_SORTS = ['updated', 'created', 'name'] as const
+export type WorkflowSort = (typeof WORKFLOW_SORTS)[number]
+export type SortOrder = 'asc' | 'desc'
+
+export const configSchema = z.object({
+  providers: z.object({ google: z.boolean(), github: z.boolean() }),
+  mcpUrl: z.string(),
+  limits: z.object({ storageBytesPerUser: z.number(), workflowsPerUser: z.number() }).optional(),
+  emailVerificationRequired: z.boolean().default(false),
+  password: z
+    .object({ minLength: z.number().int(), maxLength: z.number().int() })
+    .default({ minLength: 8, maxLength: 128 }),
+})
+
+export type AppConfig = z.infer<typeof configSchema>
+
+export const TOKEN_SCOPES = ['read', 'write'] as const
+export type TokenScope = (typeof TOKEN_SCOPES)[number]
+
+export const TOKEN_VALIDITIES = [7, 30, 90, 365] as const
+export type TokenValidity = (typeof TOKEN_VALIDITIES)[number]
+
+export const mcpTokenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  prefix: z.string(),
+  scope: z.enum(TOKEN_SCOPES),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  lastUsedClient: z.string().nullable().default(null),
+})
+
+export type McpToken = z.infer<typeof mcpTokenSchema>
+
+export const mcpTokenListSchema = z.object({ items: z.array(mcpTokenSchema) })
+
+export const mcpTokenCreatedSchema = z.object({ token: z.string(), item: mcpTokenSchema })
+
+export type McpTokenCreated = z.infer<typeof mcpTokenCreatedSchema>
+
+export const revisionConflictSchema = z.object({
+  revision: z.number().int(),
+  updatedAt: z.string(),
+  lastEditSource: editSourceSchema.default('web'),
+})
+
+export type RevisionConflict = z.infer<typeof revisionConflictSchema>
+
+export const remoteEventSchema = z.object({
+  revision: z.number().int(),
+  updatedAt: z.string().optional(),
+  source: editSourceSchema.default('web'),
+  clientId: z.string().optional(),
+  clientName: z.string().optional(),
+})
+
+export type RemoteEvent = z.infer<typeof remoteEventSchema>

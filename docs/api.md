@@ -1,0 +1,273 @@
+# API do Agentis
+
+Contrato da API (`apps/api`, Hono + Better Auth + Drizzle + Postgres). É o que o `apps/web` consome. Prefixo `/api`. Em dev o Vite faz proxy de `/api` para `http://127.0.0.1:3000` sem trocar o `Host` nem o `Origin`, então cookie e checagem de origem funcionam como same-site.
+
+Os schemas de resposta estão em `packages/core/src/contract` (`@agentis/core/contract`), usados pelo web e conferidos contra a API real em `apps/api/test/contract.test.ts`. Os schemas de entrada (corpo e query) e os tipos auxiliares estão em `apps/api/src/contract/index.ts`.
+
+## Regras gerais
+
+- Respostas em JSON. Erros em `application/problem+json` (RFC 9457), sempre com `requestId` (também no cabeçalho `X-Request-Id`).
+- Cookie de sessão `agentis.session_token` (HttpOnly, SameSite=Lax; `Secure` e prefixo `__Secure-` quando a base é https). Use `credentials: 'same-origin'` (padrão do fetch no mesmo domínio).
+- Toda escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/auth`, `/api/workflows` e `/api/mcp-tokens` confere `Origin` (precisa ser `WEB_ORIGIN`) e `Sec-Fetch-Site` (precisa ser `same-origin` ou `none`), senão 403 `forbidden_origin`. O corpo, se existir, precisa ser `Content-Type: application/json`, senão 415 `unsupported_media_type`. Não existe CORS.
+- Recurso de outro usuário responde 404, igual a recurso inexistente.
+- Rotas fora de `/api/config`, `/api/health` e `/api/auth/*` exigem sessão: sem ela, 401 `unauthorized`.
+- Datas em ISO 8601 UTC. Ids de workflow e de token são UUID.
+- Cabeçalho opcional `X-Agentis-Client: <id da aba>` (até 100 caracteres) nas escritas de workflow: volta no evento em tempo real para a aba ignorar a própria alteração.
+
+## Formato de erro
+
+```json
+{
+  "type": "urn:agentis:problem:revision_conflict",
+  "title": "Conflito de revisão",
+  "status": 409,
+  "detail": "O workflow foi alterado em outro lugar. Recarregue antes de salvar.",
+  "code": "revision_conflict",
+  "requestId": "963caaad-ee11-462a-8b39-d1842c5aae9a",
+  "current": { "revision": 2, "updatedAt": "2026-11-30T20:54:53.605Z", "lastEditSource": "web" }
+}
+```
+
+`errors` (422) traz `[{ "field", "code", "message" }]` com mensagem em português. `current` só vem no 409 de revisão.
+
+| Status | `code`                   | Quando                                                                                                                         |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| 401    | `unauthorized`           | sem sessão (ou sem token válido no MCP)                                                                                        |
+| 403    | `forbidden_origin`       | `Origin` ou `Sec-Fetch-Site` fora do permitido                                                                                 |
+| 403    | `insufficient_scope`     | token MCP só leitura tentando escrever                                                                                         |
+| 404    | `not_found`              | não existe, é de outro dono ou já foi excluído                                                                                 |
+| 409    | `revision_conflict`      | `revision` enviada não é a atual                                                                                               |
+| 409    | `workflow_limit`         | 200 workflows ativos                                                                                                           |
+| 409    | `token_limit`            | 20 tokens MCP ativos                                                                                                           |
+| 413    | `storage_quota`          | a soma dos documentos ativos do usuário passaria de 100 MB (criar, importar, duplicar, restaurar ou salvar um documento maior) |
+| 413    | `document_too_large`     | corpo acima do limite (20 MB + 64 KB nas rotas de documento, 64 KB nas outras) ou documento maior que 20 MB                    |
+| 415    | `unsupported_media_type` | corpo que não é JSON                                                                                                           |
+| 422    | `validation_failed`      | entrada fora do schema (com `errors` por campo)                                                                                |
+| 422    | `invalid_document`       | documento do workflow fora do schema do `.agent` ou com integridade quebrada (com `errors`)                                    |
+| 422    | `invalid_agent_file`     | arquivo `.agent` na importação (com `errors` legíveis)                                                                         |
+| 422    | `document_id_mismatch`   | `document.id` diferente do id da rota                                                                                          |
+| 429    | `rate_limited`           | limite de uso; sempre com `Retry-After` (segundos)                                                                             |
+| 500    | `internal`               | só `requestId`; o detalhe fica no log                                                                                          |
+
+Os erros das rotas `/api/auth/*` vêm no formato do Better Auth (`{ "message", "code" }`), exceto 429, que também leva `Retry-After`.
+
+## Configuração pública
+
+`GET /api/config` (sem sessão)
+
+```json
+{
+  "providers": { "google": false, "github": false },
+  "mcpUrl": "http://localhost:3000/api/mcp",
+  "limits": { "storageBytesPerUser": 104857600, "workflowsPerUser": 200 },
+  "emailVerificationRequired": true,
+  "password": { "minLength": 12, "maxLength": 128 }
+}
+```
+
+Google e GitHub só ficam `true` quando `*_CLIENT_ID` e `*_CLIENT_SECRET` do provedor estão no `.env`. Esconda o botão (ou desative com dica) quando for `false`. A política de senha vem daqui; não fixe os números na tela.
+
+`GET /api/health` devolve `{ "status": "ok", "version": "0.1.0" }`.
+
+## Conta (Better Auth, `/api/auth/*`)
+
+Use o cliente `better-auth/react` com `baseURL` na origem da página. Rotas usadas:
+
+| Ação                 | Rota                                     | Corpo                                                         | Observações                                                                                                                                               |
+| -------------------- | ---------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cadastro             | `POST /api/auth/sign-up/email`           | `{ name, email, password }`                                   | Senha de 12 a 128 caracteres. Responde 200 igual para e-mail novo e já existente (o dono do e-mail recebe um aviso). Manda e-mail de verificação.         |
+| Login                | `POST /api/auth/sign-in/email`           | `{ email, password }`                                         | 403 `EMAIL_NOT_VERIFIED` se ainda não verificou; 401 para credencial errada.                                                                              |
+| Login social         | `POST /api/auth/sign-in/social`          | `{ provider: "google" \| "github", callbackURL }`             | Só com chaves no `.env`.                                                                                                                                  |
+| Sessão               | `GET /api/auth/get-session`              |                                                               | `null` sem sessão.                                                                                                                                        |
+| Sair                 | `POST /api/auth/sign-out`                | `{}`                                                          | Invalida a sessão no servidor.                                                                                                                            |
+| Verificar e-mail     | `GET /api/auth/verify-email?token=...`   |                                                               | O link do e-mail aponta para `WEB_ORIGIN/verificar-email?token=...`; a tela lê o token e chama esta rota. Já abre a sessão (cookie). O token vale 1 hora. |
+| Reenviar verificação | `POST /api/auth/send-verification-email` | `{ email }`                                                   |                                                                                                                                                           |
+| Esqueci a senha      | `POST /api/auth/request-password-reset`  | `{ email }`                                                   | Resposta igual exista ou não o e-mail.                                                                                                                    |
+| Redefinir senha      | `POST /api/auth/reset-password`          | `{ newPassword, token }`                                      | O link aponta para `WEB_ORIGIN/redefinir-senha?token=...`. Vale 30 minutos, uma vez. Não abre sessão e derruba as sessões existentes.                     |
+| Trocar senha         | `POST /api/auth/change-password`         | `{ currentPassword, newPassword, revokeOtherSessions: true }` | Revoga também os tokens MCP.                                                                                                                              |
+| Nome e avatar        | `POST /api/auth/update-user`             | `{ name?, image? }`                                           | Sem upload: `image` é URL (foto do Google/GitHub) ou nada; a tela mostra iniciais.                                                                        |
+| Contas ligadas       | `GET /api/auth/list-accounts`            |                                                               |                                                                                                                                                           |
+| Ligar provedor       | `POST /api/auth/link-social`             | `{ provider, callbackURL }`                                   |                                                                                                                                                           |
+| Desligar provedor    | `POST /api/auth/unlink-account`          | `{ providerId }`                                              | O último método de login não pode ser removido.                                                                                                           |
+| Excluir conta        | `POST /api/auth/delete-user`             | `{ password }`                                                | Em dois passos: pedir (valida a senha e manda o e-mail) e confirmar.                                                                                      |
+| Confirmar exclusão   | `POST /api/auth/delete-user`             | `{ token }`                                                   | O link do e-mail aponta para `WEB_ORIGIN/app/conta?excluir=<token>`. Apaga a conta, as sessões, os workflows e os tokens (cascade).                       |
+
+Em dev o e-mail é de mentira: o link sai no console da API, depois de `[dev-mail] Link:`. A troca por um provedor real é só implementar a interface `Mailer` (`apps/api/src/mail/mailer.ts`).
+
+## Workflows
+
+`WorkflowSummary`:
+
+```json
+{
+  "id": "c212eed6-bc65-4d42-8145-90762bcde3ac",
+  "name": "Meu primeiro fluxo",
+  "description": "",
+  "agentCount": 4,
+  "skillCount": 6,
+  "linkCount": 8,
+  "delegationCount": 3,
+  "revision": 1,
+  "createdAt": "2026-11-30T20:54:12.755Z",
+  "updatedAt": "2026-11-30T20:54:12.755Z",
+  "lastEditSource": "web",
+  "thumbnail": {
+    "nodes": [{ "x": 0, "y": 480, "kind": "agent" }],
+    "edges": [{ "from": 0, "to": 5, "kind": "skill" }]
+  }
+}
+```
+
+`thumbnail` é `null` quando o workflow está vazio. Os nós vêm com `x` e `y` em 0 a 1000 (proporção mantida, centralizado), no máximo 80 nós e 160 arestas; `from` e `to` são índices em `nodes`; `kind` da aresta é `skill` ou `delegation`. `lastEditSource` é `web`, `mcp` ou `import`.
+
+`WorkflowDetail`: `{ id, revision, updatedAt, document, migratedFrom? }`. `document` é o objeto `workspace` do `.agent` (mesmo schema de `@agentis/core/agent-file`). Documento gravado em versão antiga do formato é migrado na leitura e `migratedFrom` informa a versão de origem.
+
+### `GET /api/workflows`
+
+Query: `q` (busca em nome e descrição, sem diferenciar maiúsculas; `%` e `_` valem como texto), `sort` = `updated` (padrão) \| `created` \| `name`, `order` = `desc` (padrão) \| `asc`, `limit` 1 a 100 (padrão 48), `offset` ≥ 0. Desempate por id.
+
+Resposta: `{ "items": WorkflowSummary[], "total": 12, "limit": 48, "offset": 0, "usage": { "bytes": 18432, "limitBytes": 104857600 } }`. `usage` é o armazenamento ocupado pelos workflows ativos do usuário contra a cota.
+
+Toda resposta de `/api/workflows/*` e `/api/mcp-tokens/*` leva `Cache-Control: no-store`.
+
+### `POST /api/workflows`
+
+Corpo: `{ "name"?: string, "example"?: boolean }`. Sem nome: "Novo workflow" (ou "Exemplo: revisão de código" com `example`). 201 com `WorkflowDetail`. 409 `workflow_limit` no 201º.
+
+### `GET /api/workflows/:id` e `GET /api/workflows/:id/head`
+
+`head` devolve `{ "revision": 2, "updatedAt": "...", "lastEditSource": "web" }`, sem o documento. Serve para polling e para reconexão do SSE.
+
+### `PUT /api/workflows/:id`
+
+Salva o documento inteiro. Corpo: `{ "revision": 1, "document": { ...workspace } }`, com `document.id` igual ao `:id`. Cabeçalho opcional `X-Agentis-Client`.
+
+```json
+{ "revision": 2, "updatedAt": "2026-11-30T20:54:53.605Z", "summary": { "...": "WorkflowSummary" } }
+```
+
+- 409 `revision_conflict` com `current` quando `revision` não é a atual (nada é gravado).
+- 422 `invalid_document` com `errors`; 422 `document_id_mismatch`; 413 acima de 20 MB.
+- Limite de 120 salvamentos por minuto por usuário; corpo acima de 1 MB também conta no limite de 30 escritas grandes por hora (junto da importação).
+- Pan e zoom não são documento: o web não grava só por mover a câmera. O viewport de cada aparelho fica no `localStorage`.
+- Rascunho é aceito: o servidor não exige agente com descrição nem skill ligada (RN-05).
+- O servidor grava o documento já validado e sem chaves desconhecidas; use a resposta ou refaça o `GET` se precisar do texto exato.
+
+### `PATCH /api/workflows/:id`
+
+Corpo: `{ "name"?: string, "description"?: string, "revision"?: number }` (pelo menos um de `name` e `description`). Aplica `updateWorkspace` do core no documento e sobe a revisão. Com `revision`, confere como o `PUT`. 200 com `WorkflowSummary`.
+
+### `POST /api/workflows/:id/duplicate`
+
+Corpo opcional `{ "name"?: string }` (padrão "<nome> (cópia)"). Ids novos em tudo. 201 com `WorkflowSummary`.
+
+### `DELETE /api/workflows/:id` e `POST /api/workflows/:id/restore`
+
+`DELETE` faz exclusão branda (204). `restore` desfaz em até 1 hora (200 com `WorkflowSummary`; 404 depois disso). Linhas vencidas são apagadas de vez ao excluir outro workflow do mesmo dono e no boot da API.
+
+### `POST /api/workflows/import`
+
+Corpo: o texto do arquivo `.agent` como veio, com `Content-Type: application/json`. 201 com `{ "summary": WorkflowSummary, "migratedFrom"?: 1 }`. O id do arquivo nunca é reaproveitado: sempre nasce um workflow novo. 422 `invalid_agent_file` com `errors: [{ field: "file", code, message }]` (mensagens do `parseAgentFile`). Arquivo antigo (v1) é migrado.
+
+### `GET /api/workflows/:id/events` (SSE)
+
+`Content-Type: text/event-stream`; autenticado pelo cookie (use `new EventSource(url)`, que envia cookie no mesmo domínio). Até 5 conexões abertas por usuário (a 6ª recebe 429). Heartbeat a cada 25 s (comentário `: heartbeat`). A sessão é conferida a cada 60 s e o fluxo fecha se ela cair. Eventos:
+
+```
+event: ready
+data: {"revision":1,"updatedAt":"...","lastEditSource":"web"}
+
+event: updated
+data: {"revision":2,"updatedAt":"...","source":"web","clientId":"aba-42"}
+
+event: deleted
+data: {}
+```
+
+`updated` traz `source` (`web` ou `mcp`), `clientId` (do cabeçalho `X-Agentis-Client`, quando enviado) e `clientName` (nome do cliente MCP, quando houver). O documento não vai no evento: busque com `GET /api/workflows/:id`. Regra para o cliente: ignorar o evento se `clientId` for o da própria aba ou se `revision` ≤ a conhecida. Na reconexão, compare com `ready.revision` (ou com `/head`). Se o SSE falhar 3 vezes, caia para polling de `/head` a cada 10 s. O barramento é em memória: vale para uma instância da API.
+
+## Tokens MCP
+
+Todas exigem sessão (cookie). O servidor MCP está em `/api/mcp` (ver `docs/mcp.md`); aqui estão a tabela, as rotas e o middleware `mcpBearerAuth` que o protege.
+
+`McpTokenItem`: `{ id, name, prefix, scope, createdAt, expiresAt, lastUsedAt, lastUsedClient }`. O `prefix` é o começo do token (`agt_SLNh`) para a lista.
+
+| Rota                         | Corpo                                                                                            | Resposta                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/mcp-tokens`        |                                                                                                  | `{ "items": McpTokenItem[] }`, só ativos (não revogados nem vencidos), mais novos primeiro                                                        |
+| `POST /api/mcp-tokens`       | `{ "name": string (1 a 80), "scope": "read" \| "write", "expiresInDays": 7 \| 30 \| 90 \| 365 }` | 201 `{ "token": "agt_...", "item": McpTokenItem }`; `Cache-Control: no-store`. 409 `token_limit` com 20 ativos. 10 criações por hora por usuário. |
+| `DELETE /api/mcp-tokens/:id` |                                                                                                  | 204; vale na hora. 404 se não for seu ou já estiver revogado.                                                                                     |
+
+O `token` aparece só na resposta do `POST`. No banco fica apenas o `sha256` em hex. `write` inclui `read`. Trocar a senha ou excluir a conta revoga todos os tokens.
+
+Formato: `agt_` + 43 caracteres base64url (32 bytes aleatórios). Uso: `Authorization: Bearer agt_...`. O token não autentica as rotas REST acima.
+
+### Middleware para o servidor MCP
+
+`apps/api/src/mcp-tokens/bearer.ts`:
+
+- `mcpBearerAuth({ service, limiter, webOrigin, allowedHosts, requireVerifiedEmail })` confere nesta ordem: `Host` na lista (403), `Origin` presente e diferente de `WEB_ORIGIN` (403), token na query string (401), `Authorization: Bearer` válido, ativo, não vencido e de usuário com e-mail verificado (401 com `WWW-Authenticate: Bearer realm="agentis"`), limite de 120 chamadas por minuto por token e 300 por usuário (429). Põe `c.var.mcp = { userId, tokenId, tokenName, scope, expiresAt }` e grava o último uso (no máximo 1 vez por minuto).
+- `requireScope(c, 'write')` lança 403 `insufficient_scope` para token de leitura.
+- O usuário vem sempre de `c.var.mcp.userId`, nunca de argumento de ferramenta.
+- Escrita de workflow pelo MCP usa `services.workflows.mutateWorkflow(userId, id, expectedRevision, fn, { source: 'mcp', clientName })`, que roda numa transação com `select ... for update`, confere a revisão, valida o documento inteiro, atualiza contagens e miniatura e publica o evento SSE depois do commit. `fn` recebe o `Workspace` e devolve `Result<Workspace, E>` (as funções puras do `packages/core`).
+
+## Limites de uso
+
+| Alvo                                               | Chave           | Limite                                                                      |
+| -------------------------------------------------- | --------------- | --------------------------------------------------------------------------- |
+| Login                                              | IP              | 5 por 60 s                                                                  |
+| Login (conta só as falhas, depois de um 401)       | e-mail + IP     | 5 por 15 min                                                                |
+| Login (conta só as falhas)                         | e-mail (hash)   | 50 por hora                                                                 |
+| Cadastro                                           | IP              | 3 por 10 min                                                                |
+| Recuperar senha e reenviar verificação             | e-mail + IP     | 3 por hora (429)                                                            |
+| Recuperar senha e reenviar verificação             | e-mail (hash)   | 10 por hora; acima disso responde o mesmo 200 genérico, sem mandar o e-mail |
+| Redefinir senha, trocar senha, excluir conta       | IP              | 5 por 10 min                                                                |
+| Login social e ligar conta                         | IP              | 10 por minuto                                                               |
+| API logada em geral                                | usuário         | 300 por minuto                                                              |
+| `PUT /api/workflows/:id`                           | usuário         | 120 por minuto                                                              |
+| `POST /api/workflows/import` e `PUT` acima de 1 MB | usuário         | 30 por hora                                                                 |
+| Criar token MCP                                    | usuário         | 10 por hora                                                                 |
+| MCP                                                | token / usuário | 120 / 300 por minuto                                                        |
+
+O IP é o do socket. `X-Forwarded-For` é ignorado, a menos que `TRUSTED_IP_HEADER` aponte para o cabeçalho que o proxy reescreve. Em dev todos os usuários chegam pelo proxy do Vite e dividem o IP `127.0.0.1`, então o limite de login por IP é compartilhado.
+
+## Variáveis de ambiente
+
+| Variável                                   | Padrão                                                   | Uso                                                                                                                                        |
+| ------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                             | obrigatória                                              | Postgres da aplicação                                                                                                                      |
+| `DATABASE_URL_TEST`                        | `postgres://agentis:agentis@127.0.0.1:5432/agentis_test` | Banco dos testes (precisa terminar em `_test`; é recriado a cada `vitest run`)                                                             |
+| `API_PORT`                                 | `3000`                                                   | Porta da API (escuta em `127.0.0.1`)                                                                                                       |
+| `BETTER_AUTH_SECRET`                       | obrigatória, 32+ caracteres                              | Segredo da sessão. `openssl rand -base64 32`. Em produção não pode começar com `dev-only`                                                  |
+| `BETTER_AUTH_URL`                          | obrigatória                                              | Origem pública do site (`http://localhost:5173`). Base dos callbacks `/api/auth/callback/google` e `/github`; `https` liga cookie `Secure` |
+| `WEB_ORIGIN`                               | obrigatória                                              | Única origem aceita em `Origin`                                                                                                            |
+| `MCP_PUBLIC_URL`                           | `http://localhost:3000/api/mcp`                          | URL do MCP mostrada na tela "Conectar IA"                                                                                                  |
+| `MCP_ALLOWED_HOSTS`                        | `localhost:3000,127.0.0.1:3000`                          | Hosts aceitos pelo MCP, mais o host de `WEB_ORIGIN` (o site repassa `/api` pelo proxy)                                                     |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | vazios                                                   | Ligam o Google (precisa das duas)                                                                                                          |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | vazios                                                   | Ligam o GitHub (precisa das duas)                                                                                                          |
+| `MAIL_DRIVER`                              | `console`                                                | `console` (link no log da API) ou `memory`. Em produção `console` impede o boot                                                            |
+| `REQUIRE_EMAIL_VERIFICATION`               | `true`                                                   | Exige e-mail verificado para entrar                                                                                                        |
+| `CHECK_PWNED_PASSWORDS`                    | só em produção                                           | Consulta o Have I Been Pwned ao definir senha                                                                                              |
+| `TRUSTED_IP_HEADER`                        | vazio                                                    | Cabeçalho do proxy com o IP real (usa o último valor)                                                                                      |
+| `LOG_LEVEL`                                | `info`                                                   | `debug`, `info`, `warn`, `error`                                                                                                           |
+
+## Comandos
+
+Na raiz: `npm run dev` (banco, migrations, API e web), `db:up`, `db:down`, `db:generate` (nova migration a partir do schema Drizzle), `db:migrate`, `db:seed`, `db:reset` (recria o schema, migra e roda o seed), `auth:generate` (regera `src/db/schema/auth.ts` a partir da config do Better Auth; não edite esse arquivo à mão), `test`, `typecheck`, `lint`.
+
+Seed: usuário `demo@agentis.test` com senha `agentis-demo` (e-mail já verificado) e dois workflows: "Exemplo: revisão de código" e "Exemplo: time com orquestrador". É idempotente e recusado com `NODE_ENV=production`.
+
+## Banco
+
+- `users`, `sessions`, `accounts`, `verifications`: geradas pelo Better Auth; ids em texto; `sessions` e `accounts` com `ON DELETE CASCADE`.
+- `workflows`: `id uuid` (igual a `document.id`), `owner_id` com cascade, `name`, `description`, `document jsonb`, `document_version`, `revision`, contagens, `size_bytes`, `thumbnail jsonb`, `last_edit_source`, `created_at`, `updated_at`, `deleted_at`. Índices parciais por dono (`deleted_at is null`) para atualização, criação e nome.
+- `mcp_tokens`: `token_hash` único, `token_prefix`, `scope`, `expires_at`, `last_used_at`, `last_used_client`, `revoked_at`, com cascade no usuário.
+- `rate_limits`: contador por chave e janela (upsert atômico).
+- Migration única `apps/api/drizzle/0000_initial.sql`.
+
+## Decisões que divergem dos planos
+
+- Senha de 12 a 128 caracteres, link de verificação de 1 hora e de recuperação de 30 minutos (plano de segurança), em vez dos 8, 24 h e 1 h da RN-21 do arquiteto. Ajuste a RN-21.
+- E-mail verificado é exigido para entrar (`REQUIRE_EMAIL_VERIFICATION=true`), como pede a segurança. Com `false`, o `/api/config` informa e o web pode mostrar só a faixa de aviso.
+- Sem OpenAPI nesta etapa (único cliente está no mesmo repositório), com o contrato acima e os schemas zod como fonte.
+- Criar e revogar token não exige sessão "fresca" nem reautenticação (a segurança sugeriu); fica como melhoria quando o web tiver o fluxo de reautenticar.
