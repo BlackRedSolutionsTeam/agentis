@@ -14,6 +14,12 @@ Monorepo npm (apps/web React 19 + Vite, apps/api Hono + Better Auth + Drizzle + 
 - Em dev os e-mails (verificação, recuperação de senha) saem no console da API, linhas `[dev-mail] Link: ...`.
 - Gerenciador: npm (pnpm não está instalado).
 
+## Índice de código (CodeGraph)
+
+- Antes de ler ou mudar código, consulte o índice pelo MCP `codegraph` (`codegraph_explore`) em vez de grep e leitura arquivo a arquivo.
+- Primeira vez na máquina: `codegraph init .` na raiz. O índice fica em `.codegraph/` (fora do git) e o watcher o mantém atualizado.
+- Índice desatualizado ou travado: `codegraph sync .`, `codegraph index .` (recria) ou `codegraph unlock .`. `codegraph status .` mostra o estado.
+
 ## Convenções
 
 - Sem comentários no código.
