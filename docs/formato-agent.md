@@ -2,12 +2,12 @@
 
 Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato que o Agentis grava no disco do app e o que o usuário exporta e importa de volta.
 
-## Envelope (versão 3)
+## Envelope (versão 4)
 
 ```json
 {
   "format": "agentis.agent",
-  "version": 3,
+  "version": 4,
   "savedAt": "2026-11-30T15:00:00.000Z",
   "app": { "name": "Agentis", "version": "0.1.0" },
   "workspace": {
@@ -39,9 +39,9 @@ Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato qu
 - O schema aceita rascunho (descrição e instruções vazias). Completude é tarefa do `validateWorkspace`.
 - Chaves desconhecidas são descartadas na leitura. Ícone desconhecido vira `bot`.
 
-- `delegations`: `{ id, fromAgentId, toAgentId, createdAt }`, dirigido, entre `links` e `viewport`. O papel do agente (orquestrador, sub-agente) é derivado e não é gravado.
+- `delegations`: `{ id, fromAgentId, toAgentId, step?, createdAt }`, dirigido, entre `links` e `viewport`. `step` (inteiro de 1 a 20, opcional) é a etapa do sub-agente entre os irmãos do mesmo `fromAgentId`: a menor roda primeiro, a mesma etapa pode rodar junta; sem `step`, a chave não é gravada. O papel do agente (orquestrador, sub-agente) é derivado e não é gravado.
 
-Schemas: `schemaV1.ts` (congelado) e `schemaV2.ts` (atual), em zod, em `packages/core/src/agent-file`. Limites: `packages/core/src/limits.ts`.
+Schemas: `schemaV1.ts` a `schemaV3.ts` (congelados) e `schemaV4.ts` (atual), em zod, em `packages/core/src/agent-file`. Limites: `packages/core/src/limits.ts`.
 
 ## Leitura: `parseAgentFile(text, byteLength?, options?)`
 
@@ -54,7 +54,7 @@ Cada etapa para no primeiro erro, exceto o schema e a integridade, que juntam to
    - não é inteiro válido: `versao-invalida`;
    - maior que a atual: `versao-futura`;
    - menor que a atual: aplica `migrations[v]` de `v` até `atual - 1`; exceção vira `migracao-falhou`.
-5. Schema (`agentFileV3.safeParse`): cada problema vira `campo-invalido` com o caminho legível.
+5. Schema (`agentFileV4.safeParse`): cada problema vira `campo-invalido` com o caminho legível.
 6. Integridade (`checkIntegrity`): `id-duplicado` (inclui as delegações), `slug-duplicado`, `ligacao-orfa`, `ligacao-duplicada`, `delegacao-orfa`, `delegacao-duplicada`, `delegacao-propria`, `arquivo-duplicado`.
 7. Sucesso: `{ ok: true, workspace, migratedFrom? }`.
 
@@ -76,8 +76,9 @@ Mensagens em português em `errorMessages.ts`. O diálogo de importação mostra
 | 1      | Primeira versão: agentes, skills e ligações                                                                          |                                                                                                                               |
 | 2      | `workspace.delegations` (delegação agente → agente)                                                                  | `migrations[1]` acrescenta `delegations: []`; um `workspace` que não é objeto segue adiante e o schema acusa `campo-invalido` |
 | 3      | `workspace.exportOptions` (modo de delegação, quadro, profundidade, tempo, comandos liberados, rede do Codex; RN-40) | `migrations[2]` acrescenta as opções padrão                                                                                   |
+| 4      | `delegations[].step` opcional (etapa entre sub-agentes irmãos; RN-21)                                                | `migrations[3]` não muda nada: delegação sem `step` continua válida                                                           |
 
-Fixtures: `v3-completo.agent` e `v3-minimo.agent` (versão atual), `v1-completo.agent` e `v1-minimo.agent` (congeladas; o teste prova que migram para a v2 sem perda), `v2-completo.agent` (orquestrador, cadeia de 4 e ciclo de 2), `v2-minimo.agent`, `invalido-delegacao-orfa.agent`, `invalido-delegacao-propria.agent` e `invalido-delegacao-duplicada.agent`. O diálogo de importação avisa "Arquivo migrado da versão N para a 3".
+Fixtures: `v4-completo.agent` e `v4-minimo.agent` (versão atual, com etapas), `v3-completo.agent` (congelada; o teste prova que chega à v4 sem perda), `v1-completo.agent` e `v1-minimo.agent` (congeladas; o teste prova que migram para a v2 sem perda), `v2-completo.agent` (orquestrador, cadeia de 4 e ciclo de 2), `v2-minimo.agent`, `invalido-delegacao-orfa.agent`, `invalido-delegacao-propria.agent` e `invalido-delegacao-duplicada.agent`. O diálogo de importação avisa "Arquivo migrado da versão N para a 4".
 
 ## Para subir de versão
 

@@ -60,6 +60,7 @@ function delegationToJson(delegation: Delegation): Delegation {
     id: delegation.id,
     fromAgentId: delegation.fromAgentId,
     toAgentId: delegation.toAgentId,
+    ...(delegation.step === undefined ? {} : { step: delegation.step }),
     createdAt: delegation.createdAt,
   }
 }

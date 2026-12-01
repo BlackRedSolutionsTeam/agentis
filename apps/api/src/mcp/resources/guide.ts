@@ -14,6 +14,7 @@ Agentis is a visual editor of agent teams. A **workflow** holds **agents** (syst
 - Agent: name, slug (kebab-case, unique), description (when to use it), instructions (Markdown system prompt), model (alias, optional), tools (allowed tool names, optional), color, icon.
 - Skill: name, slug, description (when to load it), instructions (SKILL.md body, ideally under 500 lines), supporting files (relative path, up to 3 levels, not SKILL.md, up to ${LIMITS.filesPerSkill} files).
 - Link: an agent can use a skill. Delegation: agent A may call agent B. No self-delegation, no duplicates; cycles are allowed with a warning.
+- Delegation step (optional, 1 to ${LIMITS.delegationStep}): orders the sub-agents of one agent in stages. Stage 1 runs first; sub-agents with the same step may run together; the next stage waits for every answer of the previous one; sub-agents without a step are called when needed. Example: reviewers step 1, conclusion step 2. Set it with the "step" of add_delegation or of the delegate op. The canvas shows the number on the arrow, organize_layout stacks siblings by step and the export writes the stages into the orchestrator instructions.
 - Roles are derived, never stored: an agent that delegates and is not called by anyone is an **orchestrator**; an agent called by another is a **sub-agent** (it can delegate further, to any depth); an agent without delegation is a plain **agent**.
 - Items are addressed by id, slug or exact name. Inside apply_ops, "$label" points to something created earlier in the same batch with "ref": "label".
 

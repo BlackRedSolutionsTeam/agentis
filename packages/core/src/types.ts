@@ -98,6 +98,7 @@ export interface Delegation {
   id: Id
   fromAgentId: Id
   toAgentId: Id
+  step?: number
   createdAt: string
 }
 

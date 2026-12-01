@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LIMITS } from '../limits'
 import { buildTeam } from '../teamFixture'
-import { delegate, undelegate, undelegatePair } from './delegations'
+import { delegate, setDelegationStep, undelegate, undelegatePair } from './delegations'
 import { createTestContext } from './testContext'
 import { callersOf, delegatesOf, findDelegation } from './queries'
 
@@ -104,5 +104,38 @@ describe('undelegate', () => {
     const { ws, ids } = buildTeam(['A', 'B'], [[0, 1]])
     expect(findDelegation(ws, ids[0] ?? '', ids[1] ?? '')).toBeDefined()
     expect(findDelegation(ws, ids[1] ?? '', ids[0] ?? '')).toBeUndefined()
+  })
+})
+
+describe('setDelegationStep', () => {
+  it('grava, troca e limpa a etapa', () => {
+    const { ws } = buildTeam(['A', 'B'], [[0, 1]])
+    const id = ws.delegations[0]?.id ?? ''
+    const staged = setDelegationStep(ws, id, 2)
+    if (!staged.ok) throw new Error('esperava sucesso')
+    expect(staged.value.delegations[0]?.step).toBe(2)
+    const cleared = setDelegationStep(staged.value, id, null)
+    if (!cleared.ok) throw new Error('esperava sucesso')
+    expect(cleared.value.delegations[0]).not.toHaveProperty('step')
+  })
+
+  it('devolve o mesmo workspace quando a etapa não muda', () => {
+    const { ws } = buildTeam(['A', 'B'], [[0, 1]])
+    expect(setDelegationStep(ws, ws.delegations[0]?.id ?? '', null)).toEqual({
+      ok: true,
+      value: ws,
+    })
+  })
+
+  it('recusa etapa fora do intervalo e delegação inexistente', () => {
+    const { ws } = buildTeam(['A', 'B'], [[0, 1]])
+    const id = ws.delegations[0]?.id ?? ''
+    expect(setDelegationStep(ws, id, 0)).toMatchObject({
+      ok: false,
+      error: { code: 'delegation-step-invalid' },
+    })
+    expect(setDelegationStep(ws, id, LIMITS.delegationStep + 1)).toMatchObject({ ok: false })
+    expect(setDelegationStep(ws, id, 1.5)).toMatchObject({ ok: false })
+    expect(setDelegationStep(ws, 'x', 1)).toMatchObject({ ok: false, error: { code: 'not-found' } })
   })
 })

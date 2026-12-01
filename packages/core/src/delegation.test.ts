@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   agentRole,
   analyzeDelegations,
+  delegationStepOf,
   descendantsOf,
   longestChain,
   reachableFrom,
@@ -242,5 +243,33 @@ describe('desempenho', () => {
     expect(analysis.cycles[0]).toHaveLength(200)
     expect(analysis.height.get(ids[7] ?? '')).toBe(200)
     expect(longestChain(analysis, ids[0] ?? '')).toHaveLength(200)
+  })
+})
+
+describe('etapa da delegação', () => {
+  it('lista os delegados pela etapa, sem etapa no fim e na ordem de criação', () => {
+    const { ws, ids } = buildTeam(
+      ['Orq', 'Livre', 'Conclusão', 'Revisor'],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ],
+    )
+    const steps = new Map([
+      [ids[2], 2],
+      [ids[3], 1],
+    ])
+    const staged = {
+      ...ws,
+      delegations: ws.delegations.map((delegation) => {
+        const step = steps.get(delegation.toAgentId)
+        return step === undefined ? delegation : { ...delegation, step }
+      }),
+    }
+    const analysis = analyzeDelegations(staged)
+    expect(analysis.delegates.get(ids[0] ?? '')).toEqual([ids[3], ids[2], ids[1]])
+    expect(delegationStepOf(analysis, ids[0] ?? '', ids[3] ?? '')).toBe(1)
+    expect(delegationStepOf(analysis, ids[0] ?? '', ids[1] ?? '')).toBeUndefined()
   })
 })

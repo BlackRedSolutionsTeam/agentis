@@ -51,6 +51,7 @@ const agentNodeShape = z.object({
   tools: z.array(z.string()),
   skills: z.array(z.string()),
   delegatesTo: z.array(z.string()),
+  delegateSteps: z.record(z.string(), z.number()).optional(),
   calledBy: z.array(z.string()),
   position: z.object({ x: z.number(), y: z.number() }).optional(),
   instructions: z.string().optional(),
@@ -75,6 +76,18 @@ function buildGraph(ws: Workspace, include: ReadonlySet<string>) {
   const skillSlug = new Map(ws.skills.map((skill) => [skill.id, skill.slug]))
   const slugs = (ids: readonly string[] | undefined): string[] =>
     (ids ?? []).flatMap((id) => agentSlug.get(id) ?? [])
+  const stepsOf = (id: string) => {
+    const own = analysis.steps.get(id)
+    if (own === undefined || own.size === 0) return {}
+    return {
+      delegateSteps: Object.fromEntries(
+        [...own].flatMap(([to, step]) => {
+          const slug = agentSlug.get(to)
+          return slug === undefined ? [] : [[slug, step]]
+        }),
+      ),
+    }
+  }
   const withInstructions = (text: string) =>
     include.has('instructions')
       ? { instructions: cut(text, GRAPH_INSTRUCTIONS_CHARS), instructionsChars: text.length }
@@ -93,6 +106,7 @@ function buildGraph(ws: Workspace, include: ReadonlySet<string>) {
       .filter((link) => link.agentId === agent.id)
       .flatMap((link) => skillSlug.get(link.skillId) ?? []),
     delegatesTo: slugs(analysis.delegates.get(agent.id)),
+    ...stepsOf(agent.id),
     calledBy: slugs(analysis.callers.get(agent.id)),
     ...(include.has('positions') ? { position: agent.position } : {}),
     ...withInstructions(agent.instructions),
@@ -120,7 +134,7 @@ export function registerGraphTools(server: McpServer, context: McpContext): void
     {
       title: 'Get workflow graph',
       description:
-        'Compact view of a workflow: every agent (role, skills, delegatesTo, calledBy) and skill (files, usedBy) with slugs, plus the current revision. Read this before editing. Roles are derived: "orchestrator" delegates and nobody calls it, "subagent" is called by another agent, "agent" has no delegation. Pass include ["instructions"] for a 600-character preview of each instruction text, ["positions"] for canvas coordinates. Example: {"workflowId":"...","include":["instructions"]}.',
+        'Compact view of a workflow: every agent (role, skills, delegatesTo in stage order, delegateSteps when stages are set, calledBy) and skill (files, usedBy) with slugs, plus the current revision. Read this before editing. Roles are derived: "orchestrator" delegates and nobody calls it, "subagent" is called by another agent, "agent" has no delegation. Pass include ["instructions"] for a 600-character preview of each instruction text, ["positions"] for canvas coordinates. Example: {"workflowId":"...","include":["instructions"]}.',
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         include: z.array(z.enum(['instructions', 'positions'])).optional(),

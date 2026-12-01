@@ -7,6 +7,7 @@ import {
   centralDispatchText,
   delegationRequestText,
   sessionDelegationText,
+  STAGE_RULE,
 } from './protocolText'
 
 function planOf(ws = buildExampleTeam()) {
@@ -49,6 +50,22 @@ describe('protocolText', () => {
     }
     const { plan, root } = planOf(patched)
     expect(centralDispatchText(root, plan)).toContain('(redator-tecnico)')
+  })
+
+  it('escreve a etapa de cada delegado e a regra das etapas', () => {
+    const ws = buildExampleTeam()
+    const staged = {
+      ...ws,
+      delegations: ws.delegations.map((delegation, index) => ({ ...delegation, step: index + 1 })),
+    }
+    const { plan, root } = planOf(staged)
+    const central = centralDispatchText(root, plan)
+    expect(central).toContain('→ revisor-de-codigo (etapa 1), redator-tecnico (etapa 2)')
+    expect(central).toContain(STAGE_RULE)
+    const sessions = sessionDelegationText(root, plan)
+    expect(sessions).toContain('- `revisor-de-codigo` (etapa 1)')
+    expect(sessions).toContain(STAGE_RULE)
+    expect(centralDispatchText(planOf().root, planOf().plan)).not.toContain(STAGE_RULE)
   })
 
   it('pedido de delegação traz o bloco cercado com o primeiro destino', () => {

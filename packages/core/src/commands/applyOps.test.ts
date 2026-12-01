@@ -106,6 +106,30 @@ describe('applyOps', () => {
     expect(before.agents).toHaveLength(4)
   })
 
+  it('delegate grava a etapa e, numa delegação que já existe, só troca a etapa', () => {
+    const ws = mustApply(emptyWorkspace(), TEAM).workspace
+    const staged = mustApply(
+      ws,
+      ops(
+        { op: 'delegate', from: 'orquestrador', to: 'testador', step: 1 },
+        { op: 'delegate', from: 'orquestrador', to: 'revisor', step: 2 },
+      ),
+    ).workspace
+    expect(staged.delegations).toHaveLength(ws.delegations.length)
+    const analysis = analyzeDelegations(staged)
+    const orq = staged.agents.find((agent) => agent.slug === 'orquestrador')?.id ?? ''
+    const slugs = (analysis.delegates.get(orq) ?? []).map(
+      (id) => staged.agents.find((agent) => agent.id === id)?.slug,
+    )
+    expect(slugs).toEqual(['testador', 'revisor'])
+    const cleared = mustApply(
+      staged,
+      ops({ op: 'delegate', from: 'orquestrador', to: 'testador', step: null }),
+    ).workspace
+    expect(cleared.delegations.some((item) => item.step === 1)).toBe(false)
+    expect(opSchema.safeParse({ op: 'delegate', from: 'a', to: 'b', step: 0 }).success).toBe(false)
+  })
+
   it('aceita id, slug e nome exato, e avisa nome repetido', () => {
     const ws = mustApply(emptyWorkspace(), TEAM).workspace
     const lead = ws.agents[0]

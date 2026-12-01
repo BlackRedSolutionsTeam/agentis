@@ -126,10 +126,22 @@ const unlinkSkillOp = z.object({
   skill: itemRef,
 })
 
+export const delegationStepSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(LIMITS.delegationStep)
+  .nullable()
+  .optional()
+  .describe(
+    `Stage (1-${LIMITS.delegationStep}) among the sub-agents of "from": lower stages run first, sub-agents with the same stage form one stage and may run together. null clears it. On a delegation that already exists, only the stage changes.`,
+  )
+
 const delegateOp = z.object({
   op: z.literal('delegate'),
   from: itemRef.describe('Agent that calls the sub-agent (orchestrator).'),
   to: itemRef.describe('Agent that receives the delegation (sub-agent).'),
+  step: delegationStepSchema,
 })
 
 const undelegateOp = z.object({

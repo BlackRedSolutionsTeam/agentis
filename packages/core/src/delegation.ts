@@ -1,4 +1,4 @@
-import type { AgentRole, ExportTargetId, Id, Workspace } from './types'
+import type { AgentRole, Delegation, ExportTargetId, Id, Workspace } from './types'
 
 export const AGENT_ROLE_LABEL: Record<AgentRole, string> = {
   orchestrator: 'Orquestrador',
@@ -25,6 +25,7 @@ export interface DelegationAnalysis {
   componentOf: ReadonlyMap<Id, number>
   components: readonly (readonly Id[])[]
   componentChildren: readonly (readonly number[])[]
+  steps: ReadonlyMap<Id, ReadonlyMap<Id, number>>
 }
 
 function appendTo(map: Map<Id, Id[]>, key: Id, value: Id): void {
@@ -33,12 +34,23 @@ function appendTo(map: Map<Id, Id[]>, key: Id, value: Id): void {
   else list.push(value)
 }
 
-function buildAdjacency(ws: Workspace): { delegates: Map<Id, Id[]>; callers: Map<Id, Id[]> } {
+interface Adjacency {
+  delegates: Map<Id, Id[]>
+  callers: Map<Id, Id[]>
+  steps: Map<Id, Map<Id, number>>
+}
+
+function byStep(a: Delegation, b: Delegation): number {
+  return (a.step ?? Number.POSITIVE_INFINITY) - (b.step ?? Number.POSITIVE_INFINITY) || 0
+}
+
+function buildAdjacency(ws: Workspace): Adjacency {
   const known = new Set(ws.agents.map((agent) => agent.id))
   const delegates = new Map<Id, Id[]>()
   const callers = new Map<Id, Id[]>()
+  const steps = new Map<Id, Map<Id, number>>()
   const seen = new Set<string>()
-  for (const delegation of ws.delegations) {
+  for (const delegation of [...ws.delegations].sort(byStep)) {
     const { fromAgentId: from, toAgentId: to } = delegation
     if (from === to || !known.has(from) || !known.has(to)) continue
     const key = `${from}\u0000${to}`
@@ -46,8 +58,13 @@ function buildAdjacency(ws: Workspace): { delegates: Map<Id, Id[]>; callers: Map
     seen.add(key)
     appendTo(delegates, from, to)
     appendTo(callers, to, from)
+    if (delegation.step !== undefined) {
+      const own = steps.get(from) ?? new Map<Id, number>()
+      own.set(to, delegation.step)
+      steps.set(from, own)
+    }
   }
-  return { delegates, callers }
+  return { delegates, callers, steps }
 }
 
 interface Components {
@@ -166,7 +183,7 @@ function computeLevels(
 }
 
 export function analyzeDelegations(ws: Workspace): DelegationAnalysis {
-  const { delegates, callers } = buildAdjacency(ws)
+  const { delegates, callers, steps } = buildAdjacency(ws)
   const order = new Map(ws.agents.map((agent, index) => [agent.id, index]))
   const { componentOf, components } = findComponents(ws, delegates)
   const children = childComponents(components, componentOf, delegates, order)
@@ -215,7 +232,16 @@ export function analyzeDelegations(ws: Workspace): DelegationAnalysis {
     componentOf,
     components,
     componentChildren: children,
+    steps,
   }
+}
+
+export function delegationStepOf(
+  analysis: DelegationAnalysis,
+  fromAgentId: Id,
+  toAgentId: Id,
+): number | undefined {
+  return analysis.steps.get(fromAgentId)?.get(toAgentId)
 }
 
 export function agentRole(ws: Workspace, id: Id): AgentRole {

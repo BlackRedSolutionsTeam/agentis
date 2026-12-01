@@ -1086,6 +1086,24 @@
   animation: node-fade-in var(--dur) var(--ease) both;
 }
 
+.edge-step-chip {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in oklab, var(--color-delegate) 60%, transparent);
+  background: var(--color-surface-3);
+  color: var(--color-delegate);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  animation: node-fade-in var(--dur) var(--ease) both;
+}
+
 .energy-conn[data-kind='delegation'] {
   color: var(--color-delegate) !important;
 }

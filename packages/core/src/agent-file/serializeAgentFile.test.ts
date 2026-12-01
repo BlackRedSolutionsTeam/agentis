@@ -4,8 +4,8 @@ import { parseAgentFile } from './parseAgentFile'
 import { serializeAgentFile } from './serializeAgentFile'
 import v1completo from './fixtures/v1-completo.agent?raw'
 import v2completo from './fixtures/v2-completo.agent?raw'
-import completo from './fixtures/v3-completo.agent?raw'
-import minimo from './fixtures/v3-minimo.agent?raw'
+import completo from './fixtures/v4-completo.agent?raw'
+import minimo from './fixtures/v4-minimo.agent?raw'
 
 const options = {
   app: { name: 'Agentis', version: '0.1.0' },
@@ -69,17 +69,17 @@ describe('serializeAgentFile', () => {
     ])
   })
 
-  it('regrava um arquivo v1 já na versão 3', () => {
+  it('regrava um arquivo v1 já na versão 4', () => {
     const text = serializeAgentFile(workspaceOf(v1completo), options)
     expect(JSON.parse(text)).toMatchObject({
-      version: 3,
+      version: 4,
       workspace: { delegations: [], exportOptions: { delegationMode: 'central', board: true } },
     })
   })
 
-  it('regrava um arquivo v2 já na versão 3', () => {
+  it('regrava um arquivo v2 já na versão 4', () => {
     const text = serializeAgentFile(workspaceOf(v2completo), options)
-    expect(JSON.parse(text)).toMatchObject({ version: 3 })
+    expect(JSON.parse(text)).toMatchObject({ version: 4 })
   })
 
   it('mantém acentos como texto, sem escapar', () => {

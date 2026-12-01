@@ -25,6 +25,7 @@ export const migrations: MigrationTable = {
       },
     }
   },
+  3: (envelope) => envelope,
 }
 
 export class MigrationError extends Error {

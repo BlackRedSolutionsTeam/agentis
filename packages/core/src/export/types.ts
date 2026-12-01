@@ -49,6 +49,7 @@ export interface PreparedAgent {
   skills: PreparedSkill[]
   role: AgentRole
   delegates: string[]
+  delegateSteps: Record<string, number>
   callers: string[]
   descendants: string[]
   height: number

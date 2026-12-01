@@ -121,6 +121,22 @@ describe('migração v2 para v3', () => {
   })
 })
 
+describe('migração v3 para v4', () => {
+  it('mantém o workspace e só sobe a versão', () => {
+    const v3 = JSON.parse(v3completo) as Envelope
+    const migrated = migrateEnvelope(v3, 3, 4, migrations)
+    expect(migrated.version).toBe(4)
+    expect(migrated.workspace).toEqual(v3.workspace)
+  })
+
+  it('a v3 congelada chega à v4 sem perda e sem etapa nas delegações', () => {
+    const v3 = parseAgentFile(v3completo)
+    expect(v3.ok && v3.migratedFrom).toBe(3)
+    expect(v3.ok && v3.workspace.delegations.every((item) => item.step === undefined)).toBe(true)
+    expect(v3.ok && v3.workspace.delegations).toHaveLength(5)
+  })
+})
+
 describe('parseAgentFile com migração', () => {
   it('migra uma v0 fictícia sem perder dados e informa a versão de origem', () => {
     const result = parseAgentFile(asV0(), undefined, { migrations: v0ToCurrent })

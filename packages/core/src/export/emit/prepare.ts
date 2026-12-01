@@ -3,6 +3,7 @@ import { validateFilePath } from '../../fieldRules'
 import { LIMITS } from '../../limits'
 import {
   analyzeDelegations,
+  delegationStepOf,
   descendantsOf,
   longestChain,
   reachableFrom,
@@ -125,6 +126,12 @@ function prepareAgent(
     skills,
     role: analysis.roles.get(agent.id) ?? 'agent',
     delegates: (analysis.delegates.get(agent.id) ?? []).map(slugOf),
+    delegateSteps: Object.fromEntries(
+      (analysis.delegates.get(agent.id) ?? []).flatMap((id) => {
+        const step = delegationStepOf(analysis, agent.id, id)
+        return step === undefined ? [] : [[slugOf(id), step]]
+      }),
+    ),
     callers: (analysis.callers.get(agent.id) ?? []).map(slugOf),
     descendants: descendantsOf(analysis, agent.id).map(slugOf),
     height: analysis.height.get(agent.id) ?? 1,

@@ -1,6 +1,7 @@
 import {
   MAX_OPS_PER_BATCH,
   agentPatchSchema,
+  delegationStepSchema,
   opSchema,
   organizeAll,
   placeNodes,
@@ -296,12 +297,13 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
       {
         title: adding ? 'Add delegation' : 'Remove delegation',
         description: adding
-          ? 'Make agent "from" delegate to agent "to" (from -> to edge): "from" becomes the orchestrator and "to" its sub-agent; "to" can delegate further, in any depth. Self-delegation and duplicates are not allowed (a duplicate is a no-op). Cycles are allowed but come back in "warnings", and so do chains deeper than a target can run natively. Example: {"workflowId":"...","from":"orchestrator","to":"reviewer"}.'
+          ? 'Make agent "from" delegate to agent "to" (from -> to edge): "from" becomes the orchestrator and "to" its sub-agent; "to" can delegate further, in any depth. Self-delegation and duplicates are not allowed (a duplicate is a no-op). Cycles are allowed but come back in "warnings", and so do chains deeper than a target can run natively. Optional "step" orders the sub-agents of "from" in stages: stage 1 runs first, the same stage may run together, the next stage waits for the previous one (reviewers step 1, conclusion step 2). On an existing delegation only the step changes; null clears it. Example: {"workflowId":"...","from":"orchestrator","to":"reviewer","step":1}.'
           : 'Remove the delegation from -> to. Removing one that does not exist is a no-op. Example: {"workflowId":"...","from":"orchestrator","to":"reviewer"}.',
         inputSchema: z.object({
           workflowId: workflowIdSchema,
           from: REF.describe('Agent that delegates (id, slug or exact name).'),
           to: REF.describe('Agent that receives the delegation.'),
+          ...(adding ? { step: delegationStepSchema } : {}),
           expectedRevision: expectedRevisionSchema,
         }),
         outputSchema: revisionOnly.extend({ warnings: z.array(issueShape) }),
@@ -309,7 +311,15 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
       },
       (args) =>
         runTool(context, kind, { access: 'write', workflowId: args.workflowId }, async () => {
-          const op: Op = { op: adding ? 'delegate' : 'undelegate', from: args.from, to: args.to }
+          const step = 'step' in args ? (args.step as number | null | undefined) : undefined
+          const op: Op = adding
+            ? {
+                op: 'delegate',
+                from: args.from,
+                to: args.to,
+                ...(step === undefined ? {} : { step }),
+              }
+            : { op: 'undelegate', from: args.from, to: args.to }
           const outcome = await mutateWithOps(context, {
             workflowId: args.workflowId,
             expectedRevision: args.expectedRevision,
@@ -391,7 +401,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     {
       title: 'Organize layout',
       description:
-        'Arrange nodes on the canvas in layers: orchestrators on the left, then their sub-agents, then skills. scope "unplaced" (default) only places nodes still at position 0,0 to the right of the others; "all" re-arranges every node. Example: {"workflowId":"...","scope":"all"}.',
+        'Arrange nodes on the canvas in layers: orchestrators on the left, then their sub-agents, then skills. Sub-agents of the same orchestrator are stacked by delegation step (set it with add_delegation or the delegate op), so stage 1 comes first. scope "unplaced" (default) only places nodes still at position 0,0 to the right of the others; "all" re-arranges every node. Example: {"workflowId":"...","scope":"all"}.',
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         scope: z.enum(['unplaced', 'all']).default('unplaced'),

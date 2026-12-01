@@ -13,8 +13,8 @@ import v1completo from './fixtures/v1-completo.agent?raw'
 import v1minimo from './fixtures/v1-minimo.agent?raw'
 import v2completo from './fixtures/v2-completo.agent?raw'
 import v2minimo from './fixtures/v2-minimo.agent?raw'
-import completo from './fixtures/v3-completo.agent?raw'
-import minimo from './fixtures/v3-minimo.agent?raw'
+import completo from './fixtures/v4-completo.agent?raw'
+import minimo from './fixtures/v4-minimo.agent?raw'
 
 function messagesOf(text: string): string[] {
   const result = parseAgentFile(text)
@@ -138,7 +138,7 @@ describe('parseAgentFile', () => {
   it('recusa versão futura com mensagem própria', () => {
     expect(parseAgentFile(futura)).toMatchObject({ ok: false, errors: [{ code: 'versao-futura' }] })
     expect(messagesOf(futura)[0]).toBe(
-      'Este arquivo foi criado por uma versão mais nova do Agentis (formato v99; este app lê até a v3). Atualize o Agentis para abri-lo.',
+      'Este arquivo foi criado por uma versão mais nova do Agentis (formato v99; este app lê até a v4). Atualize o Agentis para abri-lo.',
     )
   })
 

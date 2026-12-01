@@ -14,6 +14,7 @@ import { useEdgeIntensity } from './useEdgeIntensity'
 
 const CURVATURE = 0.32
 const CURVE_LENGTH_FACTOR = 1.15
+const STEP_OFFSET = 12
 
 export const DelegationEdge = memo(function DelegationEdge({
   id,
@@ -41,6 +42,9 @@ export const DelegationEdge = memo(function DelegationEdge({
   )
   const toColor = useWorkspaceStore(
     (state) => state.workspace?.agents.find((agent) => agent.id === target)?.color ?? 'cyan',
+  )
+  const step = useWorkspaceStore(
+    (state) => state.workspace?.delegations.find((delegation) => delegation.id === id)?.step,
   )
   const analysis = useContext(RolesContext)
   const component = analysis.componentOf.get(source)
@@ -94,6 +98,21 @@ export const DelegationEdge = memo(function DelegationEdge({
         onRailEnd={onRailEnd}
       />
       <BaseEdge id={id} path={path} interactionWidth={22} style={{ stroke: 'transparent' }} />
+      {step !== undefined && !leaving && selected !== true && (
+        <EdgeLabelRenderer>
+          <span
+            className="edge-step-chip tabular nodrag nopan"
+            title={`Etapa ${step}`}
+            role="img"
+            aria-label={`Etapa ${step}`}
+            style={{
+              transform: `translate(-50%, -50%) translate(${midX - (inLoop ? STEP_OFFSET : 0)}px, ${midY}px)`,
+            }}
+          >
+            {step}
+          </span>
+        </EdgeLabelRenderer>
+      )}
       {inLoop && !leaving && selected !== true && (
         <EdgeLabelRenderer>
           <span
@@ -101,7 +120,9 @@ export const DelegationEdge = memo(function DelegationEdge({
             title="Ciclo de delegação"
             role="img"
             aria-label="Ciclo de delegação"
-            style={{ transform: `translate(-50%, -50%) translate(${midX}px, ${midY}px)` }}
+            style={{
+              transform: `translate(-50%, -50%) translate(${midX + (step === undefined ? 0 : STEP_OFFSET)}px, ${midY}px)`,
+            }}
           >
             <RefreshCw size={10} aria-hidden="true" />
           </span>

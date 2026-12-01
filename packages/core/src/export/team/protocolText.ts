@@ -33,22 +33,38 @@ function summary(agent: PreparedAgent | undefined): string {
     : `: ${inlineMarkdown(agent.description)}`
 }
 
-function agentList(slugs: readonly string[], index: ReadonlyMap<string, PreparedAgent>): string {
-  return slugs.map((slug) => `- \`${slug}\`${summary(index.get(slug))}`).join('\n')
+function stepLabel(agent: PreparedAgent, slug: string): string {
+  const step = agent.delegateSteps[slug]
+  return step === undefined ? '' : ` (etapa ${step})`
+}
+
+function hasSteps(agent: PreparedAgent | undefined): boolean {
+  return agent !== undefined && Object.keys(agent.delegateSteps).length > 0
+}
+
+export const STAGE_RULE =
+  'Etapas: acione os agentes da etapa 1, espere todas as respostas e só então passe à etapa seguinte. Os da mesma etapa podem rodar juntos; os sem etapa, quando precisar.'
+
+function agentList(agent: PreparedAgent, index: ReadonlyMap<string, PreparedAgent>): string {
+  const lines = agent.delegates.map(
+    (slug) => `- \`${slug}\`${stepLabel(agent, slug)}${summary(index.get(slug))}`,
+  )
+  return [...lines, ...(hasSteps(agent) ? [STAGE_RULE] : [])].join('\n')
 }
 
 function mapLine(agent: PreparedAgent): string {
-  const targets = agent.delegates.length === 0 ? 'ninguém' : agent.delegates.join(', ')
+  const targets =
+    agent.delegates.length === 0
+      ? 'ninguém'
+      : agent.delegates.map((slug) => `${slug}${stepLabel(agent, slug)}`).join(', ')
   return `- ${agent.slug} (${inlineMarkdown(agent.name)}) → ${targets}`
 }
 
 export function dispatchMap(root: PreparedAgent, plan: ExportPlan): string {
   const index = bySlug(plan)
   const slugs = [root.slug, ...root.reachable.filter((slug) => slug !== root.slug)]
-  return slugs
-    .flatMap((slug) => index.get(slug) ?? [])
-    .map(mapLine)
-    .join('\n')
+  const agents = slugs.flatMap((slug) => index.get(slug) ?? [])
+  return [...agents.map(mapLine), ...(agents.some(hasSteps) ? [STAGE_RULE] : [])].join('\n')
 }
 
 function cycleLine(root: PreparedAgent, plan: ExportPlan): string {
@@ -121,7 +137,7 @@ export function delegationRequestText(agent: PreparedAgent, plan: ExportPlan): s
     '## Pedido de delegação (Agentis)',
     '',
     'Você não aciona outros agentes. Quando precisar de um destes:',
-    agentList(agent.delegates, bySlug(plan)),
+    agentList(agent, bySlug(plan)),
     `pare onde precisa da ajuda e termine a resposta com um bloco por pedido (até ${LIMITS.requestsPerAnswer}):`,
     '',
     `${FENCE}${DELEGATION_FENCE}`,
@@ -139,7 +155,7 @@ export function sessionDelegationText(agent: PreparedAgent, plan: ExportPlan): s
     '## Delegação por sessão nova (Agentis)',
     '',
     'Você pode acionar estes agentes. Cada um roda numa sessão nova, sem interface, e pode delegar de novo:',
-    agentList(agent.delegates, bySlug(plan)),
+    agentList(agent, bySlug(plan)),
     '',
     `Prefira as ferramentas MCP \`${SESSION_TOOLS[0]}\` (\`agente\` e \`tarefa\`), \`${SESSION_TOOLS[1]}\` (\`id\`, código 20 = ainda rodando), \`${SESSION_TOOLS[2]}\` e \`${SESSION_TOOLS[3]}\` quando existirem. Sem elas, siga os passos abaixo.`,
     '',

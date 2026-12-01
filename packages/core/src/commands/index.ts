@@ -2,6 +2,7 @@ export { applyOps } from './applyOps'
 export type { ApplyOpsFailure, ApplyOpsOptions, ApplyOpsSuccess, CreatedItem } from './applyOps'
 export {
   agentPatchSchema,
+  delegationStepSchema,
   MAX_OPS_PER_BATCH,
   opSchema,
   REF_PATTERN,

@@ -178,9 +178,10 @@ Código: `packages/core/src/export` e `apps/web/src/features/export` (B-12 e B-1
   - Repetida no mesmo sentido: código `delegation-duplicated`, toast "Já delega".
 - O sentido contrário (B → A com A → B existindo) é permitido e forma um ciclo (RN-23).
 - Delegação para agente inexistente dá `not-found`. Limite: `LIMITS.delegations` (RN-15).
+- Etapa (`step`, opcional, 1 a 20) ordena os sub-agentes do mesmo agente: a etapa 1 roda primeiro, os da mesma etapa podem rodar juntos e a seguinte espera a anterior; sem etapa, quando precisar. Fora do intervalo: `delegation-step-invalid`. Editável no painel do agente ("Ordem dos sub-agentes", a partir de 2 sub-agentes), no MCP (`step` em `add_delegation` e na op `delegate`) e visível como número na seta. `analyzeDelegations` lista os delegados por etapa, o `organize_layout` empilha os irmãos nessa ordem e a exportação escreve a etapa no mapa e nas listas de delegados, com a regra das etapas.
 - Excluir a aresta tem fade, e desfazer restaura.
 
-Código: `delegate`, `undelegate` e `undelegatePair` em `packages/core/src/ops/delegations.ts`.
+Código: `delegate`, `undelegate`, `undelegatePair` e `setDelegationStep` em `packages/core/src/ops/delegations.ts`.
 
 ## RN-22 Papel derivado
 

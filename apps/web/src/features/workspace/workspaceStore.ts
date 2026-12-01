@@ -30,6 +30,7 @@ import {
   removeAgent,
   removeSkill,
   removeSkillFile,
+  setDelegationStep,
   setExportOptions,
   setViewport,
   undelegate,
@@ -102,6 +103,7 @@ export interface WorkspaceState {
   delegate: (fromAgentId: Id, toAgentId: Id) => Result<Delegation, DomainError>
   undelegate: (delegationId: Id) => Result<Workspace, DomainError>
   undelegatePair: (fromAgentId: Id, toAgentId: Id) => Result<Workspace, DomainError>
+  setDelegationStep: (delegationId: Id, step: number | null) => Result<Workspace, DomainError>
   addSubAgent: (fromAgentId: Id, input?: NewAgentInput) => Result<CreatedConnected, DomainError>
   addDelegator: (toAgentId: Id, input?: NewAgentInput) => Result<CreatedConnected, DomainError>
   addLinkedSkill: (agentId: Id, input?: NewSkillInput) => Result<CreatedConnected, DomainError>
@@ -344,6 +346,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     undelegate: (delegationId) =>
       mutate(
         (ws) => undelegate(ws, delegationId),
+        (ws) => ws,
+      ),
+    setDelegationStep: (delegationId, step) =>
+      mutate(
+        (ws) => setDelegationStep(ws, delegationId, step),
         (ws) => ws,
       ),
     undelegatePair: (fromAgentId, toAgentId) =>

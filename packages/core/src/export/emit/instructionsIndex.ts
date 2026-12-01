@@ -17,7 +17,13 @@ function summary(description: string): string {
 function delegationLines(agent: PreparedAgent): string[] {
   if (agent.role === 'agent') return []
   const lines = [`  - Papel: ${AGENT_ROLE_LABEL[agent.role]}`]
-  if (agent.delegates.length > 0) lines.push(`  - Delega para: ${slugList(agent.delegates)}`)
+  if (agent.delegates.length > 0) {
+    const targets = agent.delegates.map((slug) => {
+      const step = agent.delegateSteps[slug]
+      return step === undefined ? `\`${slug}\`` : `\`${slug}\` (etapa ${step})`
+    })
+    lines.push(`  - Delega para: ${targets.join(', ')}`)
+  }
   if (agent.callers.length > 0) lines.push(`  - Acionado por: ${slugList(agent.callers)}`)
   return lines
 }

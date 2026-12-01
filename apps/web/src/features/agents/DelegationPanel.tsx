@@ -4,6 +4,7 @@ import { createConnected, toggleDelegation } from '@/features/canvas'
 import { Button } from '@/shared/ui/Button'
 import { FieldShell } from '@/shared/ui/Field'
 import { LinkPicker, type LinkOption } from '@/shared/ui/LinkPicker'
+import { DelegationSteps } from './DelegationSteps'
 
 interface DelegationPanelProps {
   workspace: Workspace
@@ -83,6 +84,7 @@ export function DelegationPanel({
           }
         />
       </FieldShell>
+      <DelegationSteps workspace={workspace} analysis={analysis} agentId={agentId} />
       <FieldShell label={`Acionado por (${callers.length})`} htmlFor="agent-caller-picker">
         <LinkPicker
           options={callerOptions}

@@ -114,7 +114,7 @@ export function buildEdges(ws: Workspace, selected: ReadonlySet<Id>): FlowEdge[]
     type: 'delegation',
     data: EMPTY_DATA,
     selected: selected.has(delegation.id),
-    ariaLabel: `Delegação do agente ${agentNames.get(delegation.fromAgentId) ?? ''} para o agente ${agentNames.get(delegation.toAgentId) ?? ''}`,
+    ariaLabel: `Delegação do agente ${agentNames.get(delegation.fromAgentId) ?? ''} para o agente ${agentNames.get(delegation.toAgentId) ?? ''}${delegation.step === undefined ? '' : `, etapa ${delegation.step}`}`,
   }))
   return [...links, ...delegations]
 }

@@ -7,9 +7,11 @@ import {
   connect,
   delegate,
   disconnectPair,
+  findDelegation,
   removeAgent,
   removeSkill,
   removeSkillFile,
+  setDelegationStep,
   setExportOptions,
   undelegatePair,
   updateAgent,
@@ -78,6 +80,7 @@ const HINTS: Partial<Record<DomainErrorCode, string>> = {
   'limit-links': 'The workflow is at the limit of 2000 skill links.',
   'limit-delegations': 'The workflow is at the limit of 1000 delegations.',
   'delegation-self': 'An agent cannot delegate to itself.',
+  'delegation-step-invalid': 'The stage is an integer from 1 to 20.',
   'file-path-invalid':
     'Use a relative path with up to 3 levels, without "..", a leading "/", hidden files or SKILL.md.',
   'file-path-duplicated': 'This skill already has a file at that path.',
@@ -320,12 +323,18 @@ function delegateOp(state: State, op: Extract<Op, { op: 'delegate' }>): Failure 
   const to = agentRef(state, op.to)
   if (!to.ok) return refProblem(to)
   const added = delegate(state.ws, from.item.id, to.item.id)
-  if (added.ok) {
-    state.ws = added.value.workspace
+  if (!added.ok && added.error.code !== 'delegation-duplicated') return failFromDomain(added.error)
+  if (added.ok) state.ws = added.value.workspace
+  const delegation = findDelegation(state.ws, from.item.id, to.item.id)
+  if (op.step !== undefined && delegation !== undefined) {
+    const staged = setDelegationStep(state.ws, delegation.id, op.step)
+    if (!staged.ok) return failFromDomain(staged.error)
+    state.ws = staged.value
     return null
   }
-  if (added.error.code !== 'delegation-duplicated') return failFromDomain(added.error)
-  state.notes.push(`"${from.item.slug}" already delegates to "${to.item.slug}"; nothing changed.`)
+  if (!added.ok) {
+    state.notes.push(`"${from.item.slug}" already delegates to "${to.item.slug}"; nothing changed.`)
+  }
   return null
 }
 

@@ -22,6 +22,7 @@ export type DomainErrorCode =
   | 'link-duplicated'
   | 'delegation-self'
   | 'delegation-duplicated'
+  | 'delegation-step-invalid'
   | 'export-options-invalid'
 
 export interface DomainError {

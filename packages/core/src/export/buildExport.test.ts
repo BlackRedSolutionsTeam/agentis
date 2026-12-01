@@ -345,10 +345,10 @@ describe('exportação sem delegação e com o quadro desligado', () => {
     expect(bundle.warnings).toEqual(golden.warnings)
   })
 
-  it('só o arquivo .agent muda, e vai na versão 3 com as opções', () => {
+  it('só o arquivo .agent muda, e vai na versão 4 com as opções', () => {
     const text = bundle.files.find((file) => file.path === agentFile)?.content ?? ''
     const parsed = JSON.parse(text) as { version: number; workspace: { exportOptions: unknown } }
-    expect(parsed.version).toBe(3)
+    expect(parsed.version).toBe(4)
     expect(parsed.workspace.exportOptions).toMatchObject({
       board: false,
       delegationMode: 'central',

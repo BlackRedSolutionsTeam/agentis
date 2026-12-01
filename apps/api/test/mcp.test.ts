@@ -312,6 +312,37 @@ describe('montar um time com apply_ops', () => {
     expect(json.agents.map((agent) => agent.slug)).toContain('orquestrador')
   })
 
+  it('add_delegation grava a etapa e o grafo ordena os delegados por ela', async () => {
+    const created = await createWorkflow(t, user)
+    const client = await writer()
+    await buildTeam(client, created.id)
+    await callOk(client, 'add_delegation', {
+      workflowId: created.id,
+      from: 'orquestrador',
+      to: 'testador',
+      step: 1,
+    })
+    await callOk(client, 'add_delegation', {
+      workflowId: created.id,
+      from: 'orquestrador',
+      to: 'revisor',
+      step: 2,
+    })
+    const graph = await callOk(client, 'get_workflow_graph', { workflowId: created.id })
+    const orchestrator = listOf(graph, 'agents').find((agent) => agent.slug === 'orquestrador')
+    expect(orchestrator).toMatchObject({
+      delegatesTo: ['testador', 'revisor'],
+      delegateSteps: { testador: 1, revisor: 2 },
+    })
+    const invalid = await call(client, 'add_delegation', {
+      workflowId: created.id,
+      from: 'orquestrador',
+      to: 'revisor',
+      step: 0,
+    })
+    expect(invalid.isError).toBe(true)
+  })
+
   it('o grafo compacto mostra papéis derivados, skills e delegações', async () => {
     const created = await createWorkflow(t, user)
     const client = await writer()
