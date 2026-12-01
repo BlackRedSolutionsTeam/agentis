@@ -1,7 +1,8 @@
 import { skillsSection } from '../emit/agentBody'
-import { codexDelegationSection } from '../emit/delegationSection'
+import { agentSections } from '../emit/dispatch'
 import { emitInstructionsFile } from '../emit/instructionsIndex'
 import { emitSkillFiles } from '../emit/skillFiles'
+import { entrySkillFiles } from '../team/entrySkills'
 import { byteLength, joinBlocks } from '../emit/text'
 import { tomlDocument, tomlMultiline, tomlString, type TomlEntry } from '../emit/toml'
 import type { ExportFile, ExportPlan, ExportTarget, PreparedAgent, TargetOutput } from '../types'
@@ -19,7 +20,7 @@ function mention(slug: string): string {
 function agentEntries(agent: PreparedAgent, plan: ExportPlan): TomlEntry[] {
   const instructions = joinBlocks(
     agent.instructions,
-    codexDelegationSection(agent, plan),
+    ...agentSections(agent, plan, 'codex'),
     skillsSection(agent.skills, { skillsDir: SKILLS_DIR, mention }),
   )
   const entries: TomlEntry[] = [
@@ -65,6 +66,7 @@ export function generateCodex(plan: ExportPlan): TargetOutput {
     files: [
       ...plan.agents.map((agent) => agentFile(agent, plan)),
       ...emitSkillFiles(plan.skills, SKILLS_DIR),
+      ...entrySkillFiles(plan, SKILLS_DIR),
       instructions,
     ],
     warnings,

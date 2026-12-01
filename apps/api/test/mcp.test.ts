@@ -227,7 +227,7 @@ describe('catálogo do servidor', () => {
     const text = guide.contents.map((item) => ('text' in item ? item.text : '')).join('')
     expect(text).toContain('orchestrator')
     expect(text).toContain('apply_ops')
-    expect(text).toContain('| claude-code | 3 |')
+    expect(text).toContain('maxDepth')
 
     const prompts = (await client.listPrompts()).prompts
     expect(prompts.map((prompt) => prompt.name)).toContain('build_agent_team')
@@ -355,7 +355,7 @@ describe('montar um time com apply_ops', () => {
     })
   })
 
-  it('profundidade por destino e ciclo aparecem em list_problems', async () => {
+  it('profundidade escolhida e ciclo aparecem em list_problems', async () => {
     const created = await createWorkflow(t, user)
     const client = await writer()
     await buildTeam(client, created.id)
@@ -364,14 +364,18 @@ describe('montar um time com apply_ops', () => {
       maxChain: 3,
       longestChain: ['orquestrador', 'testador', 'linter'],
       byTarget: {
-        'claude-code': { limit: 3, withinLimit: true },
-        cursor: { limit: 2, withinLimit: false },
+        'claude-code': { limit: 5, withinLimit: true },
+        cursor: { limit: 5, withinLimit: true },
       },
     })
+    expect(listOf(shallow, 'issues').map((issue) => issue.code)).not.toContain(
+      'delegation-too-deep',
+    )
 
     await callOk(client, 'apply_ops', {
       workflowId: created.id,
       ops: [
+        { op: 'update_workflow', set: { exportOptions: { maxDepth: 3 } } },
         {
           op: 'create_agent',
           ref: 'fix',
@@ -385,9 +389,9 @@ describe('montar um time com apply_ops', () => {
     const deep = await callOk(client, 'list_problems', { workflowId: created.id })
     expect(deep.delegationDepth).toMatchObject({
       maxChain: 4,
-      byTarget: { 'claude-code': { withinLimit: false } },
+      byTarget: { 'claude-code': { limit: 3, withinLimit: false } },
     })
-    expect(listOf(deep, 'issues').map((issue) => issue.code)).toContain('delegation-too-deep')
+    expect(listOf(deep, 'issues').map((issue) => issue.code)).not.toContain('delegation-too-deep')
 
     const cycle = await callOk(client, 'add_delegation', {
       workflowId: created.id,
@@ -417,7 +421,9 @@ describe('montar um time com apply_ops', () => {
     const [shown] = listOf(preview, 'contents')
     expect(String(shown?.content)).toContain('name: orquestrador')
     expect(String(shown?.content)).toContain('Agent')
-    expect(listOf(preview, 'warnings').map((warning) => warning.code)).toContain('delegation-depth')
+    const codes = listOf(preview, 'warnings').map((warning) => warning.code)
+    expect(codes).toContain('board-protocol-only')
+    expect(codes).not.toContain('delegation-depth')
   })
 
   it('exportação bloqueada devolve os problemas em vez de erro', async () => {

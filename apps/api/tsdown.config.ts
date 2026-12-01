@@ -6,5 +6,5 @@ export default defineConfig({
   platform: 'node',
   target: 'node26',
   clean: true,
-  deps: { alwaysBundle: [/^@agentis\/core(\/|$)/] },
+  deps: { alwaysBundle: [/^@agentis\/(core|runtime)(\/|$)/] },
 })

@@ -3,8 +3,9 @@ import type { Workspace } from '../types'
 import { parseAgentFile } from './parseAgentFile'
 import { serializeAgentFile } from './serializeAgentFile'
 import v1completo from './fixtures/v1-completo.agent?raw'
-import completo from './fixtures/v2-completo.agent?raw'
-import minimo from './fixtures/v2-minimo.agent?raw'
+import v2completo from './fixtures/v2-completo.agent?raw'
+import completo from './fixtures/v3-completo.agent?raw'
+import minimo from './fixtures/v3-minimo.agent?raw'
 
 const options = {
   app: { name: 'Agentis', version: '0.1.0' },
@@ -44,18 +45,41 @@ describe('serializeAgentFile', () => {
     ])
   })
 
-  it('grava delegations entre links e viewport', () => {
+  it('grava delegations e exportOptions entre links e viewport', () => {
     const keys = Object.keys(
       (JSON.parse(serializeAgentFile(workspaceOf(completo), options)) as { workspace: object })
         .workspace,
     )
     expect(keys.indexOf('delegations')).toBe(keys.indexOf('links') + 1)
-    expect(keys.indexOf('viewport')).toBe(keys.indexOf('delegations') + 1)
+    expect(keys.indexOf('exportOptions')).toBe(keys.indexOf('delegations') + 1)
+    expect(keys.indexOf('viewport')).toBe(keys.indexOf('exportOptions') + 1)
   })
 
-  it('regrava um arquivo v1 já na versão 2', () => {
+  it('grava as chaves de exportOptions na ordem', () => {
+    const json = JSON.parse(serializeAgentFile(workspaceOf(completo), options)) as {
+      workspace: { exportOptions: object }
+    }
+    expect(Object.keys(json.workspace.exportOptions)).toEqual([
+      'delegationMode',
+      'board',
+      'maxDepth',
+      'sessionTimeoutMinutes',
+      'allowedCommands',
+      'codexSandboxNetwork',
+    ])
+  })
+
+  it('regrava um arquivo v1 já na versão 3', () => {
     const text = serializeAgentFile(workspaceOf(v1completo), options)
-    expect(JSON.parse(text)).toMatchObject({ version: 2, workspace: { delegations: [] } })
+    expect(JSON.parse(text)).toMatchObject({
+      version: 3,
+      workspace: { delegations: [], exportOptions: { delegationMode: 'central', board: true } },
+    })
+  })
+
+  it('regrava um arquivo v2 já na versão 3', () => {
+    const text = serializeAgentFile(workspaceOf(v2completo), options)
+    expect(JSON.parse(text)).toMatchObject({ version: 3 })
   })
 
   it('mantém acentos como texto, sem escapar', () => {

@@ -1,4 +1,4 @@
-import type { AgentColor, AgentRole, ExportTargetId, Issue } from '../types'
+import type { AgentColor, AgentRole, ExportOptions, ExportTargetId, Issue } from '../types'
 
 export interface ExportFile {
   path: string
@@ -12,8 +12,10 @@ export type ExportWarningCode =
   | 'size-limit'
   | 'model-shared'
   | 'tools-claude-only'
-  | 'delegation-depth'
-  | 'delegation-adapted'
+  | 'delegation-cut'
+  | 'tools-extended'
+  | 'sessions-tool'
+  | 'board-protocol-only'
 
 export interface ExportWarning {
   code: ExportWarningCode
@@ -52,6 +54,9 @@ export interface PreparedAgent {
   height: number
   level: number
   inCycle: boolean
+  isRoot: boolean
+  reachable: string[]
+  edits: boolean
 }
 
 export interface PlanChain {
@@ -70,6 +75,9 @@ export interface ExportPlan {
   agents: PreparedAgent[]
   skills: PreparedSkill[]
   delegation: PlanDelegation
+  options: ExportOptions
+  roots: string[]
+  hasDelegation: boolean
   warnings: ExportWarning[]
 }
 

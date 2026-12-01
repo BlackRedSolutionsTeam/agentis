@@ -31,7 +31,7 @@ const crossFeaturePattern = '@/features/*/*'
 const otherAppsPatterns = ['@agentis/web', '@agentis/web/*', '@agentis/api', '@agentis/api/*']
 
 export default defineConfig([
-  globalIgnores(['**/dist', 'apps/api/drizzle']),
+  globalIgnores(['**/dist', 'apps/api/drizzle', 'docs/planejamento/**/workflow-*.js']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
@@ -52,6 +52,46 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         { patterns: [...reactPatterns, ...serverPatterns, ...otherAppsPatterns, '@/*'] },
+      ],
+    },
+  },
+  {
+    files: ['packages/runtime/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...reactPatterns, ...serverPatterns, ...otherAppsPatterns, '@/*', 'node:*'] },
+      ],
+    },
+  },
+  {
+    files: ['packages/runtime/assets/**/*.mjs', 'packages/runtime/tools/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node },
+    rules: {
+      'no-console': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [{ regex: '^(?!node:|\\.{1,2}/)', message: 'Só node:* e imports relativos.' }],
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'child_process', property: 'exec', message: 'Use spawn sem shell.' },
+        { object: 'child_process', property: 'execSync', message: 'Use spawn sem shell.' },
+        { object: 'child_process', property: 'execFileSync', message: 'Use spawnSync sem shell.' },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportSpecifier[imported.name=/^(exec|execSync|execFileSync)$/]',
+          message: 'Use spawn ou spawnSync sem shell.',
+        },
+        {
+          selector: "Property[key.name='shell'][value.value=true]",
+          message: 'shell: true é proibido.',
+        },
       ],
     },
   },

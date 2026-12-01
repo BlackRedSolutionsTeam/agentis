@@ -1,9 +1,11 @@
+import { normalizeExportOptions } from '../../exportOptions'
 import { validateFilePath } from '../../fieldRules'
 import { LIMITS } from '../../limits'
 import {
   analyzeDelegations,
   descendantsOf,
   longestChain,
+  reachableFrom,
   type DelegationAnalysis,
 } from '../../delegation'
 import { skillsOfAgent } from '../../ops/queries'
@@ -14,7 +16,12 @@ import { isSafeExportPath } from './mergeFiles'
 import { cleanLine, cleanText, withFinalNewline } from './text'
 
 const WIDEST_SKILLS_ROOT = '.claude/skills'
-const RESERVED_SLUG = /^(?:synced|anthropic-skills.*|con|prn|aux|nul|com[1-9]|lpt[1-9])$/
+const RESERVED_SLUG = /^(?:synced|anthropic-skills.*|agentis-.*|con|prn|aux|nul|com[1-9]|lpt[1-9])$/
+const EDITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'])
+
+function editsFiles(tools: readonly string[]): boolean {
+  return tools.length === 0 || tools.some((tool) => EDITING_TOOLS.has(tool))
+}
 
 export function reservedFree(slug: string): string {
   if (!RESERVED_SLUG.test(slug)) return slug
@@ -106,13 +113,14 @@ function prepareAgent(
     (skill) => skillsById.get(skill.id) ?? [],
   )
   const skills = [...new Set(linked)]
+  const tools = agent.tools.map(cleanLine).filter((tool) => tool.length > 0)
   return {
     slug,
     name: cleanLine(agent.name),
     description: cleanLine(agent.description),
     instructions: cleanText(agent.instructions),
     model: cleanLine(agent.model),
-    tools: agent.tools.map(cleanLine).filter((tool) => tool.length > 0),
+    tools,
     color: agent.color,
     skills,
     role: analysis.roles.get(agent.id) ?? 'agent',
@@ -122,6 +130,9 @@ function prepareAgent(
     height: analysis.height.get(agent.id) ?? 1,
     level: analysis.level.get(agent.id) ?? 1,
     inCycle: analysis.inCycle.has(agent.id),
+    isRoot: analysis.roots.includes(agent.id),
+    reachable: reachableFrom(analysis, agent.id).map(slugOf),
+    edits: editsFiles(tools),
   }
 }
 
@@ -150,6 +161,9 @@ export function prepareExport(workspace: Workspace): ExportPlan {
     workspaceDescription: cleanLine(workspace.description),
     agents,
     skills: [...skillsById.values()],
+    options: normalizeExportOptions(workspace.exportOptions),
+    roots: analysis.roots.map(slugOf),
+    hasDelegation: analysis.delegates.size > 0,
     delegation: {
       cycles: analysis.cycles.map((members) => members.map(slugOf)),
       chains: analysis.roots.map((root) => ({

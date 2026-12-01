@@ -1,20 +1,8 @@
-import {
-  AGENT_COLORS,
-  AGENT_ICONS,
-  DELEGATION_CHAIN_LIMIT,
-  EXPORT_TARGET_IDS,
-  LIMITS,
-} from '@agentis/core'
+import { AGENT_COLORS, AGENT_ICONS, LIMITS } from '@agentis/core'
 import { MAX_OPS_PER_BATCH } from '@agentis/core/commands'
 import type { McpServer } from '@modelcontextprotocol/server'
 
 export const GUIDE_URI = 'agentis://guide'
-
-function chainTable(): string {
-  return EXPORT_TARGET_IDS.map(
-    (target) => `| ${target} | ${DELEGATION_CHAIN_LIMIT[target]} |`,
-  ).join('\n')
-}
 
 export function renderGuide(): string {
   return `# Agentis guide for AI clients
@@ -38,15 +26,9 @@ Agentis is a visual editor of agent teams. A **workflow** holds **agents** (syst
 - Writes appear live in a canvas the user has open.
 - apply_ops takes up to ${MAX_OPS_PER_BATCH} ops and is all-or-nothing.
 
-## Delegation depth per target
+## Delegation depth
 
-A chain counts agents from the orchestrator down. Beyond the limit nothing is blocked: the export approximates it and warns (list_problems and preview_export show it).
-
-| Target | Native chain limit |
-|---|---|
-${chainTable()}
-
-Claude Code: sub-agents can call sub-agents up to the limit. Cursor: main agent, sub-agent and sub-agent of a sub-agent. Gemini CLI: a sub-agent does not call another; the orchestrator becomes the main session and deeper agents are embedded as procedures. Codex: nesting is not confirmed in its documentation, so any delegation is exported as an adaptation.
+A chain counts agents from the orchestrator down. Every target exports the whole chain: the root runs as the main session and the others as level-1 sub-agents (central dispatch), or each delegation opens a new session (new sessions mode). The run-time counter refuses a dispatch beyond \`exportOptions.maxDepth\` (default 5, range 2 to 10); an agent may appear at most twice in the same chain. list_problems and preview_export warn when the longest chain passes maxDepth. Set it with update_workflow (\`set.exportOptions.maxDepth\`).
 
 ## Recommended flow
 

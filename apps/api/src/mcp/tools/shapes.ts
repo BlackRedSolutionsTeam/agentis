@@ -1,5 +1,4 @@
 import {
-  DELEGATION_CHAIN_LIMIT,
   EXPORT_TARGET_IDS,
   analyzeDelegations,
   longestChain,
@@ -123,7 +122,7 @@ export function summarizeProblems(ws: Workspace, limit: number = MAX_ISSUES): Pr
 
 export function delegationIssues(ws: Workspace): IssueView[] {
   return validateWorkspace(ws)
-    .filter((issue) => issue.code === 'delegation-cycle' || issue.code === 'delegation-too-deep')
+    .filter((issue) => issue.code === 'delegation-cycle')
     .map((issue) => toIssueView(ws, issue))
 }
 
@@ -147,22 +146,16 @@ export function describeDepth(ws: Workspace): z.infer<typeof depthShape> {
     [],
   )
   const maxChain = longest.length > 0 ? longest.length : ws.agents.length > 0 ? 1 : 0
-  const byTarget = Object.fromEntries(
-    EXPORT_TARGET_IDS.map((target) => {
-      const limit = DELEGATION_CHAIN_LIMIT[target]
-      const withinLimit = maxChain <= limit
-      return [
-        target,
-        withinLimit
-          ? { limit, withinLimit }
-          : {
-              limit,
-              withinLimit,
-              note: `The longest chain has ${maxChain} agents; ${target} runs ${limit} natively and the export approximates the rest. Flatten the chain to avoid the approximation.`,
-            },
-      ]
-    }),
-  )
+  const limit = ws.exportOptions.maxDepth
+  const withinLimit = maxChain <= limit
+  const entry = withinLimit
+    ? { limit, withinLimit }
+    : {
+        limit,
+        withinLimit,
+        note: `The longest chain has ${maxChain} agents and the workflow's maxDepth is ${limit}: the dispatch beyond it is refused at run time. Raise exportOptions.maxDepth (2 to 10) or shorten the chain.`,
+      }
+  const byTarget = Object.fromEntries(EXPORT_TARGET_IDS.map((target) => [target, entry]))
   return {
     maxChain,
     longestChain: toSlugs(longest),

@@ -30,6 +30,7 @@ import {
   removeAgent,
   removeSkill,
   removeSkillFile,
+  setExportOptions,
   setViewport,
   undelegate,
   undelegatePair,
@@ -38,6 +39,7 @@ import {
   updateSkillFile,
   updateWorkspace,
   type AgentPatch,
+  type ExportOptionsPatch,
   type NewAgentInput,
   type NewSkillFileInput,
   type NewSkillInput,
@@ -79,6 +81,7 @@ export interface WorkspaceState {
   select: (selection: Partial<Selection>) => void
   clearSelection: () => void
   updateWorkspace: (patch: WorkspacePatch, options?: EditOptions) => Result<Workspace, DomainError>
+  setExportOptions: (patch: ExportOptionsPatch) => Result<Workspace, DomainError>
   addAgent: (input?: NewAgentInput) => Result<Agent, DomainError>
   updateAgent: (id: Id, patch: AgentPatch, options?: EditOptions) => Result<Agent, DomainError>
   removeAgent: (id: Id) => Result<Workspace, DomainError>
@@ -230,6 +233,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         (ws) => updateWorkspace(ws, patch),
         (ws) => ws,
         options?.group ?? groupKey('workspace', 'self', patch),
+      ),
+
+    setExportOptions: (patch) =>
+      mutate(
+        (ws) => setExportOptions(ws, patch),
+        (ws) => ws,
+        groupKey('export-options', 'self', patch),
       ),
 
     addAgent: (input) => {

@@ -10,7 +10,9 @@ import {
   patchAgent,
   patchSkill,
   unwrap,
+  withOptions,
 } from './exportFixtures'
+import golden from './fixtures/golden-sem-delegacao.json'
 import type { ExportBundle } from './types'
 
 function build(workspace: Workspace, targets: readonly ExportTargetId[]): ExportBundle {
@@ -127,7 +129,7 @@ describe('buildExportBundle', () => {
 
   it('avisa quando o AGENTS.md passa de 32 KiB no Codex', () => {
     const ctx = createTestContext()
-    let ws = unwrap(createWorkspace('Grande', ctx))
+    let ws = withOptions(unwrap(createWorkspace('Grande', ctx)), { board: false })
     for (let i = 0; i < 40; i += 1) {
       ws = addedWorkspace(
         addAgent(
@@ -221,7 +223,7 @@ describe('buildExportBundle bloqueios', () => {
 
   it('exporta agente sem skill', () => {
     const ctx = createTestContext()
-    let ws = unwrap(createWorkspace('Solo', ctx))
+    let ws = withOptions(unwrap(createWorkspace('Solo', ctx)), { board: false })
     ws = addedWorkspace(addAgent(ws, { name: 'Solo', description: 'd', instructions: 'i' }, ctx))
     expect(paths(build(ws, ['gemini-cli']))).toEqual([
       '.agentis/LEIA-ME.md',
@@ -323,5 +325,38 @@ describe('buildExportBundle, modelo, caminhos e nomes', () => {
     }
     const bundle = build(long, ['claude-code'])
     expect(paths(bundle)).toContain(`.claude/skills/${slug}/${path}`)
+  })
+})
+
+describe('exportação sem delegação e com o quadro desligado', () => {
+  const bundle = build(buildTwoAgentsThreeSkills(), EXPORT_TARGET_IDS)
+  const agentFile = '.agentis/time-de-api.agent'
+
+  it('gera os mesmos bytes de antes da entrega de delegação e quadro', () => {
+    const actual = Object.fromEntries(
+      bundle.files
+        .filter((file) => file.path !== agentFile)
+        .map((file) => [file.path, file.content]),
+    )
+    const expected = Object.fromEntries(
+      Object.entries(golden.files as Record<string, string>).filter(([path]) => path !== agentFile),
+    )
+    expect(actual).toEqual(expected)
+    expect(bundle.warnings).toEqual(golden.warnings)
+  })
+
+  it('só o arquivo .agent muda, e vai na versão 3 com as opções', () => {
+    const text = bundle.files.find((file) => file.path === agentFile)?.content ?? ''
+    const parsed = JSON.parse(text) as { version: number; workspace: { exportOptions: unknown } }
+    expect(parsed.version).toBe(3)
+    expect(parsed.workspace.exportOptions).toMatchObject({
+      board: false,
+      delegationMode: 'central',
+    })
+  })
+
+  it('não gera runtime nem agentis.json', () => {
+    expect(bundle.files.some((file) => file.path.startsWith('.agentis/bin'))).toBe(false)
+    expect(bundle.files.some((file) => file.path === '.agentis/agentis.json')).toBe(false)
   })
 })

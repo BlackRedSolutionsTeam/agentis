@@ -8,6 +8,8 @@ import {
 } from './migrations'
 import { parseAgentFile } from './parseAgentFile'
 import completo from './fixtures/v1-completo.agent?raw'
+import v2completo from './fixtures/v2-completo.agent?raw'
+import v3completo from './fixtures/v3-completo.agent?raw'
 
 interface Envelope {
   version: number
@@ -86,6 +88,36 @@ describe('migração v1 para v2', () => {
     expect(result.ok && result.migratedFrom).toBe(1)
     expect(result.ok && result.workspace.links).toHaveLength(3)
     expect(result.ok && result.workspace.delegations).toEqual([])
+  })
+})
+
+describe('migração v2 para v3', () => {
+  const defaults = {
+    delegationMode: 'central',
+    board: true,
+    maxDepth: 5,
+    sessionTimeoutMinutes: 15,
+    allowedCommands: [],
+    codexSandboxNetwork: false,
+  }
+
+  it('acrescenta as opções de exportação padrão sem alterar o resto', () => {
+    const v2 = JSON.parse(v2completo) as Envelope
+    const migrated = migrateEnvelope(v2, 2, 3, migrations)
+    expect(migrated.version).toBe(3)
+    expect(migrated.workspace).toEqual({ ...v2.workspace, exportOptions: defaults })
+  })
+
+  it('a v2 congelada chega à v3 sem perda', () => {
+    const v2 = parseAgentFile(v2completo)
+    const v3 = parseAgentFile(v3completo)
+    expect(v2.ok && v2.migratedFrom).toBe(2)
+    expect(v2.ok && v2.workspace.agents).toEqual(v3.ok && v3.workspace.agents)
+    expect(v2.ok && v2.workspace.exportOptions).toEqual(defaults)
+  })
+
+  it('deixa passar um workspace inválido para o schema acusar', () => {
+    expect(migrateEnvelope({ workspace: 'x' }, 2, 3, migrations).workspace).toBe('x')
   })
 })
 

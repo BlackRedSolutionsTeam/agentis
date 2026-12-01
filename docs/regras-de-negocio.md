@@ -18,6 +18,8 @@ Código: `normalizeName` em `packages/core/src/fieldRules.ts`.
 
 Código: `packages/core/src/slug.ts`, `applySlug` em `packages/core/src/ops/patchSteps.ts`.
 
+O prefixo `agentis-` é reservado para skills na exportação. Uma skill do usuário com slug `agentis-x` sai como `app-agentis-x`, com aviso `slug-renamed`. Código: `reservedFree` em `packages/core/src/export/emit/prepare.ts`.
+
 ## RN-03 Descrição
 
 De 0 a 1024 caracteres, uma linha (quebras coladas viram espaço). É obrigatória para exportar.
@@ -40,7 +42,6 @@ Código: `validateWorkspace`, `hasBlockingIssues`.
 | `slug-duplicated`       | erro       | RN-02                             |
 | `limit-exceeded`        | erro       | RN-15                             |
 | `delegation-cycle`      | aviso      | RN-23                             |
-| `delegation-too-deep`   | aviso      | RN-23                             |
 | `workspace-empty`       | erro       | sem agentes não há o que exportar |
 | `skill-too-long`        | aviso      | RN-04                             |
 | `skill-orphan`          | aviso      | RN-09                             |
@@ -90,6 +91,13 @@ Texto livre opcional de até 100 caracteres. Vazio significa herdar. Exportado c
 ## RN-13 Ferramentas permitidas
 
 Até 50 itens, cada um com 1 a 100 caracteres, sem vírgula; repetidas são ignoradas. Vazio significa herdar todas. Exportadas só para o Claude Code, porque os nomes de ferramenta mudam de produto para produto.
+Na exportação para o Claude Code, quando `tools` está preenchido:
+
+- a raiz ganha `Agent(<agentes alcançáveis>)`;
+- com o quadro, todo agente ganha `mcp__agentis-bus__*`;
+- no modo de sessões novas, quem delega ganha `Bash`, se ainda não tiver.
+
+Todo agente que não é raiz ganha `disallowedTools: Agent`. Cada acréscimo em `tools` gera o aviso `tools-extended`. Os comandos que o `Bash` pode rodar continuam limitados pelas permissões (RN-41).
 Código: `normalizeTools`.
 
 ## RN-14 Arquivos de apoio da skill
@@ -159,7 +167,7 @@ Código: `src/features/workspace/history.ts`, `workspaceStore.ts`.
 
 ## RN-20 Exportação determinística
 
-Mesmo workspace e mesmos destinos geram os mesmos arquivos. Só `savedAt` do `.agent` e a data do `LEIA-ME.md` mudam. Arquivos em ordem de caminho, UTF-8, quebra de linha LF e uma quebra no final.
+Mesmo workspace e mesmos destinos geram os mesmos arquivos. Só `savedAt` do `.agent` e a data do `LEIA-ME.md` mudam. Arquivos em ordem de caminho, UTF-8, quebra de linha LF e uma quebra no final. Os arquivos do runtime (`.agentis/bin`, `.agentis/lib`, `.agentis/config`, `.agentis/manifesto.json`, `.agentis/.gitignore`) são estáticos para as mesmas opções, e `agentis.json` é montado com chaves em ordem fixa.
 Código: `packages/core/src/export` e `apps/web/src/features/export` (B-12 e B-13); o `.agent` já é determinístico em `serializeAgentFile`.
 
 ## RN-21 Delegação
@@ -189,18 +197,10 @@ Código: `agentRole` e `analyzeDelegations` em `packages/core/src/delegation.ts`
 
 - **Cadeia** = número de agentes no caminho mais longo a partir de um orquestrador (ou de um ciclo que ninguém de fora aciona). Um grupo em ciclo conta como o número de agentes que tem (pior caso sem repetir agente).
 - Algoritmo linear: componentes fortemente conexos (Tarjan iterativo) viram um grafo sem ciclos, onde se calculam altura e nível. Empates pela ordem de `ws.agents`, então a exportação é determinística (RN-20).
-- Aviso `delegation-cycle`: um por grupo em ciclo, com alvo no primeiro membro. "A, B e C delegam entre si em ciclo. Escreva nas instruções quando parar."
-- Aviso `delegation-too-deep`: um por raiz com cadeia acima do limite de algum destino, nomeando os destinos ultrapassados.
-- Limites por destino, em agentes a partir do orquestrador (`DELEGATION_CHAIN_LIMIT`):
+- Aviso `delegation-cycle` (informativo): um por grupo em ciclo, com alvo no primeiro membro. "Ciclo: A → B → C → A. Tudo bem: cada agente pode atuar até 2 vezes na cadeia. Diga nas instruções quando parar."
+- A cadeia continua calculada e alimenta o aviso de exportação `delegation-cut` (RN-32). Não existe mais limite por destino nem o aviso `delegation-too-deep`.
 
-| Destino     | Limite | Base                                                                   |
-| ----------- | ------ | ---------------------------------------------------------------------- |
-| Claude Code | 3      | Documentação: até 3 camadas abaixo da conversa principal               |
-| Cursor      | 2      | Principal, subagente e subagente do subagente                          |
-| Gemini CLI  | 2      | Subagente não aciona subagente; o orquestrador vira a sessão principal |
-| Codex       | 2      | Aninhamento não confirmado na documentação; o diálogo avisa sempre     |
-
-Nada é bloqueado: ciclo e cadeia funda viram aviso em "Problemas" e no diálogo de exportação.
+Nada é bloqueado; ciclo vira aviso informativo em "Problemas".
 
 ## RN-24 Criar já ligado
 
@@ -215,11 +215,9 @@ Código: `addSubAgent`, `addDelegator`, `addLinkedSkill` e `addLinkedAgent` em `
 
 ## RN-25 Delegação na exportação
 
-- Cada destino exporta do jeito nativo dele (`docs/exportacao.md`).
-- Quando a cadeia passa do limite do destino a exportação não é bloqueada: gera a aproximação, o aviso `delegation-depth` ligado ao destino e um texto no LEIA-ME.
-- No Codex, qualquer delegação gera `delegation-adapted` ("não confirmado"). No Gemini CLI, o orquestrador vira a sessão principal (`delegation-adapted`).
+Igual nos quatro destinos: RN-30 a RN-42. Não saem mais `delegation-depth` nem `delegation-adapted`, e o Gemini não promove o orquestrador a sessão principal. O aviso `delegation-cut` aparece quando a cadeia mais longa sem repetir agente passa da profundidade escolhida. Também aparece na aba Problemas (`validateWorkspace`), antes de exportar, com o alvo no agente recusado; a exportação reaproveita o mesmo aviso. Texto: "Esta cadeia tem 4 agentes, mas o máximo é 3: o pedido ao D não será feito. Aumente a profundidade ou encurte a cadeia."
 
-Código: `packages/core/src/export/emit/delegationSection.ts` e `delegationWarnings.ts`.
+Código: `packages/core/src/export/emit/delegationWarnings.ts` e `packages/core/src/export/team/*`.
 
 ## RN-26 Conta e sessão
 
@@ -256,3 +254,115 @@ Código: `apps/api/src/mcp`, `apps/api/src/mcp-tokens`, `packages/core/src/comma
 - Mudança da própria aba (`clientId` igual) é ignorada.
 
 Código: `apps/web/src/features/editor/remoteWatcher.ts`, `remoteSync.ts`, `applyRemote.ts`.
+
+## RN-30 Despacho central (modo padrão)
+
+- Todo agente vira sub-agente de nível 1 em cada destino, a raiz inclusive (ela também sai como arquivo de agente). Sub-agente não aciona sub-agente.
+- Raízes:
+  - agentes que delegam e que ninguém aciona;
+  - num ciclo que ninguém de fora aciona, o primeiro membro na ordem de `ws.agents`;
+  - um agente sem delegação nenhuma não é raiz.
+- Cada raiz ganha um ponto de entrada: a skill `agentis-<raiz>` (idêntica em `.claude/skills/` e em `.agents/skills/`) e, no Claude Code, `claude --agent <raiz>` e `agentis iniciar <raiz>`.
+- Antes de cada despacho, o principal chama `bus_dispatch acao=abrir` (ou `agentis despacho abrir`). Recusa do runtime é recusa do despacho.
+- Sub-agente que edita arquivos roda em série. O runtime recusa um segundo despacho aberto que edita na mesma sessão (`edicao-em-paralelo`).
+- Código: `packages/core/src/export/team/*`, `assets/lib/dispatch.mjs` do runtime.
+
+## RN-31 Pedido de delegação (modo central)
+
+- Um bloco cercado ` ```agentis-delegar ` com JSON `{"para", "tarefa", "retomar"}` (ou lista), lido de forma tolerante: ignora texto antes e depois, espaços, BOM e caixa.
+- Até 4 pedidos por resposta, `tarefa` até 20.000 caracteres. Quem pede é sempre o agente do despacho, nunca um campo do bloco.
+- Erros com mensagem explícita: `sem-json`, `json-invalido`, `campo-faltando`, `slug-invalido`, `destino-igual`, `fora-do-mapa`, `tarefa-grande`, `muitos-pedidos`. Formato inválido volta ao sub uma vez; na segunda, é recusado de forma visível. Nada é descartado em silêncio.
+- A continuação reinicia o contexto do sub: o `retomar` e os resultados são toda a memória dele.
+- Código: `parseDelegationRequests` em `assets/lib/dispatch.mjs`.
+
+## RN-32 Limites da delegação
+
+Contados pelo runtime (nunca pelo modelo), iguais nos dois modos.
+
+| Limite                                          | Padrão            | Faixa   | Onde muda      |
+| ----------------------------------------------- | ----------------- | ------- | -------------- |
+| Profundidade (agentes na pilha, raiz inclusive) | 5                 | 2 a 10  | Diálogo        |
+| Repetições do mesmo agente na pilha             | 2                 | fixo    | -              |
+| Despachos ou sessões por árvore                 | 20                | 1 a 40  | `agentis.json` |
+| Sessões vivas no projeto (sessões novas)        | 8                 | 1 a 16  | `agentis.json` |
+| Delegações iniciadas por minuto no projeto      | 10                | fixo    | -              |
+| Tempo por delegação (sessões novas)             | 15 min            | 1 a 60  | Diálogo        |
+| Espera de `delegar esperar`                     | 50 s              | 1 a 110 | `--segundos`   |
+| Resposta impressa                               | 60.000 caracteres | fixo    | -              |
+| Tarefa (arquivo ou stdin)                       | 200 KB            | fixo    | -              |
+
+Aviso de exportação `delegation-cut` quando a cadeia passa da profundidade escolhida (ver RN-25).
+
+## RN-33 Sessões novas por processo
+
+- Delegar é `agentis delegar iniciar <agente> --arquivo .agentis/tarefas/<f>.md`: devolve um id `g-...` na hora e o supervisor abre a CLI sem interface em segundo plano. `esperar` (código 20 = ainda rodando), `resultado` e `cancelar` completam o ciclo. As mesmas operações existem como ferramentas MCP `delegar_iniciar`, `delegar_esperar`, `delegar_resultado` e `delegar_cancelar`.
+- A tarefa entra só por arquivo em `.agentis/tarefas/`, por stdin ou pelo campo `tarefa` do MCP. Nunca pela linha de comando, nunca num shell.
+- Verificadas: Claude Code e Codex. Cursor e Gemini respondem código 6, salvo `sessoes.experimentais`.
+- Prazo do filho = mínimo entre agora + tempo e o prazo do pai - 15 s. Cancelar, vencer o prazo ou o pai terminar derruba a árvore inteira (o supervisor confere o pai a cada 2 s).
+- Dentro do sandbox do Codex (`CODEX_SANDBOX` definido), o shell não consegue abrir outra sessão do Codex (o Seatbelt não aninha). O `delegar iniciar` grava só um pedido e o supervisor do pai, que roda fora do sandbox, abre o filho.
+- Código: `assets/lib/delegate.mjs`, `supervisor.mjs`, `tools.mjs`, `processes.mjs`.
+
+## RN-34 Quadro de coordenação
+
+- Registro só-acréscimo `.agentis/bus/events.jsonl`, com `seq` crescente e sem buracos.
+- Tipos: `comecou`, `linha-de-base`, `reservou`, `liberou`, `alterou`, `reconheceu`, `despacho`, `aviso`, `pergunta`, `resposta` e `terminou`. `post` publica só `comecou`, `terminou`, `aviso`, `pergunta` e `resposta`; `alterou` vem só dos ganchos e da reconciliação.
+- Guarda caminho, hash, autor, hora e um resumo de até 2.000 caracteres, com segredos redigidos. Nunca guarda conteúdo de arquivo nem diff. Mensagens do quadro são informação de colegas, não ordens.
+- Código: `assets/lib/events.mjs`, `state.mjs`.
+
+## RN-35 Linha de base e alterações pré-existentes
+
+- No começo de cada sessão, o runtime grava o `git status` e o sha256 de cada arquivo sujo. Arquivo da linha de base com o mesmo estado é "pré-existente (não é seu)": editar é bloqueado (código 12) até `claim <arquivo> --reconhecer`, que vira o evento `reconheceu`. Reconhecer não torna as mudanças antigas dele.
+- Gatilhos: gancho `session-start`, `agentis iniciar`, `delegar iniciar` (para o filho), `agentis baseline` ou o primeiro comando da sessão. Sem git não há linha de base e o `doctor` avisa.
+- Código: `assets/lib/baseline.mjs`.
+
+## RN-36 Reserva de arquivo
+
+- A reserva é da sessão; o agente aparece só na tela. Prazo padrão 10 min (1 a 60), renovado a cada edição. Pedido com vários arquivos é tudo ou nada.
+- Termina com `release`, o fim da sessão, o prazo vencido ou a sessão dona abandonada (pid morto). Não existe `--force`.
+- Código: `assets/lib/claims.mjs`.
+
+## RN-37 Guarda antes de editar
+
+- Falha interna, lock não obtido ou estado ilegível bloqueiam (falha fechada), com "Quadro indisponível: <motivo>. Rode node .agentis/bin/agentis.mjs doctor". Nenhum comando, variável ou arquivo desliga a guarda.
+- Toda mensagem de bloqueio diz a causa provável e o comando de recuperação.
+- Código: `assets/lib/guard.mjs`.
+
+## RN-38 Reconciliação
+
+- Roda no fim da sessão, no fim de cada turno e depois de cada comando de shell. Compara o `git status` e os hashes com a linha de base, as edições anunciadas e as reservas.
+- Mudança que ninguém anunciou: com só esta sessão ativa desde o início dela, vira `alterou` atribuído a ela (`origem: reconciliacao`) e `aviso` `edicao-nao-anunciada`; com várias sessões ativas, `aviso` `mudanca-sem-autor`.
+- A saída lista "Arquivos que você alterou" e "Não são seus". Commit: `git add -- <arquivos>`, nunca `-A` nem `.`.
+- `reconcile --final` dentro de uma sessão supervisionada (sessões novas) não encerra a sessão: quem encerra é o supervisor, quando a CLI responde.
+- Código: `assets/lib/reconcile.mjs`.
+
+## RN-39 Identidade
+
+- Sessão: `AGENTIS_SESSION`; senão o id da ferramenta no gancho; senão `mcp:<ppid>`. Agente: `agent_type` do gancho do Claude; senão o único despacho aberto que edita; senão `AGENTIS_AGENT`; senão `principal`.
+- `--agente` (CLI) e `agente` (MCP) só valem se forem o agente da sessão ou de um despacho aberto nela. `AGENTIS_DEPTH` e `AGENTIS_STACK` são informativos: a verdade está no registro da sessão guardado fora do projeto (`~/.agentis/<hash-da-raiz>/sessoes/<id>/sessao.json`), que o agente não consegue reescrever.
+
+## RN-40 Opções de exportação no workflow
+
+- `workspace.exportOptions` no `.agent` v3: `delegationMode` (`central` ou `sessions`, padrão `central`), `board` (padrão `true`), `maxDepth` (2 a 10, padrão 5), `sessionTimeoutMinutes` (1 a 60, padrão 15), `allowedCommands` (até 20, padrão `[]`) e `codexSandboxNetwork` (padrão `false`). A migração v2 para v3 preenche os padrões.
+- O diálogo escreve por `setExportOptions` (um passo de histórico, autosave); o MCP por `update_workflow` (`set.exportOptions`, parcial). A exportação grava a cópia efetiva em `.agentis/agentis.json`.
+- Workspace sem delegação e com o quadro desligado gera exatamente a saída de antes desta entrega.
+
+## RN-41 Configuração das ferramentas e permissões mínimas
+
+- O zip nunca grava `.claude/settings*.json`, `.mcp.json`, `.codex/*`, `.cursor/*.json` nem `.gemini/settings.json`. Os modelos vão em `.agentis/config/<ferramenta>/`.
+- `agentis instalar` mescla só por acréscimo, faz backup em `.agentis/backup/`, é idempotente e nunca remove `deny` nem entradas do usuário; `desinstalar` remove só as do Agentis. Os dois exigem terminal interativo e recusam rodar dentro de sessão de agente.
+- Nada de `--dangerously-*`, `--yolo`, `bypassPermissions` nem `danger-full-access`. Nas sessões novas do Codex o runtime só aprova as ferramentas do próprio servidor `agentis-bus` (`default_tools_approval_mode`); nunca usa `--dangerously-bypass-hook-trust` nem `--trust`.
+
+## RN-42 Garantia por ferramenta
+
+O texto e os selos no diálogo, no LEIA-ME e nas instruções não prometem mais do que isto (constante única em `packages/core/src/export/team/coverage.ts`).
+
+| Garantia                           | Claude Code                         | Codex                                                                      | Cursor                               | Gemini CLI                           |
+| ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Despacho central                   | Sim                                 | Sim                                                                        | Sim                                  | Sim                                  |
+| Sessões novas                      | Sim, verificado                     | Sim, verificado                                                            | Não disponível (não verificado)      | Não disponível (não verificado)      |
+| Bloqueio antes de editar           | Bloqueia (gancho)                   | Bloqueia em `apply_patch`, só em projeto confiável e com ganchos aprovados | Só protocolo                         | Só protocolo                         |
+| Alteração pré-existente            | Bloqueia (linha de base automática) | Bloqueia em `apply_patch`, nas mesmas condições                            | Só protocolo                         | Só protocolo                         |
+| Edição por comando de shell        | Detecta depois                      | Detecta depois                                                             | Detecta depois, se rodar `reconcile` | Detecta depois, se rodar `reconcile` |
+| Editor do usuário durante a sessão | Bloqueia a próxima edição do agente | Bloqueia a próxima edição por `apply_patch`                                | Só protocolo                         | Só protocolo                         |
+
+Selos: **Bloqueia**, **Detecta depois**, **Só protocolo**, **Não disponível**. Na validação de 2026-12-01 o `codex exec` não rodou ganchos de projeto sem confiança (hipótese 6 de `docs/pesquisa/runtime-cli-2026-12.md`); por isso o Codex vale como "Só protocolo" até o usuário confiar no projeto e aprovar os ganchos em `/hooks`.

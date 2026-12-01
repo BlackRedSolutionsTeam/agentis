@@ -1,5 +1,10 @@
 import { domainError, type DomainError } from '../errors'
 import { normalizeName } from '../fieldRules'
+import {
+  DEFAULT_EXPORT_OPTIONS,
+  mergeExportOptions,
+  type ExportOptionsPatch,
+} from '../exportOptions'
 import { LIMITS } from '../limits'
 import { err, ok, type Result } from '../result'
 import type { Id, Position, Viewport, Workspace } from '../types'
@@ -32,6 +37,7 @@ export function createWorkspace(
     skills: [],
     links: [],
     delegations: [],
+    exportOptions: { ...DEFAULT_EXPORT_OPTIONS, allowedCommands: [] },
     viewport: EMPTY_VIEWPORT,
     createdAt: now,
     updatedAt: now,
@@ -63,6 +69,16 @@ export function updateWorkspace(
     next.description = description
   }
   return ok({ ...next, updatedAt: ctx.now() })
+}
+
+export function setExportOptions(
+  ws: Workspace,
+  patch: ExportOptionsPatch,
+  ctx: OpContext = systemContext,
+): Result<Workspace, DomainError> {
+  const merged = mergeExportOptions(ws.exportOptions, patch)
+  if (!merged.ok) return merged
+  return ok({ ...ws, exportOptions: merged.value, updatedAt: ctx.now() })
 }
 
 export function moveNodes(

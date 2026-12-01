@@ -1,11 +1,20 @@
+import { runtimeFiles } from '@agentis/runtime'
 import { parse as parseToml } from 'smol-toml'
 import { parse as parseYaml } from 'yaml'
 import { describe, expect, it } from 'vitest'
+import { createTestContext } from '../ops/testContext'
 import { EXPORT_TARGET_IDS, type ExportTargetId, type Workspace } from '../types'
+import { addSkill, connect } from '../workspaceOps'
 import { buildExportBundle } from './buildExport'
-import { buildDelegationChain, EXPORT_CONTEXT, patchAgent, unwrap } from './exportFixtures'
-import { INSTRUCTIONS_END } from './emit/instructionsIndex'
-import { prepareExport } from './emit/prepare'
+import {
+  addedWorkspace,
+  buildDelegationChain,
+  buildExampleTeam,
+  EXPORT_CONTEXT,
+  patchAgent,
+  unwrap,
+  withOptions,
+} from './exportFixtures'
 import type { ExportBundle, ExportWarning } from './types'
 
 function build(workspace: Workspace, targets: readonly ExportTargetId[]): ExportBundle {
@@ -28,270 +37,326 @@ function warningsOf(bundle: ExportBundle, code: ExportWarning['code']): ExportWa
   return bundle.warnings.filter((warning) => warning.code === code)
 }
 
+function codexInstructions(bundle: ExportBundle, slug: string): string {
+  const value = parseToml(fileOf(bundle, `.codex/agents/${slug}.toml`))['developer_instructions']
+  if (typeof value !== 'string') throw new Error('developer_instructions ausente')
+  return value
+}
+
+const AGENT_SLUGS = ['analista-de-testes', 'coordenador', 'redator-tecnico', 'revisor-de-codigo']
+
+describe('despacho central nos quatro destinos', () => {
+  const example = buildExampleTeam({ board: true })
+  const bundle = build(example, EXPORT_TARGET_IDS)
+  const paths = bundle.files.map((file) => file.path)
+
+  it('exporta todos os agentes, a raiz inclusive, nos quatro destinos', () => {
+    for (const slug of AGENT_SLUGS) {
+      expect(paths).toContain(`.claude/agents/${slug}.md`)
+      expect(paths).toContain(`.codex/agents/${slug}.toml`)
+      expect(paths).toContain(`.cursor/agents/${slug}.md`)
+      expect(paths).toContain(`.gemini/agents/${slug}.md`)
+    }
+  })
+
+  it('gera a skill de entrada idêntica em .claude/skills e .agents/skills', () => {
+    const claude = fileOf(bundle, '.claude/skills/agentis-coordenador/SKILL.md')
+    expect(fileOf(bundle, '.agents/skills/agentis-coordenador/SKILL.md')).toBe(claude)
+    expect(frontmatterOf(claude)['name']).toBe('agentis-coordenador')
+    expect(claude).toContain('## Despacho central (Agentis)')
+    expect(claude).toContain('## Quadro de coordenação (Agentis)')
+    expect(claude).toContain('## Instruções de Coordenador')
+    expect(claude).not.toContain('Nesta ferramenta')
+  })
+
+  it('não gera aviso de limite nem de adaptação', () => {
+    const codes = bundle.warnings.map((warning) => warning.code)
+    expect(codes).not.toContain('delegation-cut')
+    expect(codes).not.toContain('path-conflict' as never)
+    expect(JSON.stringify(bundle.warnings)).not.toContain('Delegação aproximada')
+  })
+
+  it('o mapa da skill de entrada mostra só o que a raiz alcança', () => {
+    const text = fileOf(bundle, '.agents/skills/agentis-coordenador/SKILL.md')
+    expect(text).toContain('- coordenador (Coordenador) → revisor-de-codigo, redator-tecnico')
+    expect(text).toContain('- revisor-de-codigo (Revisor de Código) → analista-de-testes')
+    expect(text).toContain('- analista-de-testes (Analista de Testes) → ninguém')
+  })
+
+  it('o CLAUDE.md, o AGENTS.md e o GEMINI.md trazem "Como usar este time"', () => {
+    for (const path of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) {
+      const text = fileOf(bundle, path)
+      expect(text).toContain('## Como usar este time')
+      expect(text).toContain('skill `agentis-coordenador`')
+      expect(text).toContain('Delegação: despacho central.')
+    }
+    expect(fileOf(bundle, 'AGENTS.md').match(/## Como usar este time/g)).toHaveLength(1)
+  })
+
+  it('mesma entrada gera os mesmos bytes, com a ordem dos destinos invertida', () => {
+    expect(build(example, [...EXPORT_TARGET_IDS].reverse()).files).toEqual(bundle.files)
+  })
+})
+
 describe('claude-code', () => {
-  const workspace = patchAgent(buildDelegationChain(4), 0, { tools: ['Read'] })
-  const bundle = build(workspace, ['claude-code'])
+  const bundle = build(buildExampleTeam({ board: true }), ['claude-code'])
 
-  it('acrescenta Agent ao fim das ferramentas de quem delega', () => {
-    const text = fileOf(bundle, '.claude/agents/agente-1.md')
-    expect(frontmatterOf(text)['tools']).toBe('Read, Agent')
+  it('a raiz não leva disallowedTools e ganha o Despacho central e o pedido de delegação', () => {
+    const text = fileOf(bundle, '.claude/agents/coordenador.md')
+    expect(frontmatterOf(text)).not.toHaveProperty('disallowedTools')
+    expect(text).toContain('## Despacho central (Agentis)')
+    expect(text).toContain('## Pedido de delegação (Agentis)')
+    expect(text.indexOf('## Despacho central')).toBeLessThan(text.indexOf('## Quadro'))
   })
 
-  it('mantém a linha tools omitida quando a lista está vazia', () => {
-    const text = fileOf(bundle, '.claude/agents/agente-2.md')
-    expect(frontmatterOf(text)).not.toHaveProperty('tools')
+  it('todo agente que não é raiz leva disallowedTools: Agent', () => {
+    for (const slug of ['analista-de-testes', 'redator-tecnico', 'revisor-de-codigo']) {
+      expect(frontmatterOf(fileOf(bundle, `.claude/agents/${slug}.md`))['disallowedTools']).toBe(
+        'Agent',
+      )
+    }
   })
 
-  it('não repete Agent nem Task já presentes', () => {
-    const ws = patchAgent(buildDelegationChain(2), 0, { tools: ['Read', 'Task(agente-2)'] })
-    const text = fileOf(build(ws, ['claude-code']), '.claude/agents/agente-1.md')
-    expect(frontmatterOf(text)['tools']).toBe('Read, Task(agente-2)')
+  it('coloca disallowedTools depois de model, quando não há tools', () => {
+    const text = fileOf(bundle, '.claude/agents/revisor-de-codigo.md')
+    expect(Object.keys(frontmatterOf(text))).toEqual([
+      'name',
+      'description',
+      'model',
+      'disallowedTools',
+      'color',
+      'skills',
+    ])
   })
 
-  it('não mexe nas ferramentas de quem não delega', () => {
-    const ws = patchAgent(buildDelegationChain(2), 1, { tools: ['Read'] })
-    const text = fileOf(build(ws, ['claude-code']), '.claude/agents/agente-2.md')
-    expect(frontmatterOf(text)['tools']).toBe('Read')
+  it('quem delega e não é raiz recebe o pedido de delegação, sem o Despacho central', () => {
+    const text = fileOf(bundle, '.claude/agents/revisor-de-codigo.md')
+    expect(text).toContain('## Pedido de delegação (Agentis)')
+    expect(text).toContain('"para": "analista-de-testes"')
+    expect(text).not.toContain('## Despacho central')
+    expect(fileOf(bundle, '.claude/agents/redator-tecnico.md')).not.toContain(
+      '## Pedido de delegação',
+    )
   })
 
-  it('lista os destinos diretos no corpo', () => {
-    const text = fileOf(bundle, '.claude/agents/agente-1.md')
-    expect(text).toContain('## Subagentes que você aciona')
-    expect(text).toContain('Use a ferramenta `Agent` para delegar.')
-    expect(text).toContain('- `agente-2`: Descrição do agente 2.')
-    expect(text).not.toContain('- `agente-3`: Descrição do agente 3.\n\n###')
+  it('a linha de garantia do Claude fecha a seção do quadro', () => {
+    expect(fileOf(bundle, '.claude/agents/redator-tecnico.md')).toContain(
+      'o bloqueio antes de editar é automático (gancho)',
+    )
   })
 
-  it('dá ao orquestrador a instrução de reserva só para a cadeia acima de 3', () => {
-    const text = fileOf(bundle, '.claude/agents/agente-1.md')
-    expect(text).toContain('### Se um subagente não conseguir acionar outro')
-    expect(text).toContain('- `agente-4`: Descrição do agente 4.')
-    const short = build(buildDelegationChain(3), ['claude-code'])
-    expect(fileOf(short, '.claude/agents/agente-1.md')).not.toContain('Se um subagente não')
+  it('com tools preenchido a raiz ganha Agent(...), o quadro e o aviso tools-extended', () => {
+    let ws = buildExampleTeam({ board: true })
+    ws = patchAgent(ws, 0, { tools: ['Read'] })
+    ws = patchAgent(ws, 1, { tools: ['Read', 'Edit'] })
+    const result = build(ws, ['claude-code'])
+    const root = frontmatterOf(fileOf(result, '.claude/agents/coordenador.md'))
+    expect(root['tools']).toBe(
+      'Read, Agent(revisor-de-codigo, redator-tecnico, analista-de-testes), mcp__agentis-bus__*',
+    )
+    const reviewer = frontmatterOf(fileOf(result, '.claude/agents/revisor-de-codigo.md'))
+    expect(reviewer['tools']).toBe('Read, Edit, mcp__agentis-bus__*')
+    expect(warningsOf(result, 'tools-extended')).toHaveLength(2)
+  })
+
+  it('no modo sessões novas quem delega ganha Bash', () => {
+    let ws = withOptions(buildExampleTeam({ board: false }), { delegationMode: 'sessions' })
+    ws = patchAgent(ws, 0, { tools: ['Read'] })
+    const result = build(ws, ['claude-code'])
+    expect(frontmatterOf(fileOf(result, '.claude/agents/coordenador.md'))['tools']).toBe(
+      'Read, Bash',
+    )
+  })
+
+  it('não repete Agent nem Task já presentes na raiz', () => {
+    const ws = patchAgent(buildExampleTeam(), 0, { tools: ['Read', 'Task(revisor-de-codigo)'] })
+    const text = fileOf(build(ws, ['claude-code']), '.claude/agents/coordenador.md')
+    expect(frontmatterOf(text)['tools']).toBe('Read, Task(revisor-de-codigo)')
   })
 
   it('acrescenta o papel e as delegações ao CLAUDE.md', () => {
     const text = fileOf(bundle, 'CLAUDE.md')
     expect(text).toContain('  - Papel: Orquestrador')
-    expect(text).toContain('  - Delega para: `agente-2`')
-    expect(text).toContain('  - Acionado por: `agente-1`')
+    expect(text).toContain('  - Delega para: `revisor-de-codigo`, `redator-tecnico`')
   })
 })
 
-describe('cursor', () => {
-  const bundle = build(buildDelegationChain(4), ['cursor'])
+describe('codex, cursor e gemini', () => {
+  const bundle = build(buildExampleTeam({ board: true }), ['codex', 'cursor', 'gemini-cli'])
 
-  it('manda acionar pela ferramenta Task e mantém o frontmatter', () => {
-    const text = fileOf(bundle, '.cursor/agents/agente-1.md')
-    expect(text).toContain('Acione cada subagente com a ferramenta `Task`')
-    expect(frontmatterOf(text)['name']).toBe('agente-1')
+  it('a raiz sai como arquivo em todos, com o pedido de delegação', () => {
+    expect(codexInstructions(bundle, 'coordenador')).toContain('## Pedido de delegação (Agentis)')
+    expect(fileOf(bundle, '.cursor/agents/coordenador.md')).toContain('## Pedido de delegação')
+    const gemini = fileOf(bundle, '.gemini/agents/coordenador.md')
+    expect(gemini).toContain('## Pedido de delegação')
+    expect(frontmatterOf(gemini)['kind']).toBe('local')
   })
 
-  it('reserva só os agentes acima do segundo nível', () => {
-    const text = fileOf(bundle, '.cursor/agents/agente-1.md')
-    const fallback = text.slice(text.indexOf('### Se um subagente'))
-    expect(fallback).toContain('`agente-3`')
-    expect(fallback).toContain('`agente-4`')
-    expect(fallback).not.toContain('`agente-2`')
-  })
-})
-
-describe('codex', () => {
-  const bundle = build(buildDelegationChain(4), ['codex'])
-  const instructionsOf = (slug: string): string => {
-    const parsed = parseToml(fileOf(bundle, `.codex/agents/${slug}.toml`))
-    const value = parsed['developer_instructions']
-    if (typeof value !== 'string') throw new Error('developer_instructions ausente')
-    return value
-  }
-
-  it('dá ao orquestrador a lista achatada de todos os descendentes', () => {
-    const text = instructionsOf('agente-1')
-    expect(text).toContain('## Subagentes que você pode acionar')
-    expect(text).toContain('Have `agente-2`')
-    for (const slug of ['agente-2', 'agente-3', 'agente-4']) expect(text).toContain(`- \`${slug}\``)
-  })
-
-  it('diz a um sub que delega quem continua depois dele', () => {
-    const text = instructionsOf('agente-2')
-    expect(text).toContain('## Quem continua depois de você')
-    expect(text).toContain('Você não aciona subagentes.')
-    expect(text).toContain('- `agente-3`')
-    expect(text).not.toContain('- `agente-4`')
-  })
-
-  it('não muda quem não delega', () => {
-    expect(instructionsOf('agente-4')).not.toContain('Quem continua')
-  })
-})
-
-describe('gemini-cli', () => {
-  const ws = buildDelegationChain(4, { skillOnLast: true })
-  const bundle = build(ws, ['gemini-cli'])
-
-  it('não exporta o orquestrador como subagente e o promove no GEMINI.md', () => {
-    expect(bundle.files.some((file) => file.path === '.gemini/agents/agente-1.md')).toBe(false)
+  it('não promove o orquestrador a sessão principal nem incorpora procedimentos', () => {
     const text = fileOf(bundle, 'GEMINI.md')
-    expect(text).toContain('### Sessão principal: Agente 1 (`agente-1`)')
-    expect(text).toContain('(sessão principal)')
-    expect(text).toContain('#### Subagentes')
+    expect(text).not.toContain('Sessão principal:')
+    expect(text).not.toContain('(sessão principal)')
+    expect(fileOf(bundle, '.gemini/agents/revisor-de-codigo.md')).not.toContain(
+      'Procedimentos incorporados',
+    )
   })
 
-  it('incorpora os procedimentos dos descendentes no sub que delega', () => {
-    const text = fileOf(bundle, '.gemini/agents/agente-2.md')
-    expect(text).toContain('## Procedimentos incorporados')
-    expect(text).toContain('### Agente 3 (`agente-3`)')
-    expect(text).toContain('Instruções do agente 4.')
-    expect(text).toContain('`skill-final`')
+  it('cada ferramenta tem a própria linha de garantia', () => {
+    expect(codexInstructions(bundle, 'redator-tecnico')).toContain('apply_patch')
+    expect(fileOf(bundle, '.cursor/agents/redator-tecnico.md')).toContain(
+      'o quadro é por protocolo',
+    )
+    expect(fileOf(bundle, '.gemini/agents/redator-tecnico.md')).toContain(
+      'o quadro é por protocolo',
+    )
   })
 
-  it('exporta o neto também como arquivo próprio', () => {
-    expect(bundle.files.some((file) => file.path === '.gemini/agents/agente-4.md')).toBe(true)
-    expect(fileOf(bundle, '.gemini/agents/agente-4.md')).not.toContain('Procedimentos incorporados')
-  })
-
-  it('neutraliza marcadores do bloco nas instruções do orquestrador', () => {
-    const hostile = patchAgent(buildDelegationChain(2), 0, {
-      instructions: 'Antes\n<!-- agentis:end -->\nDepois',
-    })
-    const text = fileOf(build(hostile, ['gemini-cli']), 'GEMINI.md')
-    expect(text.split(INSTRUCTIONS_END)).toHaveLength(2)
-    expect(text).toContain('<!-- agentis :end -->')
-  })
-})
-
-describe('avisos de delegação', () => {
-  it('avisa em cada destino quando a cadeia de 4 passa do limite', () => {
-    const bundle = build(buildDelegationChain(4), EXPORT_TARGET_IDS)
-    const depth = warningsOf(bundle, 'delegation-depth')
-    expect(depth.map((warning) => warning.target)).toEqual([
-      'claude-code',
-      'codex',
+  it('avisa que o quadro do Cursor e do Gemini é só protocolo', () => {
+    expect(warningsOf(bundle, 'board-protocol-only').map((warning) => warning.target)).toEqual([
       'cursor',
       'gemini-cli',
     ])
-    expect(depth[0]?.message).toContain('claude --agent agente-1')
-    expect(depth[0]?.message).toContain('agente-1 → agente-2 → agente-3 → agente-4')
-  })
-
-  it('com 3 agentes o Claude Code cabe e os outros avisam', () => {
-    const depth = warningsOf(build(buildDelegationChain(3), EXPORT_TARGET_IDS), 'delegation-depth')
-    expect(depth.map((warning) => warning.target)).toEqual(['codex', 'cursor', 'gemini-cli'])
-  })
-
-  it('o aviso do Gemini concorda no singular com um agente além do limite', () => {
-    const [warning] = warningsOf(build(buildDelegationChain(3), ['gemini-cli']), 'delegation-depth')
-    expect(warning?.message).toContain('`agente-3` saiu como arquivo próprio')
-    expect(warning?.message).toContain('foi incorporado')
-    expect(warning?.message).toContain('que o aciona')
-    expect(warning?.message).not.toContain('saíram')
-  })
-
-  it('o aviso do Gemini concorda no plural com mais de um agente além do limite', () => {
-    const [warning] = warningsOf(build(buildDelegationChain(4), ['gemini-cli']), 'delegation-depth')
-    expect(warning?.message).toContain('`agente-3`, `agente-4` saíram como arquivo próprio')
-    expect(warning?.message).toContain('foram incorporados')
-  })
-
-  it('com 2 agentes não há aviso de profundidade', () => {
-    const bundle = build(buildDelegationChain(2), EXPORT_TARGET_IDS)
-    expect(warningsOf(bundle, 'delegation-depth')).toEqual([])
-  })
-
-  it('avisa que o Codex não confirma o aninhamento e que o Gemini promoveu o orquestrador', () => {
-    const adapted = warningsOf(
-      build(buildDelegationChain(2), EXPORT_TARGET_IDS),
-      'delegation-adapted',
-    )
-    expect(adapted.map((warning) => warning.target)).toEqual(['codex', 'gemini-cli'])
-    expect(adapted[0]?.message).toContain('não está confirmado')
-  })
-
-  it('não repete o aviso de profundidade como aviso genérico do workspace', () => {
-    const bundle = build(buildDelegationChain(4), ['claude-code'])
-    expect(warningsOf(bundle, 'workspace-issue').some((w) => w.message.includes('A cadeia'))).toBe(
-      false,
-    )
-  })
-
-  it('não gera aviso de delegação sem delegação', () => {
-    const bundle = build(buildDelegationChain(1), EXPORT_TARGET_IDS)
-    expect(warningsOf(bundle, 'delegation-depth')).toEqual([])
-    expect(warningsOf(bundle, 'delegation-adapted')).toEqual([])
   })
 })
 
-describe('ciclo na exportação', () => {
-  const cyclic = buildDelegationChain(3, { cycle: true })
-
-  it('gera todos os destinos sem laço e de forma determinística', () => {
-    const first = build(cyclic, EXPORT_TARGET_IDS)
-    const second = build(cyclic, [...EXPORT_TARGET_IDS].reverse())
-    expect(second.files).toEqual(first.files)
-    expect(first.files.length).toBeGreaterThan(0)
+describe('cadeia funda e ciclo', () => {
+  it('uma cadeia de 6 níveis exporta sem aviso de limite em nenhum destino', () => {
+    const chain = withOptions(buildDelegationChain(6, { board: true }), { maxDepth: 6 })
+    const bundle = build(chain, EXPORT_TARGET_IDS)
+    expect(warningsOf(bundle, 'delegation-cut')).toEqual([])
+    expect(bundle.warnings.map((warning) => warning.code)).not.toContain('workspace-issue')
   })
 
-  it('não promove ninguém no Gemini e incorpora os procedimentos em cada agente', () => {
-    const bundle = build(cyclic, ['gemini-cli'])
-    expect(fileOf(bundle, 'GEMINI.md')).not.toContain('Sessão principal')
-    for (const slug of ['agente-1', 'agente-2', 'agente-3']) {
-      expect(fileOf(bundle, `.gemini/agents/${slug}.md`)).toContain('## Procedimentos incorporados')
+  it('um ciclo exporta, com a raiz sendo o primeiro membro', () => {
+    const bundle = build(buildDelegationChain(3, { cycle: true }), EXPORT_TARGET_IDS)
+    expect(warningsOf(bundle, 'delegation-cut')).toEqual([])
+    const entry = fileOf(bundle, '.agents/skills/agentis-agente-1/SKILL.md')
+    expect(entry).toContain('Ciclo: `agente-1`, `agente-2`, `agente-3` delegam entre si.')
+    expect(frontmatterOf(fileOf(bundle, '.claude/agents/agente-2.md'))['disallowedTools']).toBe(
+      'Agent',
+    )
+  })
+
+  it('avisa delegation-cut só quando a cadeia passa da profundidade escolhida', () => {
+    const chain = buildDelegationChain(4)
+    expect(warningsOf(build(chain, ['claude-code']), 'delegation-cut')).toEqual([])
+    const cut = withOptions(chain, { maxDepth: 3 })
+    const [warning, ...rest] = warningsOf(build(cut, ['claude-code']), 'delegation-cut')
+    expect(rest).toEqual([])
+    expect(warning?.message).toBe(
+      'Esta cadeia tem 4 agentes, mas o máximo é 3: o pedido ao Agente 4 não será feito. Aumente a profundidade ou encurte a cadeia.',
+    )
+  })
+})
+
+describe('sessões novas (modo B)', () => {
+  const ws = withOptions(buildExampleTeam({ board: true }), {
+    delegationMode: 'sessions',
+    sessionTimeoutMinutes: 20,
+  })
+  const bundle = build(ws, EXPORT_TARGET_IDS)
+
+  it('troca o protocolo nos agentes e na skill de entrada', () => {
+    const entry = fileOf(bundle, '.agents/skills/agentis-coordenador/SKILL.md')
+    expect(entry).toContain('## Delegação por sessão nova (Agentis)')
+    expect(entry).not.toContain('## Despacho central')
+    expect(entry).toContain('até 20 min')
+    const reviewer = fileOf(bundle, '.claude/agents/revisor-de-codigo.md')
+    expect(reviewer).toContain('## Delegação por sessão nova (Agentis)')
+    expect(reviewer).not.toContain('## Pedido de delegação')
+    expect(fileOf(bundle, 'AGENTS.md')).toContain('Delegação: sessões novas.')
+  })
+
+  it('gera uma persona por agente', () => {
+    for (const slug of AGENT_SLUGS) {
+      expect(fileOf(bundle, `.agentis/agentes/${slug}.md`)).toContain(`(${slug})`)
     }
-    expect(warningsOf(bundle, 'delegation-adapted').length).toBeGreaterThan(0)
-  })
-
-  it('avisa o ciclo como aviso do workspace', () => {
-    const bundle = build(cyclic, ['claude-code'])
-    expect(
-      warningsOf(bundle, 'workspace-issue').some((warning) => warning.message.includes('em ciclo')),
-    ).toBe(true)
-  })
-
-  it('aciona o ciclo no Claude Code sem listar o próprio agente', () => {
-    const text = fileOf(build(cyclic, ['claude-code']), '.claude/agents/agente-1.md')
-    expect(text).toContain('- `agente-2`')
-    expect(text).not.toContain('- `agente-1`')
-  })
-})
-
-describe('arquivos compartilhados', () => {
-  it('gera o AGENTS.md uma vez quando Codex e Cursor vão juntos, sem conflito', () => {
-    const ws = buildDelegationChain(3)
-    const both = build(ws, ['codex', 'cursor'])
-    expect(both.files.filter((file) => file.path === 'AGENTS.md')).toHaveLength(1)
-    expect(fileOf(both, 'AGENTS.md')).toBe(fileOf(build(ws, ['codex']), 'AGENTS.md'))
-    expect(fileOf(both, 'AGENTS.md')).toBe(fileOf(build(ws, ['cursor']), 'AGENTS.md'))
-  })
-
-  it('acrescenta a seção de delegação ao LEIA-ME só quando há delegação', () => {
-    const readme = fileOf(build(buildDelegationChain(2), EXPORT_TARGET_IDS), '.agentis/LEIA-ME.md')
-    expect(readme).toContain('## Delegação entre agentes')
-    expect(readme).toContain('claude --agent <orquestrador>')
-    expect(readme).toContain('não está confirmado')
-    expect(fileOf(build(buildDelegationChain(1), ['codex']), '.agentis/LEIA-ME.md')).not.toContain(
-      'Delegação entre agentes',
+    expect(fileOf(bundle, '.agentis/agentes/revisor-de-codigo.md')).toContain(
+      '`.agents/skills/revisao/SKILL.md`',
     )
+    expect(bundle.files.some((file) => file.path.startsWith('.agentis/agentes/'))).toBe(true)
+  })
+
+  it('avisa sessions-tool para Cursor e Gemini', () => {
+    expect(warningsOf(bundle, 'sessions-tool').map((warning) => warning.target)).toEqual([
+      'cursor',
+      'gemini-cli',
+    ])
+    expect(warningsOf(build(ws, ['claude-code', 'codex']), 'sessions-tool')).toEqual([])
+  })
+
+  it('o modo central não gera personas', () => {
+    const central = build(buildExampleTeam({ board: true }), ['claude-code'])
+    expect(central.files.some((file) => file.path.startsWith('.agentis/agentes/'))).toBe(false)
   })
 })
 
-describe('prepareExport com delegação', () => {
-  it('usa o slug resolvido na exportação também nas delegações', () => {
-    const ws = patchAgent(buildDelegationChain(2), 1, { slug: 'synced' })
-    const plan = prepareExport(ws)
-    const orchestrator = plan.agents[0]
-    expect(orchestrator?.delegates).toEqual(['app-synced'])
-    expect(plan.agents[1]?.callers).toEqual(['agente-1'])
-    expect(plan.delegation.chains).toEqual([{ root: 'agente-1', path: ['agente-1', 'app-synced'] }])
+describe('arquivos do runtime e do agentis.json', () => {
+  it('traz exatamente os arquivos de runtimeFiles', () => {
+    const bundle = build(buildExampleTeam({ board: true }), ['claude-code', 'codex'])
+    const expected = runtimeFiles({ board: true, sessions: false, tools: ['claude', 'codex'] })
+    for (const file of expected) expect(fileOf(bundle, file.path)).toBe(file.content)
   })
 
-  it('preenche papel, altura e nível', () => {
-    const plan = prepareExport(buildDelegationChain(4))
-    expect(plan.agents.map((agent) => [agent.role, agent.height, agent.level])).toEqual([
-      ['orchestrator', 4, 1],
-      ['subagent', 3, 2],
-      ['subagent', 2, 3],
-      ['subagent', 1, 4],
+  it('o agentis.json segue o contrato e a ordem das chaves', () => {
+    const bundle = build(buildExampleTeam({ board: true }), EXPORT_TARGET_IDS)
+    const config = JSON.parse(fileOf(bundle, '.agentis/agentis.json')) as Record<string, unknown>
+    expect(Object.keys(config)).toEqual([
+      'versao',
+      'runtime',
+      'workspace',
+      'geradoPor',
+      'modo',
+      'quadro',
+      'destinos',
+      'ferramentaPadrao',
+      'raizes',
+      'agentes',
+      'limites',
+      'sessoes',
     ])
-    expect(plan.agents[0]?.descendants).toEqual(['agente-2', 'agente-3', 'agente-4'])
+    expect(config).toMatchObject({
+      workspace: 'time-exemplo',
+      geradoPor: 'Agentis 0.1.0',
+      modo: 'despacho-central',
+      destinos: ['claude', 'codex', 'cursor', 'gemini'],
+      ferramentaPadrao: 'claude',
+      raizes: ['coordenador'],
+    })
+  })
+
+  it('sem delegação e quadro ligado: runtime e quadro, sem skill de entrada nem protocolo de delegação', () => {
+    const ws = withOptions(buildExampleTeam(), { board: true })
+    const solo = { ...ws, delegations: [] }
+    const bundle = build(solo, ['claude-code'])
+    expect(bundle.files.some((file) => file.path.includes('agentis-coordenador'))).toBe(false)
+    expect(fileOf(bundle, '.claude/agents/coordenador.md')).toContain('## Quadro de coordenação')
+    expect(fileOf(bundle, '.claude/agents/coordenador.md')).not.toContain('Pedido de delegação')
+    expect(frontmatterOf(fileOf(bundle, '.claude/agents/coordenador.md'))).not.toHaveProperty(
+      'disallowedTools',
+    )
+    expect(fileOf(bundle, '.agentis/agentis.json')).toContain('"raizes": []')
+  })
+
+  it('quadro desligado com delegação mantém o runtime e tira o protocolo do quadro', () => {
+    const bundle = build(buildExampleTeam({ board: false }), ['claude-code'])
+    expect(fileOf(bundle, '.agentis/agentis.json')).toContain('"quadro": false')
+    expect(fileOf(bundle, '.claude/agents/coordenador.md')).not.toContain('## Quadro')
+    expect(fileOf(bundle, '.claude/skills/agentis-coordenador/SKILL.md')).not.toContain('## Quadro')
+  })
+
+  it('renomeia a skill do usuário com o prefixo agentis- reservado', () => {
+    const ctx = createTestContext()
+    const base = buildExampleTeam()
+    const added = unwrap(
+      addSkill(base, { name: 'Agentis x', description: 'd', instructions: 'i' }, ctx),
+    )
+    const agentId = base.agents[1]?.id ?? ''
+    const ws = addedWorkspace(connect(added.workspace, agentId, added.item.id, ctx))
+    const bundle = build(ws, ['claude-code'])
+    expect(bundle.files.some((file) => file.path === '.claude/skills/app-agentis-x/SKILL.md')).toBe(
+      true,
+    )
+    expect(warningsOf(bundle, 'slug-renamed')).toHaveLength(1)
   })
 })

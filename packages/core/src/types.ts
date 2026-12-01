@@ -101,6 +101,17 @@ export interface Delegation {
   createdAt: string
 }
 
+export type DelegationMode = 'central' | 'sessions'
+
+export interface ExportOptions {
+  delegationMode: DelegationMode
+  board: boolean
+  maxDepth: number
+  sessionTimeoutMinutes: number
+  allowedCommands: string[]
+  codexSandboxNetwork: boolean
+}
+
 export type AgentRole = 'orchestrator' | 'subagent' | 'agent'
 
 export interface Workspace {
@@ -111,6 +122,7 @@ export interface Workspace {
   skills: Skill[]
   links: Link[]
   delegations: Delegation[]
+  exportOptions: ExportOptions
   viewport: Viewport
   createdAt: string
   updatedAt: string
@@ -137,7 +149,7 @@ export type IssueCode =
   | 'slug-duplicated'
   | 'limit-exceeded'
   | 'delegation-cycle'
-  | 'delegation-too-deep'
+  | 'delegation-cut'
   | 'workspace-empty'
 
 export interface IssueTarget {

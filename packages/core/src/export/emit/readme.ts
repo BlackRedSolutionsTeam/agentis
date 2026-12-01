@@ -1,4 +1,6 @@
-import type { ExportTargetId } from '../../types'
+import { LIMITS, RUNTIME_COMMAND } from '@agentis/runtime'
+import type { ExportOptions, ExportTargetId } from '../../types'
+import { coverageFor } from '../team/coverage'
 import type { ExportTarget, ExportWarning } from '../types'
 import { INSTRUCTIONS_BEGIN, INSTRUCTIONS_END } from './instructionsIndex'
 import { inlineMarkdown } from './text'
@@ -14,6 +16,9 @@ export interface ReadmeInput {
   agentFilePath: string
   warnings: readonly ExportWarning[]
   hasDelegation: boolean
+  options: ExportOptions
+  roots: readonly string[]
+  hasRuntime: boolean
 }
 
 const TARGET_NOTES: Record<ExportTargetId, string> = {
@@ -27,32 +32,137 @@ const TARGET_NOTES: Record<ExportTargetId, string> = {
     'Gemini CLI: não há vínculo nativo. As skills ligadas ficam citadas no fim das instruções de cada agente. Depois de copiar os arquivos, reinicie a CLI ou rode `/memory reload`.',
 }
 
-const DELEGATION_NOTES: Record<ExportTargetId, string> = {
-  'claude-code':
-    'Claude Code: o agente que delega ganha a ferramenta `Agent` (quando a lista `tools` não está vazia) e a lista dos subagentes no corpo. Dentro de um subagente a lista entre parênteses de `Agent(...)` é ignorada, por isso o Agentis usa `Agent` puro. A cadeia vai até 3 camadas; `claude --agent <orquestrador>` roda o orquestrador como sessão principal e soma uma camada.',
-  codex:
-    'Codex: o aninhamento de subagentes não está confirmado na documentação. O orquestrador recebe a lista achatada de todos os descendentes e cada subagente que delega diz quem continua depois dele. `[agents] max_depth` é suposição.',
-  cursor:
-    'Cursor: não há campo de delegação. O corpo do agente manda acionar cada subagente pela ferramenta `Task`. O Cursor aceita até 2 níveis (principal, subagente e subagente do subagente).',
-  'gemini-cli':
-    'Gemini CLI: um subagente não aciona outro. O orquestrador não vira subagente: as instruções dele ficam na seção "Sessão principal" do `GEMINI.md`. Subagentes que delegam recebem os procedimentos dos descendentes incorporados.',
-}
-
-function delegationLines(input: ReadmeInput): string[] {
-  if (!input.hasDelegation) return []
-  return [
-    '',
-    '## Delegação entre agentes',
-    '',
-    ...input.targets.map((target) => `- ${DELEGATION_NOTES[target.id]}`),
-  ]
-}
-
 function targetTable(targets: readonly ExportTarget[]): string[] {
   return [
     '| Ferramenta | O que ela lê |',
     '| --- | --- |',
     ...targets.map((target) => `| ${target.label} | ${target.reads} |`),
+  ]
+}
+
+function startSection(input: ReadmeInput): string[] {
+  const root = input.roots[0] ?? '<raiz>'
+  const ids = input.targets.map((target) => target.id)
+  const lines = [
+    '',
+    '## Como começar',
+    '',
+    'Requisitos: Node 18+, git e, por ferramenta, claude 2.1.332 ou mais novo e codex 0.172.0 ou mais novo.',
+    '',
+    `1. \`${RUNTIME_COMMAND} doctor\`.`,
+  ]
+  if (ids.includes('claude-code')) {
+    lines.push(
+      `2. Claude Code: \`${RUNTIME_COMMAND} iniciar ${root}\`, que já liga ganchos e MCP sem instalar nada. Ou \`${RUNTIME_COMMAND} instalar --ferramenta claude\` e depois \`claude --agent ${root}\` ou \`/agentis-${root}\`.`,
+    )
+  }
+  if (ids.includes('codex')) {
+    lines.push(
+      `3. Codex: confie no projeto. Rode \`${RUNTIME_COMMAND} instalar --ferramenta codex\` num terminal e, no Codex, \`/hooks\` para aprovar os ganchos (sem isso, o Codex roda sem bloqueio). Depois \`${RUNTIME_COMMAND} iniciar ${root} --ferramenta codex\` ou \`$agentis-${root}\`.`,
+    )
+  }
+  if (ids.includes('cursor') || ids.includes('gemini-cli')) {
+    lines.push(
+      `4. Cursor e Gemini CLI: \`instalar\` e "use a skill agentis-${root}". Nesses dois, o quadro é por protocolo.`,
+    )
+  }
+  return lines
+}
+
+function delegationSection(input: ReadmeInput): string[] {
+  if (!input.hasDelegation) return []
+  const sessions = input.options.delegationMode === 'sessions'
+  return [
+    '',
+    '## Como funciona a delegação',
+    '',
+    sessions
+      ? `Modo sessões novas: cada delegação abre uma sessão sem interface pela CLI da ferramenta (\`${RUNTIME_COMMAND} delegar iniciar | esperar | resultado | cancelar\`), em segundo plano, e a sessão filha pode delegar de novo. Vale para Claude Code e Codex.`
+      : `Modo despacho central: a raiz é a sessão principal e todos os outros agentes são sub-agentes de nível 1. Quem precisa de outro agente termina a resposta com um bloco \`agentis-delegar\`; a sessão principal registra o despacho no runtime, que conta profundidade, repetições e despachos.`,
+    '',
+    'A continuação de um sub-agente começa sem a memória da conversa anterior; só o `retomar` e os resultados vão.',
+  ]
+}
+
+function coverageSection(input: ReadmeInput): string[] {
+  const ids = input.targets.map((target) => target.id)
+  const rows = coverageFor(ids)
+  return [
+    '',
+    '## O que é automático em cada ferramenta',
+    '',
+    '- Onde há gancho, a edição é bloqueada antes de sobrescrever mudança de outro.',
+    '- Edição por comando de shell é detectada depois e acusada no quadro.',
+    '- O resto depende de o agente seguir o protocolo.',
+    '',
+    `| Garantia | ${input.targets.map((target) => target.label).join(' | ')} |`,
+    `| --- | ${input.targets.map(() => '---').join(' | ')} |`,
+    ...rows.map(
+      (row) => `| ${row.label} | ${row.cells.map(({ cell }) => cell.note).join(' | ')} |`,
+    ),
+  ]
+}
+
+function limitsSection(input: ReadmeInput): string[] {
+  return [
+    '',
+    '## Limites e onde mudar',
+    '',
+    `Profundidade ${input.options.maxDepth}, cada agente até ${LIMITS.stackRepetitions} vezes na mesma cadeia e ${LIMITS.dispatchesPerTree.default} despachos por tarefa. Os valores ficam em \`.agentis/agentis.json\` (\`limites\`) e a profundidade e o modo, no diálogo de exportação do Agentis.`,
+  ]
+}
+
+function permissionsSection(input: ReadmeInput): string[] {
+  const lines = [
+    '',
+    '## Permissões',
+    '',
+    `\`instalar\` e \`iniciar\` concedem só o necessário: as ferramentas do quadro (\`mcp__agentis-bus__*\`) e \`Bash(${RUNTIME_COMMAND}*)\`, com \`deny\` para as áreas protegidas do runtime. Nunca são geradas permissões irrestritas, \`--dangerously-*\`, \`--yolo\` nem \`bypassPermissions\`.`,
+  ]
+  if (input.options.allowedCommands.length > 0) {
+    lines.push(
+      '',
+      `Ampliação explícita: comandos liberados nas sessões novas do Claude: ${input.options.allowedCommands.map((cmd) => `\`${cmd}\``).join(', ')}. Cada um libera \`Bash(<comando>*)\`; revise antes de usar.`,
+    )
+  }
+  if (input.options.codexSandboxNetwork) {
+    lines.push(
+      '',
+      'Ampliação explícita: rede no sandbox do Codex (`network_access=true`). Libera a rede para os comandos das sessões Codex abertas pelo Agentis (o Codex em si não precisa dela para abrir outra sessão).',
+    )
+  }
+  return lines
+}
+
+function safetySection(): string[] {
+  return [
+    '',
+    '## Segurança e dados',
+    '',
+    '- `bus/`, `run/`, `logs/`, `tarefas/` e `backup/` ficam fora do git (`.agentis/.gitignore`).',
+    '- Logs ficam por 7 dias, com segredos redigidos; podem conter trechos do projeto e dado pessoal.',
+    `- Para apagar: \`${RUNTIME_COMMAND} doctor --limpar\`.`,
+    '- POSIX: pastas 0700 e arquivos 0600. Windows: herda a ACL do perfil.',
+    '- Ganchos e variáveis são guardrail: um agente com shell livre contorna. A fronteira é a permissão da ferramenta.',
+    '',
+    '## Windows',
+    '',
+    'Quadro e despacho central funcionam. Sessões novas só com CLI `.exe` ou com o atalho `.cmd` resolvido para o `.js`; senão, código 6 com "use WSL, Git Bash ou o despacho central". Ganchos do Claude no Windows: não verificados.',
+    '',
+    '## Desinstalar',
+    '',
+    `\`${RUNTIME_COMMAND} desinstalar\`.`,
+  ]
+}
+
+function runtimeSections(input: ReadmeInput): string[] {
+  return [
+    ...startSection(input),
+    ...delegationSection(input),
+    ...coverageSection(input),
+    ...limitsSection(input),
+    ...permissionsSection(input),
+    ...safetySection(),
   ]
 }
 
@@ -96,7 +206,6 @@ export function renderReadme(input: ReadmeInput): string {
     '## Como cada agente acessa as skills',
     '',
     ...input.targets.map((target) => `- ${TARGET_NOTES[target.id]}`),
-    ...delegationLines(input),
     '',
     '## Cuidados',
     '',
@@ -108,6 +217,7 @@ export function renderReadme(input: ReadmeInput): string {
     '## Editar de novo',
     '',
     `Importe \`${input.agentFilePath}\` no Agentis para continuar editando este workspace.`,
+    ...(input.hasRuntime ? runtimeSections(input) : []),
     ...warningLines(input.warnings),
   ]
   return `${lines.join('\n')}\n`

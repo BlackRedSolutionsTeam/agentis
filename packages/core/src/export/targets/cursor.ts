@@ -1,8 +1,9 @@
 import { agentBody } from '../emit/agentBody'
-import { nativeDelegationSection } from '../emit/delegationSection'
+import { agentSections } from '../emit/dispatch'
 import { emitInstructionsFile } from '../emit/instructionsIndex'
 import { emitSkillFiles } from '../emit/skillFiles'
 import { yamlFrontmatter } from '../emit/yaml'
+import { entrySkillFiles } from '../team/entrySkills'
 import type { ExportFile, ExportPlan, ExportTarget, PreparedAgent, TargetOutput } from '../types'
 
 const SKILLS_DIR = '.agents/skills'
@@ -17,7 +18,7 @@ function agentFile(agent: PreparedAgent, plan: ExportPlan): ExportFile {
   const body = agentBody(
     agent,
     { skillsDir: SKILLS_DIR, mention },
-    { sections: [nativeDelegationSection(agent, plan, 'cursor')] },
+    { sections: agentSections(agent, plan, 'cursor') },
   )
   return {
     path: `${AGENTS_DIR}/${agent.slug}.md`,
@@ -37,6 +38,7 @@ export function generateCursor(plan: ExportPlan): TargetOutput {
     files: [
       ...plan.agents.map((agent) => agentFile(agent, plan)),
       ...emitSkillFiles(plan.skills, SKILLS_DIR),
+      ...entrySkillFiles(plan, SKILLS_DIR),
       emitInstructionsFile(plan, INSTRUCTIONS_PATH, SKILLS_DIR),
     ],
     warnings: [],

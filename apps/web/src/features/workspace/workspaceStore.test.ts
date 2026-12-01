@@ -22,6 +22,29 @@ describe('workspaceStore', () => {
     }
   })
 
+  it('grava as opções de exportação num passo de histórico e o desfazer volta', () => {
+    expect(state().workspace?.exportOptions.maxDepth).toBe(5)
+    expect(state().setExportOptions({ maxDepth: 8, delegationMode: 'sessions' }).ok).toBe(true)
+    expect(state().workspace?.exportOptions).toMatchObject({
+      maxDepth: 8,
+      delegationMode: 'sessions',
+    })
+    expect(state().canUndo).toBe(true)
+    state().undo()
+    expect(state().workspace?.exportOptions).toMatchObject({
+      maxDepth: 5,
+      delegationMode: 'central',
+    })
+    state().redo()
+    expect(state().workspace?.exportOptions.maxDepth).toBe(8)
+  })
+
+  it('recusa opção fora da faixa sem mexer no histórico', () => {
+    const result = state().setExportOptions({ maxDepth: 11 })
+    expect(result.ok).toBe(false)
+    expect(state().canUndo).toBe(false)
+  })
+
   it('recusa ações sem workspace aberto', () => {
     state().close()
     expect(state().addAgent().ok).toBe(false)

@@ -2,12 +2,12 @@
 
 Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato que o Agentis grava no disco do app e o que o usuário exporta e importa de volta.
 
-## Envelope (versão 2)
+## Envelope (versão 3)
 
 ```json
 {
   "format": "agentis.agent",
-  "version": 2,
+  "version": 3,
   "savedAt": "2026-11-30T15:00:00.000Z",
   "app": { "name": "Agentis", "version": "0.1.0" },
   "workspace": {
@@ -18,6 +18,14 @@ Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato qu
     "skills": [],
     "links": [],
     "delegations": [],
+    "exportOptions": {
+      "delegationMode": "central",
+      "board": true,
+      "maxDepth": 5,
+      "sessionTimeoutMinutes": 15,
+      "allowedCommands": [],
+      "codexSandboxNetwork": false
+    },
     "viewport": { "x": 0, "y": 0, "zoom": 1 },
     "createdAt": "...",
     "updatedAt": "..."
@@ -46,7 +54,7 @@ Cada etapa para no primeiro erro, exceto o schema e a integridade, que juntam to
    - não é inteiro válido: `versao-invalida`;
    - maior que a atual: `versao-futura`;
    - menor que a atual: aplica `migrations[v]` de `v` até `atual - 1`; exceção vira `migracao-falhou`.
-5. Schema (`agentFileV2.safeParse`): cada problema vira `campo-invalido` com o caminho legível.
+5. Schema (`agentFileV3.safeParse`): cada problema vira `campo-invalido` com o caminho legível.
 6. Integridade (`checkIntegrity`): `id-duplicado` (inclui as delegações), `slug-duplicado`, `ligacao-orfa`, `ligacao-duplicada`, `delegacao-orfa`, `delegacao-duplicada`, `delegacao-propria`, `arquivo-duplicado`.
 7. Sucesso: `{ ok: true, workspace, migratedFrom? }`.
 
@@ -63,12 +71,13 @@ Mensagens em português em `errorMessages.ts`. O diálogo de importação mostra
 
 ## Histórico de versões
 
-| Versão | Mudança                                             | Migração                                                                                                                      |
-| ------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1      | Primeira versão: agentes, skills e ligações         |                                                                                                                               |
-| 2      | `workspace.delegations` (delegação agente → agente) | `migrations[1]` acrescenta `delegations: []`; um `workspace` que não é objeto segue adiante e o schema acusa `campo-invalido` |
+| Versão | Mudança                                                                                                              | Migração                                                                                                                      |
+| ------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1      | Primeira versão: agentes, skills e ligações                                                                          |                                                                                                                               |
+| 2      | `workspace.delegations` (delegação agente → agente)                                                                  | `migrations[1]` acrescenta `delegations: []`; um `workspace` que não é objeto segue adiante e o schema acusa `campo-invalido` |
+| 3      | `workspace.exportOptions` (modo de delegação, quadro, profundidade, tempo, comandos liberados, rede do Codex; RN-40) | `migrations[2]` acrescenta as opções padrão                                                                                   |
 
-Fixtures: `v1-completo.agent` e `v1-minimo.agent` (congeladas; o teste prova que migram para a v2 sem perda), `v2-completo.agent` (orquestrador, cadeia de 4 e ciclo de 2), `v2-minimo.agent`, `invalido-delegacao-orfa.agent`, `invalido-delegacao-propria.agent` e `invalido-delegacao-duplicada.agent`. O diálogo de importação avisa "Arquivo migrado da versão 1 para a 2".
+Fixtures: `v3-completo.agent` e `v3-minimo.agent` (versão atual), `v1-completo.agent` e `v1-minimo.agent` (congeladas; o teste prova que migram para a v2 sem perda), `v2-completo.agent` (orquestrador, cadeia de 4 e ciclo de 2), `v2-minimo.agent`, `invalido-delegacao-orfa.agent`, `invalido-delegacao-propria.agent` e `invalido-delegacao-duplicada.agent`. O diálogo de importação avisa "Arquivo migrado da versão N para a 3".
 
 ## Para subir de versão
 

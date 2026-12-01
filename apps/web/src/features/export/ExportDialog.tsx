@@ -3,6 +3,7 @@ import { AlertCircle, Download, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { serializeAgentFile } from '@agentis/core/agent-file'
 import {
+  type ExportOptionsPatch,
   type ExportTargetId,
   type Issue,
   type Workspace,
@@ -80,7 +81,8 @@ export function ExportDialog({
       open={open}
       onClose={onClose}
       title={`Exportar «${shown?.name ?? ''}»`}
-      className="h-[min(620px,calc(100vh-48px))] max-w-[760px]"
+      sheetOnMobile
+      className="h-[92dvh] max-w-[960px] sm:h-[min(760px,calc(100vh-48px))] 2xl:max-w-[1120px]"
     >
       {shown !== null && (
         <ExportBody
@@ -117,6 +119,7 @@ function ExportBody({
   const [baseName, setBaseName] = useState(() => defaultBaseName(workspace.name))
   const [exportedAt] = useState(() => new Date().toISOString())
   const { state, save, reset } = useExportSave()
+  const setExportOptions = useWorkspaceStore((state) => state.setExportOptions)
   const reduced = useEffectsLevel() === 'reduced'
   const fallbackName = defaultBaseName(workspace.name)
   const extension = mode === 'zip' ? 'zip' : 'agent'
@@ -146,6 +149,10 @@ function ExportBody({
     if (issue.target.kind === 'workspace') return
     onClose()
     onFocusNode(issue.target.id)
+  }
+
+  function changeOptions(patch: ExportOptionsPatch): void {
+    setExportOptions(patch)
   }
 
   function toggleTarget(id: ExportTargetId): void {
@@ -221,11 +228,13 @@ function ExportBody({
           >
             {mode === 'zip' ? (
               <ExportZipPanel
+                workspace={workspace}
                 targets={targets}
                 plan={plan}
                 onToggleTarget={toggleTarget}
                 onSetTargets={onTargetsChange}
                 onPickIssue={pickIssue}
+                onChangeOptions={changeOptions}
               />
             ) : (
               <ExportAgentPanel
@@ -262,13 +271,13 @@ function ExportBody({
             )}
           </AnimatePresence>
 
-          <div className="border-border flex items-center gap-3 border-t px-6 py-3">
+          <div className="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-6 py-3 max-sm:px-4">
             <span className="tabular text-text-3 shrink-0 font-mono text-xs">
               {reason !== null
                 ? '—'
                 : `${mode === 'zip' ? `${fileCountLabel(files.length)} · ` : ''}${formatBytes(totalBytes)}`}
             </span>
-            <label className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+            <label className="flex min-w-0 flex-1 basis-48 items-center justify-end gap-1.5">
               <span className="sr-only">Nome do arquivo</span>
               <input
                 value={baseName}
@@ -278,7 +287,7 @@ function ExportBody({
                 placeholder={fallbackName}
                 maxLength={80}
                 spellCheck={false}
-                className={`${CONTROL_CLASS} h-8 min-w-55 max-w-72 font-mono text-xs`}
+                className={`${CONTROL_CLASS} h-8 min-w-0 max-w-72 flex-1 font-mono text-xs sm:min-w-55`}
               />
               <span className="text-text-3 font-mono text-xs">.{extension}</span>
             </label>

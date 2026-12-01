@@ -11,7 +11,7 @@ import {
   Network,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { CURRENT_AGENT_FILE_VERSION } from '@agentis/core'
+import { CURRENT_AGENT_FILE_VERSION, DEFAULT_EXPORT_OPTIONS } from '@agentis/core'
 import type { ImportMode, PendingImport } from './importTypes'
 import { DURATION, EASE, SPRING } from '@/shared/motion'
 import { Button } from '@/shared/ui/Button'
@@ -114,7 +114,7 @@ function ImportBody({ pending, currentName, modes, onConfirm, onCancel }: BodyPr
   return (
     <>
       <div className="flex flex-col gap-4 px-6 pt-3 pb-4">
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile
             icon={<Bot size={15} aria-hidden="true" />}
             value={workspace.agents.length}
@@ -141,12 +141,14 @@ function ImportBody({ pending, currentName, modes, onConfirm, onCancel }: BodyPr
           />
         </div>
         <p className="text-text-3 font-mono text-[11px] tracking-[0.04em] uppercase">
-          Formato do arquivo v{migratedFrom ?? CURRENT_AGENT_FILE_VERSION}
+          Versão do arquivo: {migratedFrom ?? CURRENT_AGENT_FILE_VERSION}
         </p>
         {migratedFrom !== null && (
           <p className="text-warn bg-warn/5 border-warn/30 flex items-start gap-2 rounded-md border px-3 py-2 text-xs">
             <TriangleAlert size={14} className="mt-px shrink-0" aria-hidden="true" />
-            Arquivo migrado da versão {migratedFrom} para a {CURRENT_AGENT_FILE_VERSION}.
+            Este arquivo é de uma versão antiga e foi atualizado.
+            {migratedFrom < 3 &&
+              ` As opções de exportação voltaram ao padrão: despacho central, quadro ligado, profundidade ${DEFAULT_EXPORT_OPTIONS.maxDepth}.`}
           </p>
         )}
         {modes.length > 1 && (

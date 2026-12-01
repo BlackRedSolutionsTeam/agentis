@@ -1,5 +1,5 @@
 import { AGENT_FILE_FORMAT, CURRENT_AGENT_FILE_VERSION } from '../limits'
-import type { Agent, Delegation, Link, Skill, SkillFile, Workspace } from '../types'
+import type { Agent, Delegation, ExportOptions, Link, Skill, SkillFile, Workspace } from '../types'
 
 export interface AppInfo {
   name: string
@@ -64,6 +64,17 @@ function delegationToJson(delegation: Delegation): Delegation {
   }
 }
 
+function exportOptionsToJson(options: ExportOptions): ExportOptions {
+  return {
+    delegationMode: options.delegationMode,
+    board: options.board,
+    maxDepth: options.maxDepth,
+    sessionTimeoutMinutes: options.sessionTimeoutMinutes,
+    allowedCommands: [...options.allowedCommands],
+    codexSandboxNetwork: options.codexSandboxNetwork,
+  }
+}
+
 function workspaceToJson(ws: Workspace): Workspace {
   return {
     id: ws.id,
@@ -73,6 +84,7 @@ function workspaceToJson(ws: Workspace): Workspace {
     skills: ws.skills.map(skillToJson),
     links: ws.links.map(linkToJson),
     delegations: ws.delegations.map(delegationToJson),
+    exportOptions: exportOptionsToJson(ws.exportOptions),
     viewport: { x: ws.viewport.x, y: ws.viewport.y, zoom: ws.viewport.zoom },
     createdAt: ws.createdAt,
     updatedAt: ws.updatedAt,

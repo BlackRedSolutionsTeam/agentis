@@ -16,6 +16,7 @@ export {
   EMPTY_VIEWPORT,
   importedName,
   moveNodes,
+  setExportOptions,
   setViewport,
   updateWorkspace,
 } from './ops/workspace'

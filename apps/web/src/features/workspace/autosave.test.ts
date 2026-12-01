@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Workspace } from '@agentis/core'
+import { DEFAULT_EXPORT_OPTIONS, type Workspace } from '@agentis/core'
 import { createAutosave } from './autosave'
 
 function doc(name: string): Workspace {
@@ -11,6 +11,7 @@ function doc(name: string): Workspace {
     skills: [],
     links: [],
     delegations: [],
+    exportOptions: DEFAULT_EXPORT_OPTIONS,
     viewport: { x: 0, y: 0, zoom: 1 },
     createdAt: '2026-11-30T12:00:00.000Z',
     updatedAt: '2026-11-30T12:00:00.000Z',

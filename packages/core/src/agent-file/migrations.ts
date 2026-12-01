@@ -1,3 +1,5 @@
+import { DEFAULT_EXPORT_OPTIONS } from '../exportOptions'
+
 export type Envelope = Record<string, unknown>
 export type Migration = (input: Envelope) => Envelope
 export type MigrationTable = Readonly<Record<number, Migration>>
@@ -9,6 +11,19 @@ export const migrations: MigrationTable = {
       return envelope
     }
     return { ...envelope, workspace: { ...workspace, delegations: [] } }
+  },
+  2: (envelope) => {
+    const workspace = envelope['workspace']
+    if (typeof workspace !== 'object' || workspace === null || Array.isArray(workspace)) {
+      return envelope
+    }
+    return {
+      ...envelope,
+      workspace: {
+        ...workspace,
+        exportOptions: { ...DEFAULT_EXPORT_OPTIONS, allowedCommands: [] },
+      },
+    }
   },
 }
 

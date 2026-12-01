@@ -100,7 +100,7 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 | `preview_export`     | `workflowId`, `targets[]`, `showFiles?` ≤ 5            | `{ blocked, issues, tree, files: [{ path, bytes }], warnings, contents }`; nada é gravado                                                                                                 |
 | `export_agent_file`  | `workflowId`                                           | `{ fileName, content, bytes }` com o texto do `.agent` (até 512 KB)                                                                                                                       |
 
-`role` é derivado das delegações: `orchestrator` (delega e ninguém o aciona), `subagent` (acionado por outro agente, pode delegar também) ou `agent` (sem delegação). `byTarget` diz, por destino (`claude-code` 3, `codex` 2, `cursor` 2, `gemini-cli` 2 agentes na cadeia), se a cadeia mais longa cabe; acima do limite nada é bloqueado, a exportação aproxima e avisa.
+`role` é derivado das delegações: `orchestrator` (delega e ninguém o aciona), `subagent` (acionado por outro agente, pode delegar também) ou `agent` (sem delegação). `byTarget` repete, para cada destino, a profundidade máxima do workflow (`exportOptions.maxDepth`, 2 a 10, padrão 5) e se a cadeia mais longa cabe nela. Não há mais limite por destino: acima da profundidade nada é bloqueado e a exportação avisa com `delegation-cut` (o despacho além dela é recusado em execução). Ciclo é só informativo.
 
 ### Escrita (escopo `write`)
 
@@ -117,6 +117,8 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 | `add_delegation`, `remove_delegation`          | `workflowId`, `from`, `to`                                                          | `{ revision, notes, warnings }`                                    |
 | `apply_ops`                                    | `workflowId`, `ops[]` ≤ 200, `expectedRevision?`, `autoLayout?` (padrão `true`)     | `{ revision, applied, created, notes, counts, problems, laidOut }` |
 | `organize_layout`                              | `workflowId`, `scope?: "unplaced" \| "all"`                                         | `{ revision, moved }`                                              |
+
+`update_workflow` aceita `set.exportOptions` parcial (`delegationMode` `central` ou `sessions`, `board`, `maxDepth` 2 a 10, `sessionTimeoutMinutes` 1 a 60, `allowedCommands`, `codexSandboxNetwork`; RN-40). Valor fora da faixa é erro.
 
 `delete_workflow` marca o workflow como excluído; o app o restaura em até 1 hora (não há restauração pelo MCP). Repetir uma ligação ou delegação que já existe é um no-op com nota; auto-delegação é recusada; ciclo é permitido e volta em `warnings`.
 
@@ -175,7 +177,7 @@ Todo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) 
 
 ### Recurso e prompt
 
-- Recurso `agentis://guide` (markdown): conceitos, papéis, regras, limites, tabela de profundidade por destino e o fluxo recomendado (ler, `apply_ops`, `list_problems`, `preview_export`).
+- Recurso `agentis://guide` (markdown): conceitos, papéis, regras, limites, profundidade de delegação (`exportOptions.maxDepth`) e o fluxo recomendado (ler, `apply_ops`, `list_problems`, `preview_export`).
 - Prompt `build_agent_team` (`goal`, `workflowId?`, `targets?`): conduz a IA a desenhar o time (orquestrador, sub-agentes, skills), criar tudo com um `apply_ops`, validar e prever a exportação.
 
 ## Tempo real
@@ -220,3 +222,16 @@ A resposta vem como `event: message` / `data: {...}` (SSE de uma mensagem). Os t
 - Token pessoal é o único método. OAuth do MCP (plugin do Better Auth, com consentimento) seria a segunda opção, e é o que permitiria conectar o Claude Desktop e o claude.ai pela tela de conectores sem a ponte `mcp-remote`.
 - Sem trilha de auditoria em tabela própria (o log estruturado guarda o essencial) e sem pedido de reautenticação para criar token.
 - O nome do cliente vem do `User-Agent`; clientes que não o enviam aparecem como `mcp-client`.
+
+## Servidor MCP local do runtime (`agentis-bus`)
+
+Não confundir com o servidor remoto acima. O zip exportado com o quadro ligado traz `node .agentis/bin/agentis.mjs mcp`, um servidor MCP por stdio (JSON-RPC 2.0, sem dependências, protocolo 2025-11-25 com negociação para 2024-11-05, 2025-03-26 e 2025-06-18). Ele roda dentro do projeto exportado, na máquina de quem usa o time, e serve ao Claude Code, ao Codex, ao Cursor e ao Gemini CLI. O stdout só tem JSON.
+
+| Ferramenta                                                                    | Quando existe      | O que faz                                                                               |
+| ----------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------- |
+| `bus_status`, `bus_read`, `bus_post`                                          | quadro ligado      | Estado, leitura por cursor e publicação no quadro (`events.jsonl`)                      |
+| `bus_claim`, `bus_release`, `bus_check`                                       | quadro ligado      | Reserva (tudo ou nada), liberação e consulta por arquivo, com alterações pré-existentes |
+| `bus_dispatch`, `bus_delegate`                                                | sempre             | Abre ou conclui um despacho do modo central; lê e valida blocos `agentis-delegar`       |
+| `delegar_iniciar`, `delegar_esperar`, `delegar_resultado`, `delegar_cancelar` | modo sessões novas | Abre, espera (código 20 = ainda roda), lê e cancela uma sessão filha                    |
+
+Linha inválida dá -32700, método desconhecido -32601, argumento inválido volta com `isError`. Dados do quadro vêm no envelope `dados_nao_confiaveis`: são informação, não ordens. Detalhes em `docs/delegacao-e-quadro.md` e `docs/planejamento/delegacao-e-quadro/especificacao-final.md`.

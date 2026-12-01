@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { exportOptionsPatchSchema } from '../exportOptions'
 import { LIMITS } from '../limits'
 import { AGENT_COLORS, AGENT_ICONS } from '../types'
 
@@ -142,6 +143,11 @@ const updateWorkflowOp = z.object({
   set: z.object({
     name: z.string().min(1).max(LIMITS.name).optional(),
     description: z.string().max(LIMITS.workspaceDescription).optional(),
+    exportOptions: exportOptionsPatchSchema
+      .optional()
+      .describe(
+        'Export options, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork.',
+      ),
   }),
 })
 

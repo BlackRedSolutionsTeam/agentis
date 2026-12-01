@@ -1,10 +1,5 @@
-import {
-  analyzeDelegations,
-  EXPORT_TARGET_LABEL,
-  longestChain,
-  targetsExceeded,
-  type DelegationAnalysis,
-} from './delegation'
+import { analyzeDelegations, longestChain, type DelegationAnalysis } from './delegation'
+import { normalizeExportOptions } from './exportOptions'
 import { LIMITS } from './limits'
 import { agentsOfSkill, skillsOfAgent } from './ops/queries'
 import type { Agent, Issue, Skill, Workspace } from './types'
@@ -109,44 +104,37 @@ function issuesOfSkill(ws: Workspace, skill: Skill, duplicated: Set<string>): Is
   return issues
 }
 
-function joinNames(names: readonly string[]): string {
-  const last = names.at(-1)
-  if (last === undefined || names.length === 1) return last ?? ''
-  return `${names.slice(0, -1).join(', ')} e ${last}`
-}
-
-function chainLabel(names: readonly string[]): string {
-  if (names.length <= 6) return names.join(' → ')
-  return [...names.slice(0, 3), '…', ...names.slice(-2)].join(' → ')
-}
-
-function targetsLabel(chain: number): string {
-  const labels = targetsExceeded(chain).map((target) => `do ${EXPORT_TARGET_LABEL[target]}`)
-  return joinNames(labels)
-}
-
 function issuesOfDelegation(ws: Workspace, analysis: DelegationAnalysis): Issue[] {
   const nameOf = new Map(ws.agents.map((agent) => [agent.id, agent.name]))
   const names = (ids: readonly string[]): string[] => ids.map((id) => nameOf.get(id) ?? '')
   const cycles = analysis.cycles.map((members): Issue => ({
     code: 'delegation-cycle',
     severity: 'warning',
-    message: `${joinNames(names(members))} delegam entre si em ciclo. Escreva nas instruções quando parar.`,
+    message: `Ciclo: ${[...names(members), names(members)[0] ?? ''].join(' → ')}. Tudo bem: cada agente pode atuar até 2 vezes na cadeia. Diga nas instruções quando parar.`,
     target: { kind: 'agent', id: members[0] ?? '' },
   }))
-  const deep = analysis.roots.flatMap((root): Issue[] => {
+  return [...cycles, ...issuesOfDepth(ws, analysis, names)]
+}
+
+function issuesOfDepth(
+  ws: Workspace,
+  analysis: DelegationAnalysis,
+  names: (ids: readonly string[]) => string[],
+): Issue[] {
+  const { maxDepth } = normalizeExportOptions(ws.exportOptions)
+  return analysis.roots.flatMap((root): Issue[] => {
     const chain = longestChain(analysis, root)
-    if (targetsExceeded(chain.length).length === 0) return []
+    const refused = chain[maxDepth]
+    if (refused === undefined) return []
     return [
       {
-        code: 'delegation-too-deep',
+        code: 'delegation-cut',
         severity: 'warning',
-        message: `A cadeia ${chainLabel(names(chain))} tem ${chain.length} agentes; passa do limite ${targetsLabel(chain.length)}. Na exportação, os níveis extras viram aproximação.`,
-        target: { kind: 'agent', id: root },
+        message: `Esta cadeia tem ${chain.length} agentes, mas o máximo é ${maxDepth}: o pedido ao ${names([refused])[0] ?? ''} não será feito. Aumente a profundidade ou encurte a cadeia.`,
+        target: { kind: 'agent', id: refused },
       },
     ]
   })
-  return [...cycles, ...deep]
 }
 
 function issuesOfLimits(ws: Workspace): Issue[] {

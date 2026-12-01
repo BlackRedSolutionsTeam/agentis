@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { CircleAlert, ChevronRight, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState, type UIEvent } from 'react'
 import type { Issue } from '@agentis/core'
 import { EXPORT_TARGET_LABEL } from '@agentis/core'
 import { DURATION, EASE } from '@/shared/motion'
@@ -65,8 +65,21 @@ function groupWarnings(
   ]
 }
 
+const FADE_TOLERANCE = 4
+
+function hasMoreBelow(element: HTMLElement): boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight > FADE_TOLERANCE
+}
+
 export function WarningList({ warnings }: WarningListProps) {
   const [open, setOpen] = useState(false)
+  const [more, setMore] = useState(false)
+  const measure = useCallback((element: HTMLDivElement | null) => {
+    if (element !== null) setMore(hasMoreBelow(element))
+  }, [])
+  function onScroll(event: UIEvent<HTMLDivElement>): void {
+    setMore(hasMoreBelow(event.currentTarget))
+  }
   if (warnings.length === 0) return null
   const groups = groupWarnings(warnings)
   return (
@@ -106,26 +119,39 @@ export function WarningList({ warnings }: WarningListProps) {
               height: 0,
               transition: { duration: DURATION.fast, ease: EASE.exit },
             }}
-            className="text-text-2 max-h-40 space-y-2 overflow-auto pr-3 pb-2 pl-4 text-xs"
+            className="relative overflow-hidden"
           >
-            {groups.map((group) => (
-              <section key={group.label ?? 'geral'}>
-                {group.label !== null && (
-                  <h4 className="text-warn mb-1 font-mono text-[11px] font-medium tracking-[0.04em] uppercase">
-                    {group.label}
-                  </h4>
-                )}
-                <ul className="list-disc space-y-1 pl-4">
-                  {group.items.map((warning) => (
-                    <li
-                      key={`${warning.code}-${warning.target ?? ''}-${warning.path ?? ''}-${warning.message}`}
-                    >
-                      {warning.message}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            <div
+              ref={measure}
+              onScroll={onScroll}
+              className="text-text-2 max-h-56 space-y-2 overflow-auto pr-3 pb-2 pl-4 text-xs"
+            >
+              {groups.map((group) => (
+                <section key={group.label ?? 'geral'}>
+                  {group.label !== null && (
+                    <h4 className="text-warn mb-1 font-mono text-[11px] font-medium tracking-[0.04em] uppercase">
+                      {group.label}
+                    </h4>
+                  )}
+                  <ul className="list-disc space-y-1 pl-4">
+                    {group.items.map((warning) => (
+                      <li
+                        key={`${warning.code}-${warning.target ?? ''}-${warning.path ?? ''}-${warning.message}`}
+                      >
+                        {warning.message}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className={cn(
+                'from-surface-1 pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t to-transparent transition-opacity duration-(--dur) ease-(--ease)',
+                more ? 'opacity-100' : 'opacity-0',
+              )}
+            />
           </motion.div>
         )}
       </AnimatePresence>

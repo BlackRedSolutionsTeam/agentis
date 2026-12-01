@@ -1,0 +1,15 @@
+{
+  "name": "@agentis/runtime",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "embed": "node tools/embed.mjs"
+  },
+  "devDependencies": {
+    "smol-toml": "^1.9.1"
+  }
+}

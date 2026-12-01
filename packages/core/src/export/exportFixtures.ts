@@ -7,6 +7,7 @@ import {
   connect,
   createWorkspace,
   delegate,
+  setExportOptions,
   updateAgent,
   updateSkill,
 } from '../workspaceOps'
@@ -28,7 +29,14 @@ export function addedWorkspace<T>(result: Result<Added<T>, unknown>): Workspace 
   return unwrap(result).workspace
 }
 
-export function buildTwoAgentsThreeSkills(): Workspace {
+export function withOptions(
+  ws: Workspace,
+  patch: Parameters<typeof setExportOptions>[1],
+): Workspace {
+  return unwrap(setExportOptions(ws, patch))
+}
+
+export function buildTwoAgentsThreeSkills(options: { board?: boolean } = {}): Workspace {
   const ctx = createTestContext()
   let ws = unwrap(createWorkspace('Time de API', ctx))
 
@@ -112,7 +120,7 @@ export function buildTwoAgentsThreeSkills(): Workspace {
   ws = addedWorkspace(connect(ws, api.item.id, errors.item.id, ctx))
   ws = addedWorkspace(connect(ws, reviewer.item.id, errors.item.id, ctx))
   ws = addedWorkspace(connect(ws, reviewer.item.id, style.item.id, ctx))
-  return ws
+  return withOptions(ws, { board: options.board ?? false })
 }
 
 export function patchAgent(
@@ -138,6 +146,7 @@ export function patchSkill(
 export interface DelegationChainOptions {
   cycle?: boolean
   skillOnLast?: boolean
+  board?: boolean
 }
 
 export function buildDelegationChain(
@@ -180,5 +189,36 @@ export function buildDelegationChain(
     )
     ws = addedWorkspace(connect(skill.workspace, last, skill.item.id, ctx))
   }
-  return ws
+  return withOptions(ws, { board: options.board ?? false })
+}
+
+export function buildExampleTeam(options: { board?: boolean } = {}): Workspace {
+  const ctx = createTestContext()
+  let ws = unwrap(createWorkspace('Time Exemplo', ctx))
+  const ids: string[] = []
+  for (const [name, description] of [
+    ['Coordenador', 'Coordena o trabalho do time.'],
+    ['Revisor de Código', 'Revisa mudanças de código.'],
+    ['Redator Técnico', 'Escreve a documentação.'],
+    ['Analista de Testes', 'Analisa a cobertura de testes.'],
+  ] as const) {
+    const added = unwrap(
+      addAgent(ws, { name, description, instructions: `Instruções de ${name}.` }, ctx),
+    )
+    ws = added.workspace
+    ids.push(added.item.id)
+  }
+  const [coordinator = '', reviewer = '', writer = '', analyst = ''] = ids
+  ws = addedWorkspace(delegate(ws, coordinator, reviewer, ctx))
+  ws = addedWorkspace(delegate(ws, coordinator, writer, ctx))
+  ws = addedWorkspace(delegate(ws, reviewer, analyst, ctx))
+  const skill = unwrap(
+    addSkill(
+      ws,
+      { name: 'Revisão', description: 'Como revisar.', instructions: 'Revise com cuidado.' },
+      ctx,
+    ),
+  )
+  ws = addedWorkspace(connect(skill.workspace, reviewer, skill.item.id, ctx))
+  return withOptions(ws, { board: options.board ?? false })
 }

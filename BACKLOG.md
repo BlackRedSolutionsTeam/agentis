@@ -173,7 +173,7 @@ Como usuário, quero ligar um agente orquestrador aos sub-agentes dele e ver que
 
 - O nó do agente tem handle de entrada à esquerda e de saída à direita. Arrastar da saída de A para B cria a delegação: energia em chevrons, seta no destino e cor de A para a de B. O selo de A vira "Orquestrador" e o de B "Sub-agente", com transição.
 - A para A e skill para skill deixam o conector vermelho e não criam nada. Repetir A para B mostra o toast "Já delega".
-- Criar B para A com A para B existindo cria a aresta, as duas ficam âmbar e "Problemas" mostra o ciclo (RN-23). Com a cadeia A, B, C, "Problemas" nomeia Cursor, Gemini CLI e Codex; com 4 agentes nomeia também o Claude Code.
+- Criar B para A com A para B existindo cria a aresta, as duas ficam âmbar e "Problemas" mostra o ciclo (RN-23). Com a cadeia A, B, C, "Problemas" nomeia Cursor, Gemini CLI e Codex; com 4 agentes nomeia também o Claude Code. (O critério de Problemas com Cursor, Gemini e Codex foi substituído pela B-33: não há mais aviso de limite por destino.)
 - Selecionar a aresta e apertar `Delete` remove a delegação com fade; desfazer restaura.
 - Excluir um agente com delegações pede confirmação com "Delega para" e "Acionado por"; confirmar remove as delegações e desfazer restaura tudo.
 - O inspetor tem a aba "Equipe" com contador, as listas "Delega para" e "Acionado por" (caixas que criam e removem delegações, com aviso de ciclo na opção) e o selo do papel no cabeçalho.
@@ -271,6 +271,75 @@ Status: feito para as respostas. Os schemas de entrada e os tipos de resposta da
 - Testes novos: jsdom e Testing Library no web (projeto `web-dom`): `useEditorSession`, `useLeaveGuard`, `applyRemote`, `useWorkflowActions`, `SocialButtons`, `ConnectionsSection`; `storeBinding`, `autosave`, `initialView`, `dropMenuPlacement`, `queryClient`, `snippets`; API: limites de login e recuperação, cota, `no-store`, exclusão de conta, nível dos logs, hosts do MCP; core: concordância do aviso do Gemini.
 
 Status: feito. Falta o e2e de cadastro, criar, ligar e exportar como suíte (Playwright), e medir 150 nós no navegador (B-15).
+
+## B-28 Validação das CLIs reais
+
+Status: feito. As 12 hipóteses estão em `docs/pesquisa/runtime-cli-2026-12.md`: confirmadas 1, 2, 4, 5, 8 e 10; derrubadas 6 e 9; trocada 12; parciais 3 e 11; não verificada 7. As diferenças entraram em `assets/lib/tools.mjs`, `delegate.mjs`, `supervisor.mjs`, `doctor.mjs` e em `protocolText.ts`.
+
+## B-29 Núcleo do quadro (runtime)
+
+- Registro só-acréscimo `events.jsonl` com lock curto entre processos, linha de base do `git status`, reservas com prazo, guarda e reconciliação. Nenhum conteúdo de arquivo em `.agentis/bus`.
+- Aceite: 8 processos × 50 `post` dão 400 linhas válidas com `seq` contínuo; reserva de outra sessão dá código 10; arquivo pré-existente dá 12 e `--reconhecer` libera; lock de pid morto é retomado; estado é reconstruído a partir dos eventos.
+
+Status: feito. `packages/runtime/test/{lock,events,claims,baseline,guard,reconcile,identity,paths}.test.ts`.
+
+## B-30 MCP local stdio (runtime)
+
+- `node .agentis/bin/agentis.mjs mcp` fala JSON-RPC por stdio: `initialize`, `tools/list` (8 ferramentas com o quadro, 2 sem; mais 4 `delegar_*` no modo sessões novas) e `tools/call`, com `structuredContent`.
+- Aceite: linha inválida dá -32700, método desconhecido -32601, o servidor continua de pé, o stdout só tem JSON.
+
+Status: feito. `mcp.test.ts`.
+
+## B-31 Delegação por sessão nova (runtime)
+
+- `delegar iniciar | esperar | resultado | cancelar` com supervisor, profundidade, repetição na pilha, teto por árvore, sessões vivas, prazo, cancelamento em árvore, sem injeção.
+- Aceite: 6 níveis com profundidade 6 concluem e o 7º é recusado com 4; ciclo A, B, A, B recusa o terceiro A; tarefa com metacaracteres chega byte a byte pelo stdin; prazo e `cancelar` derrubam filho e neto em até 15 s.
+- Dentro do sandbox do Codex o supervisor do pai abre o filho (B-28, item 9).
+
+Status: feito, também com Claude e Codex reais (`npm run test:real`).
+
+## B-32 Ganchos, instalar, iniciar e doctor (runtime)
+
+- Ganchos por ferramenta (`guard <ferramenta> <evento>`), `instalar`/`desinstalar` idempotentes e só por acréscimo, `iniciar` com configuração em `run/`, `doctor` e `doctor --reparar`.
+- Aceite: `pre-edit` em arquivo reservado por outra sessão sai com 2 e nomeia o dono; `AGENTIS_GUARD=off` não muda nada; `instalar` sem TTY ou dentro de agente sai com 2 sem gravar.
+
+Status: feito. Ganchos do Claude provados com a CLI real (arquivo reservado bloqueado pelo `PreToolUse`). Ganchos do Codex dependem de projeto confiável e de `/hooks`: não foi possível provar sem gravar em `~/.codex`.
+
+## B-33 Despacho central nos quatro destinos e Problemas sem limite
+
+- Todos os agentes saem nos quatro destinos, sem `delegation-depth` nem `delegation-adapted`; todo agente que não é raiz do Claude tem `disallowedTools: Agent`; `agentis-<raiz>/SKILL.md` idêntico nas duas pastas.
+- Aceite: cadeia de 6 e ciclo não geram aviso de limite em Problemas.
+
+Status: feito, conferido no navegador (cadeia longa sem aviso de limite).
+
+## B-34 Opções no .agent v3 e runtime no zip
+
+- `workspace.exportOptions` com migração v2 para v3 e fixture; o zip traz `.agentis/bin`, `lib`, `config`, `agentis.json`, `manifesto.json` e `.gitignore` iguais a `runtimeFiles`; sem delegação e sem quadro a saída é a de antes.
+
+Status: feito.
+
+## B-35 Diálogo de exportação
+
+- Painel "Delegação" (despacho central ou sessões novas), interruptor do quadro, profundidade de 2 a 10, tabela de garantia por destino com selos, campos extras do modo sessões novas com transição, opções salvas no workflow e no histórico.
+
+Status: feito, conferido no navegador.
+
+## B-36 Ponta a ponta com CLIs reais e documentação
+
+- `tests/integration/delegacao.e2e.test.ts` (no `npm run check`): zip gerado pelo código num repositório git novo, `doctor`, alteração pré-existente barrada, dois agentes concorrentes, edição por shell acusada, CLI falso em 6 níveis e ciclo.
+- `tests/integration/cli-real.e2e.test.ts` (`npm run test:real`): Claude com `haiku` e `--max-budget-usd 0.20`, Codex com `gpt-6-luna` e esforço baixo, e cadeia mista Claude, Codex, Claude.
+- Documentação: README, `docs/exportacao.md`, `docs/regras-de-negocio.md` (RN-30 a RN-42), `ARCHITECTURE.md`, `docs/mcp.md`, `docs/formato-agent.md`, `docs/delegacao-e-quadro.md` e `docs/pesquisa/runtime-cli-2026-12.md`.
+
+Status: feito.
+
+## B-37 Ajustes da revisão da delegação e do quadro
+
+- Segurança: estado autoritativo (sessões de delegação, `delegacoes/`, ritmo, contagem por árvore, cópias do Claude e aprovação do runtime) fora do projeto; pedido de sessão filha leva só `{para, tarefa}` e o supervisor do pai revalida e cria tudo; hash de `bin/`, `lib/` e `agentis.json` conferido antes de abrir sessão (`confiar`); sem `--raiz`, `--de` nem `--sessao` alheia com sessão no ambiente; guarda sobre o caminho real (links simbólicos) e sobre todo `.agentis/**` exceto `tarefas/`; resumos de outras sessões como dado não confiável; filho órfão encerrado; segredos redigidos nas mensagens; `post alterou` removido.
+- Qualidade: lock com guarda exclusivo para quebrar lock vencido (teste de estresse com 3 quadros em paralelo); sessão do gancho achada pelo CLI aberto direto (Codex, Cursor, Gemini); sub-agentes distintos se bloqueiam; módulos divididos (`launch`, `relay`, `inbox`, `limits`, `integrity`, `tasks`, `hookPaths`, `hookContext`, `cliFlags`); código morto removido; testes do runtime matam a árvore de processos no fim.
+- Interface: legenda e notas acessíveis nos selos de garantia, textos sem jargão, tabela de garantia sem rolagem aninhada e em cartões no celular, diálogo como folha no celular, aviso de corte também em Problemas, radiogroup por setas, alvos de toque de 44 px.
+- Testes: `packages/runtime/test/security.test.ts` (ataques S1 a S9, lock, sessão do gancho, sub-agentes).
+
+Status: feito.
 
 ## Decisões em aberto
 

@@ -5,7 +5,7 @@ Site com um canvas de nós para criar times de agentes de IA. Agentes e skills s
 - Cada pessoa tem conta (e-mail e senha, Google ou GitHub) e os workflows ficam guardados no servidor. Depois do login, o painel lista os workflows com miniatura do grafo: criar, abrir, renomear, duplicar, excluir (com desfazer), importar `.agent`, exportar, buscar e ordenar.
 - No canvas, agentes e skills têm nome, descrição, instruções em Markdown e arquivos de apoio. O papel do agente (Orquestrador, Sub-agente ou Agente) é derivado das ligações.
 - Soltar a linha de conexão no vazio abre o menu "Novo sub-agente" / "Nova skill", que cria o nó ali já ligado.
-- Exporta um `.agent` (JSON versionado, reimportável) e um `.zip` para Claude Code, Codex + AGENTS.md, Cursor e Gemini CLI, com a delegação no formato nativo de cada destino.
+- Exporta um `.agent` (JSON versionado, reimportável) e um `.zip` para Claude Code, Codex + AGENTS.md, Cursor e Gemini CLI, com a delegação funcionando em qualquer destino e o runtime do quadro de coordenação.
 - Um servidor MCP deixa Claude Code, Cursor, Codex e Claude Desktop montar os fluxos por conversa. Se o workflow estiver aberto no canvas, a mudança da IA aparece ao vivo.
 
 ## Requisitos
@@ -53,22 +53,23 @@ URL de retorno (callback) em cada provedor, com `BETTER_AUTH_URL` como base: `ht
 
 ## Comandos
 
-| Comando                | O que faz                                                                 |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `npm run dev`          | Banco, migrations, API e app juntos.                                      |
-| `npm run db:up`        | Sobe só o Postgres 18 (porta 5432, volume `agentis-db`).                  |
-| `npm run db:down`      | Para o Postgres (os dados ficam no volume).                               |
-| `npm run db:migrate`   | Aplica as migrations do Drizzle (`apps/api/drizzle`).                     |
-| `npm run db:generate`  | Gera uma migration nova a partir do schema.                               |
-| `npm run db:seed`      | Cria o usuário de demonstração e dois workflows de exemplo (idempotente). |
-| `npm run db:reset`     | Recria o schema do banco do zero, reaplica as migrations e semeia.        |
-| `npm test`             | Sobe o banco e roda os testes de todos os pacotes (vitest, com projetos). |
-| `npm run test:unit`    | Só core e web, sem Docker.                                                |
-| `npm run typecheck`    | TypeScript estrito (`tsc -b` com project references).                     |
-| `npm run lint`         | ESLint (inclui as regras de importação por pacote).                       |
-| `npm run format:check` | Prettier (`npm run format` corrige).                                      |
-| `npm run build`        | Gera o site em `apps/web/dist` e a API em `apps/api/dist`.                |
-| `npm run check`        | Typecheck, lint, format:check, test e build. É o portão do PR.            |
+| Comando                | O que faz                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Banco, migrations, API e app juntos.                                                         |
+| `npm run db:up`        | Sobe só o Postgres 18 (porta 5432, volume `agentis-db`).                                     |
+| `npm run db:down`      | Para o Postgres (os dados ficam no volume).                                                  |
+| `npm run db:migrate`   | Aplica as migrations do Drizzle (`apps/api/drizzle`).                                        |
+| `npm run db:generate`  | Gera uma migration nova a partir do schema.                                                  |
+| `npm run db:seed`      | Cria o usuário de demonstração e dois workflows de exemplo (idempotente).                    |
+| `npm run db:reset`     | Recria o schema do banco do zero, reaplica as migrations e semeia.                           |
+| `npm test`             | Sobe o banco e roda os testes de todos os pacotes (vitest, com projetos).                    |
+| `npm run test:unit`    | Core, runtime e web, sem Docker.                                                             |
+| `npm run test:real`    | Opcional: sessões reais do Claude e do Codex (gasta tokens, ver docs/delegacao-e-quadro.md). |
+| `npm run typecheck`    | TypeScript estrito (`tsc -b` com project references).                                        |
+| `npm run lint`         | ESLint (inclui as regras de importação por pacote).                                          |
+| `npm run format:check` | Prettier (`npm run format` corrige).                                                         |
+| `npm run build`        | Gera o site em `apps/web/dist` e a API em `apps/api/dist`.                                   |
+| `npm run check`        | Typecheck, lint, format:check, test e build. É o portão do PR.                               |
 
 Os testes da API usam o Postgres real (`DATABASE_URL_TEST`, banco `agentis_test`).
 
@@ -101,7 +102,7 @@ Descompacte o zip **na raiz do projeto**. Ele nunca cria `README.md`; a explica�
 
 Se o projeto já tem `CLAUDE.md`, `AGENTS.md` ou `GEMINI.md`, o arquivo do zip traz o índice dentro de `<!-- agentis:begin -->` e `<!-- agentis:end -->`: copie esse bloco para o seu arquivo e, nas próximas exportações, troque só o bloco.
 
-Delegação: cada destino recebe do jeito nativo dele. Onde a cadeia passa do que o destino suporta (Claude Code até 3 camadas, Cursor até 2 níveis, Gemini CLI sem sub chamando sub, Codex não confirmado), o app não bloqueia: avisa em "Problemas" e no diálogo de exportação e exporta a aproximação. Detalhes em [docs/exportacao.md](docs/exportacao.md).
+Delegação: o fluxo de agentes funciona em qualquer destino, sem aviso de limite. O padrão é o despacho central (a sessão principal aciona todos os agentes); no modo "Sessões novas" cada delegação abre uma sessão nova da CLI e a cadeia pode ter até 10 níveis (padrão 5, contados pelo runtime). O zip traz o runtime do quadro de coordenação (`.agentis/`), que reserva arquivos, grava a linha de base do `git status` e acusa edição alheia. O que cada ferramenta bloqueia, detecta ou só pede por protocolo está em [docs/delegacao-e-quadro.md](docs/delegacao-e-quadro.md) e em [docs/exportacao.md](docs/exportacao.md).
 
 ## Conectar IA (MCP)
 
@@ -143,3 +144,4 @@ JSON UTF-8 versionado (`format: "agentis.agent"`, `version: 2`) com agentes, ski
 - [docs/MOTION.md](docs/MOTION.md): tokens e padrões de movimento.
 - [docs/formato-agent.md](docs/formato-agent.md): especificação do `.agent`.
 - [docs/exportacao.md](docs/exportacao.md): o que cada destino recebe e como a delegação é exportada.
+- [docs/delegacao-e-quadro.md](docs/delegacao-e-quadro.md): guia do usuário para delegação e quadro de coordenação.

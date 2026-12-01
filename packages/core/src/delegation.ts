@@ -1,22 +1,9 @@
-import {
-  EXPORT_TARGET_IDS,
-  type AgentRole,
-  type ExportTargetId,
-  type Id,
-  type Workspace,
-} from './types'
+import type { AgentRole, ExportTargetId, Id, Workspace } from './types'
 
 export const AGENT_ROLE_LABEL: Record<AgentRole, string> = {
   orchestrator: 'Orquestrador',
   subagent: 'Sub-agente',
   agent: 'Agente',
-}
-
-export const DELEGATION_CHAIN_LIMIT: Record<ExportTargetId, number> = {
-  'claude-code': 3,
-  cursor: 2,
-  'gemini-cli': 2,
-  codex: 2,
 }
 
 export const EXPORT_TARGET_LABEL: Record<ExportTargetId, string> = {
@@ -270,6 +257,23 @@ export function descendantsOf(analysis: DelegationAnalysis, id: Id): Id[] {
   return result
 }
 
-export function targetsExceeded(chain: number): ExportTargetId[] {
-  return EXPORT_TARGET_IDS.filter((target) => chain > DELEGATION_CHAIN_LIMIT[target])
+export function rootsOf(analysis: DelegationAnalysis): Id[] {
+  return [...analysis.roots]
+}
+
+export function reachableFrom(analysis: DelegationAnalysis, id: Id): Id[] {
+  const visited = new Set<Id>()
+  const result: Id[] = []
+  const queue: Id[] = [id]
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head]
+    if (current === undefined) break
+    for (const target of analysis.delegates.get(current) ?? []) {
+      if (visited.has(target)) continue
+      visited.add(target)
+      result.push(target)
+      queue.push(target)
+    }
+  }
+  return result
 }

@@ -8,6 +8,7 @@ import { mergeFiles } from './emit/mergeFiles'
 import { isClaudeModelAlias } from './emit/model'
 import { prepareExport, reservedFree } from './emit/prepare'
 import { README_PATH, renderReadme } from './emit/readme'
+import { includesRuntime, runtimeBundle } from './team/runtimeBundle'
 import { EXPORT_TARGETS } from './targets'
 import type {
   ExportBundle,
@@ -35,8 +36,11 @@ export function findBlockingIssues(workspace: Workspace): Issue[] {
 
 function issueWarnings(workspace: Workspace): ExportWarning[] {
   return validateWorkspace(workspace)
-    .filter((issue) => issue.severity === 'warning' && issue.code !== 'delegation-too-deep')
-    .map((issue) => ({ code: 'workspace-issue', message: issue.message }))
+    .filter((issue) => issue.severity === 'warning')
+    .map((issue) => ({
+      code: issue.code === 'delegation-cut' ? 'delegation-cut' : 'workspace-issue',
+      message: issue.message,
+    }))
 }
 
 function joinLabels(targets: readonly ExportTarget[]): string {
@@ -127,7 +131,10 @@ export function buildExportBundle(
         targets,
         agentFilePath,
         warnings,
-        hasDelegation: plan.agents.some((agent) => agent.role !== 'agent'),
+        hasDelegation: plan.hasDelegation,
+        options: plan.options,
+        roots: plan.roots,
+        hasRuntime: includesRuntime(plan),
       }),
     },
     {
@@ -136,7 +143,13 @@ export function buildExportBundle(
     },
   ]
 
-  const merged = mergeFiles([...outputs.flatMap((output) => output.files), ...extras])
+  const runtime = runtimeBundle({
+    plan,
+    targets: targets.map((target) => target.id),
+    workspaceSlug: reservedFree(slugify(workspace.name, 'workspace')),
+    generatedBy: `${context.app.name} ${context.app.version}`,
+  })
+  const merged = mergeFiles([...outputs.flatMap((output) => output.files), ...extras, ...runtime])
   if (!merged.ok) return merged
   return ok({
     files: merged.value,

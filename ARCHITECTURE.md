@@ -18,23 +18,28 @@ Contas e MCP: better-auth 1.7, react-router 7, @tanstack/react-query, @modelcont
 package.json         workspaces ["apps/*","packages/*"], scripts da raiz
 tsconfig.base.json   opções comuns; tsconfig.json da raiz só referencia os projetos
 eslint.config.js     um arquivo, com blocos por pacote
-vitest.config.ts     projects: packages/core, apps/web, apps/api
+vitest.config.ts     projects: packages/core, packages/runtime, apps/web, apps/api, tests/integration
 compose.yaml         Postgres 18 local
 .env.example
 docs/                regras de negócio, api, mcp, formato .agent, exportação, movimento, pesquisa/
 packages/core/       domínio puro compartilhado (@agentis/core)
   src/
     types, limits, ids, result, errors, slug, fieldRules, removalImpact, validateWorkspace
-    delegation.ts    papel derivado, ciclos (Tarjan), altura e nível das delegações, limites por destino
+    delegation.ts    papel derivado, ciclos (Tarjan), altura e nível das delegações
     ops/             operações imutáveis por assunto (agents, skills, skillFiles, links, delegations, workspace, queries)
     workspaceOps.ts  porta pública das operações
     compositeOps.ts, example.ts, appInfo.ts
     commands/        applyOps: lote atômico de operações (usado pelo MCP), schema das operações, referências e posicionamento
-    agent-file/      formato .agent: schemaV1 (congelado), schemaV2, migrations, parse, serialize, integridade, mensagens, fixtures
-    export/          exportadores puros (.zip): buildExport, zip, emit/, targets/
+    agent-file/      formato .agent: schemaV1 (congelado), schemaV2, schemaV3 (exportOptions), migrations, parse, serialize, integridade, mensagens, fixtures
+    export/          exportadores puros (.zip): buildExport, zip, emit/, targets/, team/ (protocolos, cobertura por ferramenta, mapa do grafo, skills de entrada)
     contract/        schemas zod das respostas da API (web e testes da API usam os mesmos)
     layout/          organizeLayout e placement
     index.ts, testing.ts
+packages/runtime/    runtime do quadro e da delegação que vai no zip (@agentis/runtime)
+  assets/            bin/agentis.mjs e lib/*.mjs reais (sem dependências, Node 18+): quadro, lock, guarda, linha de base, reconciliação, despacho, delegar, supervisor, MCP stdio, doctor, instalar
+  src/               contract.ts (tipos, limites e códigos de saída), runtimeFiles (lista {path, content}), configs por ferramenta, generated/assets.ts (npm run embed)
+  test/              executam os scripts de verdade em diretório temporário, com CLI falso
+tests/integration/   ponta a ponta: zip gerado pelo código num repositório git novo (delegacao.e2e.test.ts, roda no check) e sessões reais do Claude e do Codex (cli-real.e2e.test.ts, npm run test:real)
 apps/web/            SPA React + Vite, só navegador
   src/
     app/             rotas (router.tsx), RootLayout (transição entre grupos de rota), RequireAuth, AppLayout, EditorRoute, styles.css com os tokens
@@ -59,12 +64,15 @@ apps/api/            Node + Hono
   drizzle.config.ts, tsdown.config.ts
 ```
 
+`@agentis/runtime` guarda os arquivos do runtime como `.mjs` reais e os embute em `src/generated/assets.ts` (`npm run embed -w @agentis/runtime`; um teste falha se esquecerem). O core importa só `runtimeFiles` e as constantes dele; o runtime não importa o core.
+
 `@agentis/core` é consumido como fonte TypeScript pelo campo `exports` do `package.json` (sem build próprio): o Vite transpila no web e o tsdown empacota na API. Portas públicas: `@agentis/core`, `@agentis/core/agent-file`, `@agentis/core/commands`, `@agentis/core/contract`, `@agentis/core/export`, `@agentis/core/layout`, `@agentis/core/testing`.
 
 ## Onde colocar cada coisa
 
 - Regra de negócio nova: `packages/core/src` e `docs/regras-de-negocio.md` no mesmo PR. Canvas, API e MCP chamam as mesmas funções.
 - Mudança no formato `.agent`: nova versão em `packages/core/src/agent-file` com migração e fixture (ver `docs/formato-agent.md`).
+- Mudou um `.mjs` em `packages/runtime/assets`: rode `npm run embed -w @agentis/runtime`, ajuste os testes do runtime e, se mudar texto de protocolo, `packages/core/src/export/team/protocolText.ts`.
 - Novo destino de exportação: `packages/core/src/export/targets/<destino>.ts`, teste com arquivo de referência e `docs/exportacao.md`.
 - Rota da API: `apps/api/src/<assunto>`, com teste de integração em `apps/api/test` (inclui o caso de negação por dono) e `docs/api.md`.
 - Ferramenta MCP: `apps/api/src/mcp/tools`, entrada validada com zod, escrita só por `mutateWorkflow` e `applyOps`, e `docs/mcp.md`.
@@ -117,4 +125,4 @@ Toda tela segue `docs/MOTION.md`.
 
 ## Comandos
 
-`npm run dev` · `npm run check` · `npm run build` · `npm test` · `npm run test:unit`
+`npm run dev` · `npm run check` · `npm run build` · `npm test` · `npm run test:unit` · `npm run test:real` (opcional, CLIs reais)

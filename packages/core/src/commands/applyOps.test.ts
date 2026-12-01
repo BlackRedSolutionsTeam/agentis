@@ -264,6 +264,33 @@ describe('applyOps', () => {
     expect(done.workspace.description).toBe('Texto')
   })
 
+  it('grava exportOptions parciais pelo update_workflow', () => {
+    const done = mustApply(
+      emptyWorkspace(),
+      ops({ op: 'update_workflow', set: { exportOptions: { maxDepth: 3, board: false } } }),
+    )
+    expect(done.workspace.exportOptions).toMatchObject({
+      maxDepth: 3,
+      board: false,
+      delegationMode: 'central',
+      sessionTimeoutMinutes: 15,
+    })
+    expect(done.workspace.name).toBe('Time')
+  })
+
+  it('recusa exportOptions fora da faixa', () => {
+    expect(
+      opSchema.safeParse({ op: 'update_workflow', set: { exportOptions: { maxDepth: 11 } } })
+        .success,
+    ).toBe(false)
+    expect(
+      opSchema.safeParse({
+        op: 'update_workflow',
+        set: { exportOptions: { allowedCommands: ['a\nb'] } },
+      }).success,
+    ).toBe(false)
+  })
+
   it('o schema recusa operação desconhecida e campo fora do domínio', () => {
     expect(opSchema.safeParse({ op: 'drop_table' }).success).toBe(false)
     expect(opSchema.safeParse({ op: 'create_agent', name: 'A', color: 'preto' }).success).toBe(

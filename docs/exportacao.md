@@ -1,6 +1,6 @@
 # Exportação para `.zip`
 
-Código: `packages/core/src/export` (funções puras, sem React) e a tela em `apps/web/src/features/export`. Regras: RN-12, RN-13 e RN-20 em `docs/regras-de-negocio.md`. Formatos conferidos na documentação oficial de cada ferramenta em 2026-11-30.
+Código: `packages/core/src/export` (funções puras, sem React; o runtime vem de `packages/runtime`) e a tela em `apps/web/src/features/export`. Regras: RN-12, RN-13 e RN-20 em `docs/regras-de-negocio.md`. Formatos conferidos na documentação oficial de cada ferramenta em 2026-11-30.
 
 ## Fluxo
 
@@ -62,20 +62,37 @@ O arquivo do Agentis só tem o bloco. Se o projeto já tem o arquivo, o usuário
 
 `AGENTS.md` é igual para Codex e Cursor (o índice não cita caminho de agente, só de skill), por isso sai uma vez só quando os dois são escolhidos. `CLAUDE.md` e `GEMINI.md` têm o índice completo e não dependem de `@AGENTS.md`, então funcionam sozinhos.
 
-## Delegação entre agentes (RN-21 a RN-25)
+## Delegação entre agentes (RN-25, RN-30 a RN-42)
 
-O plano de exportação (`prepareExport`) leva, por agente, `role`, `delegates`, `callers`, `descendants`, `height`, `level` e `inCycle` (slugs já resolvidos, então um slug renomeado vale também nas delegações) e, no plano, `delegation.cycles` e `delegation.chains`. Fonte: `docs/pesquisa/delegacao-2026-11-30.md`. Nada é bloqueado; a ordem no corpo é instruções, delegação, skills.
+Igual nos quatro destinos. O plano de exportação (`prepareExport`) leva, por agente, `role`, `delegates`, `callers`, `descendants`, `height`, `level`, `inCycle` e `reachable`, e no plano `delegation.cycles`, `delegation.chains` e `options` (as `exportOptions` do workflow, RN-40). Fonte: `docs/pesquisa/delegacao-2026-11-30.md` e `docs/pesquisa/runtime-cli-2026-12.md`. O fluxo sempre funciona, em qualquer ferramenta: o que muda é quanto o runtime consegue garantir.
 
-| Destino                          | Agente que delega                                                                                                                                                                                                                                                                                                                | Cadeia acima do limite                                                                                                                                                         |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code (limite 3)           | `Agent` entra no fim de `tools` se a lista não está vazia e não tem `Agent`, `Agent(...)`, `Task` nem `Task(...)`; `tools` vazio continua omitido (herda tudo). Nunca usa `Agent(a, b)`, porque dentro de subagente a lista é ignorada. Corpo: "Subagentes que você aciona" com os destinos diretos.                             | O orquestrador ganha "Se um subagente não conseguir acionar outro", com os descendentes acima do limite. Aviso com a dica `claude --agent <orquestrador>` (soma uma camada).   |
-| Cursor (limite 2)                | Corpo: "Subagentes que você aciona", mandando acionar pela ferramenta `Task`.                                                                                                                                                                                                                                                    | Mesma seção de reserva no orquestrador.                                                                                                                                        |
-| Codex (limite 2, não confirmado) | Orquestrador: em `developer_instructions`, "Subagentes que você pode acionar" com todos os descendentes (achatado). Sub que delega: "Quem continua depois de você" com os destinos diretos.                                                                                                                                      | Sempre `delegation-adapted`; acima do limite também `delegation-depth`. `[agents] max_depth` é suposição.                                                                      |
-| Gemini CLI (limite 2)            | O orquestrador não sai em `.gemini/agents/`: vira "Sessão principal" no `GEMINI.md` (instruções com `<!-- agentis:` neutralizado, subagentes e skills). Sub que delega: "Procedimentos incorporados" com nome, descrição e instruções dos descendentes, e as skills deles na lista dele. O neto também sai como arquivo próprio. | `delegation-adapted` por orquestrador promovido e por ciclo; `delegation-depth` acima de 2. Num ciclo sem raiz nada é promovido e todos recebem os procedimentos incorporados. |
+Dois modos, escolhidos no diálogo (`exportOptions.delegationMode`):
 
-- Índice (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`): agentes com delegação ganham `Papel`, `Delega para` e `Acionado por` (só quando existem); sem delegação a saída é idêntica à anterior. No `GEMINI.md` o orquestrador aparece como "(sessão principal)". O `AGENTS.md` continua igual para Codex e Cursor.
-- LEIA-ME: seção "Delegação entre agentes" quando há delegação.
-- Diálogo: o card do destino mostra "Delegação aproximada" quando há aviso daquele destino, e a lista de avisos agrupa por destino.
+- **Despacho central (padrão).** Todo agente vira sub-agente de nível 1 (a raiz inclusive) e só a sessão principal aciona. Cada raiz ganha a skill de entrada `agentis-<raiz>` (idêntica em `.claude/skills` e `.agents/skills`). Sub que precisa de outro termina a resposta com um bloco ` ```agentis-delegar ` e o principal despacha, registrando cada despacho no runtime (`bus_dispatch`), que conta profundidade, repetição e total.
+- **Sessões novas (avançado).** Cada delegação abre uma sessão nova e sem interface da CLI (`agentis delegar iniciar | esperar | resultado | cancelar`), em segundo plano, e a filha pode delegar de novo. Verificado para Claude Code e Codex. Entram `.agentis/agentes/<slug>.md` (persona usada quando a ferramenta não tem arquivo de agente) e o protocolo "Delegação por sessão nova".
+
+Arquivos de agente por destino: `.claude/agents`, `.codex/agents`, `.cursor/agents` e `.gemini/agents`, com todos os agentes (a raiz inclusive). No Claude Code, todo agente que não é raiz ganha `disallowedTools: Agent`; a raiz ganha `Agent(<alcançáveis>)` quando `tools` está preenchido (RN-13).
+
+### Quadro de coordenação e runtime no zip
+
+Com o quadro ligado (padrão) o zip traz o runtime sem dependências (Node 18+): `.agentis/bin/agentis.mjs`, `.agentis/lib/*.mjs`, `.agentis/config/<ferramenta>/` (modelos de ganchos e MCP, nunca gravados nos arquivos da ferramenta), `.agentis/agentis.json` (mapa do grafo e limites efetivos), `.agentis/manifesto.json` (sha256 de `bin/` e `lib/`) e `.agentis/.gitignore` (ignora `bus/`, `run/`, `logs/`, `tarefas/` e `backup/`; o estado de identidade e de limites das sessões fica fora do projeto, em `~/.agentis/<hash-da-raiz>/`, e `confiar` guarda a aprovação do runtime). Com delegação, o runtime de despacho vai mesmo com o quadro desligado. Workspace sem delegação e sem quadro gera a saída de antes (RN-40). O runtime mora em `packages/runtime` (`npm run embed -w @agentis/runtime` regenera `src/generated/assets.ts`).
+
+### O que cada ferramenta garante (RN-42)
+
+| Garantia                                       | Claude Code                         | Codex                                                                                    | Cursor                               | Gemini CLI                           |
+| ---------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Despacho central                               | Sim (não verificado com a CLI real) | Sim (não verificado com a CLI real)                                                      | Sim (não verificado com a CLI real)  | Sim (não verificado com a CLI real)  |
+| Sessões novas                                  | Sim, verificado                     | Sim, verificado                                                                          | Não disponível                       | Não disponível                       |
+| Bloqueio antes de editar                       | Bloqueia (gancho)                   | Bloqueia (não verificado) em `apply_patch`, em projeto confiável e com ganchos aprovados | Só protocolo                         | Só protocolo                         |
+| Impede editar arquivo que já tinha mudança sua | Bloqueia (linha de base automática) | Bloqueia (não verificado) nas mesmas condições                                           | Só protocolo                         | Só protocolo                         |
+| Edição por comando de shell                    | Detecta depois                      | Detecta depois                                                                           | Detecta depois, se rodar `reconcile` | Detecta depois, se rodar `reconcile` |
+| Se você editar durante a sessão                | Bloqueia a próxima edição           | Bloqueia (não verificado) a próxima edição por `apply_patch`                             | Só protocolo                         | Só protocolo                         |
+
+"Não verificado" marca o que ainda não foi provado com a CLI real (despacho central e ganchos do Codex). A tabela vem de uma constante só (`packages/core/src/export/team/coverage.ts`); o diálogo, o LEIA-ME e este arquivo mostram as mesmas linhas.
+
+- Índice (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`): agentes com delegação ganham `Papel`, `Delega para` e `Acionado por` (só quando existem). O `AGENTS.md` continua igual para Codex e Cursor.
+- LEIA-ME: seções "Delegação entre agentes", tabela de garantia, permissões concedidas e como confiar nos ganchos do Codex.
+- Diálogo: painel "Delegação", interruptor do quadro, profundidade, tabela de garantia por destino marcado e, em "Sessões novas", tempo por delegação, comandos liberados e rede no sandbox do Codex.
 - Ciclo não trava a geração; a mesma entrada gera os mesmos arquivos.
 
 ## Decisões e pontos incertos
@@ -102,16 +119,18 @@ Itens marcados com (?) vêm de documentação que não foi possível confirmar p
 
 ## Avisos (`ExportWarning`)
 
-| Código               | Quando                                                                                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workspace-issue`    | aviso do `validateWorkspace` (skill sem agente, skill acima de 500 linhas, agente com mais de 32 skills)                                                                                   |
-| `slug-renamed`       | slug trocado na exportação                                                                                                                                                                 |
-| `file-skipped`       | arquivo de apoio inválido, repetido ou que colide com pasta                                                                                                                                |
-| `size-limit`         | `CLAUDE.md` acima de 200 linhas; `AGENTS.md` acima de 32 KiB (Codex); descrições de skills somando mais de 8.000 caracteres (Codex)                                                        |
-| `model-shared`       | agente com modelo e mais de um destino, ou com alias de modelo do Claude (sonnet, opus, haiku, fable, claude-*) e algum destino além do Claude Code (RN-12); a mensagem nomeia os destinos |
-| `tools-claude-only`  | agente com ferramentas e algum destino além do Claude Code (RN-13)                                                                                                                         |
-| `delegation-depth`   | cadeia de delegação acima do limite do destino (`target` preenchido); mensagem com o caminho e a aproximação                                                                               |
-| `delegation-adapted` | delegação adaptada: Codex (aninhamento não confirmado) e Gemini CLI (orquestrador vira sessão principal, ciclos)                                                                           |
+| Código                | Quando                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `workspace-issue`     | aviso do `validateWorkspace` (skill sem agente, skill acima de 500 linhas, agente com mais de 32 skills)                                                                                   |
+| `slug-renamed`        | slug trocado na exportação                                                                                                                                                                 |
+| `file-skipped`        | arquivo de apoio inválido, repetido ou que colide com pasta                                                                                                                                |
+| `size-limit`          | `CLAUDE.md` acima de 200 linhas; `AGENTS.md` acima de 32 KiB (Codex); descrições de skills somando mais de 8.000 caracteres (Codex)                                                        |
+| `model-shared`        | agente com modelo e mais de um destino, ou com alias de modelo do Claude (sonnet, opus, haiku, fable, claude-*) e algum destino além do Claude Code (RN-12); a mensagem nomeia os destinos |
+| `tools-claude-only`   | agente com ferramentas e algum destino além do Claude Code (RN-13)                                                                                                                         |
+| `delegation-cut`      | a cadeia mais longa sem repetir agente passa da profundidade escolhida; o despacho além dela será recusado em execução                                                                     |
+| `tools-extended`      | `tools` do Claude Code ganhou `Agent(...)`, `mcp__agentis-bus__*` ou `Bash` por causa da delegação (RN-13)                                                                                 |
+| `sessions-tool`       | sessões novas pedidas e a ferramenta marcada (Cursor, Gemini) não as tem verificadas                                                                                                       |
+| `board-protocol-only` | quadro ligado e a ferramenta (Cursor, Gemini) só tem protocolo, sem bloqueio automático                                                                                                    |
 
 Os avisos também entram no fim do `LEIA-ME.md`.
 

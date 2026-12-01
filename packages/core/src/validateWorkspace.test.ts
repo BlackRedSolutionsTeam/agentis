@@ -139,45 +139,41 @@ describe('validateWorkspace', () => {
 
 describe('validateWorkspace: delegação', () => {
   const delegationIssues = (ws: Workspace) =>
-    validateWorkspace(ws).filter(
-      (issue) => issue.code === 'delegation-cycle' || issue.code === 'delegation-too-deep',
-    )
+    validateWorkspace(ws).filter((issue) => issue.code === 'delegation-cycle')
 
   it('não avisa com uma cadeia de 2 agentes', () => {
     expect(delegationIssues(buildTeam(['A', 'B'], [[0, 1]]).ws)).toEqual([])
   })
 
-  it('avisa a profundidade com 3 agentes e nomeia três destinos', () => {
-    const { ws, ids } = buildTeam(
-      ['A', 'B', 'C'],
-      [
-        [0, 1],
-        [1, 2],
-      ],
-    )
-    const [issue, ...rest] = delegationIssues(ws)
-    expect(rest).toEqual([])
-    expect(issue).toMatchObject({
-      code: 'delegation-too-deep',
-      severity: 'warning',
-      target: { kind: 'agent', id: ids[0] },
-    })
-    expect(issue?.message).toBe(
-      'A cadeia A → B → C tem 3 agentes; passa do limite do Codex, do Cursor e do Gemini CLI. Na exportação, os níveis extras viram aproximação.',
-    )
+  const chainEdges = (count: number) =>
+    Array.from({ length: count - 1 }, (_, index) => [index, index + 1] as const)
+  const chainNames = ['Agente 1', 'Agente 2', 'Agente 3', 'Agente 4', 'Agente 5', 'Agente 6']
+
+  it('não avisa corte em cadeias de 3 e de 5 agentes com a profundidade padrão', () => {
+    for (const count of [3, 5]) {
+      const { ws } = buildTeam(chainNames.slice(0, count), chainEdges(count))
+      expect(validateWorkspace(ws).filter((issue) => issue.code.startsWith('delegation'))).toEqual(
+        [],
+      )
+    }
   })
 
-  it('nomeia também o Claude Code com 4 agentes', () => {
-    const { ws } = buildTeam(
-      ['A', 'B', 'C', 'D'],
-      [
-        [0, 1],
-        [1, 2],
-        [2, 3],
-      ],
+  it('avisa o corte de uma cadeia de 6 com profundidade 5, nomeando quem será recusado', () => {
+    const { ws, ids } = buildTeam(chainNames, chainEdges(6))
+    const cuts = validateWorkspace(ws).filter((issue) => issue.code === 'delegation-cut')
+    expect(cuts).toHaveLength(1)
+    expect(cuts[0]?.severity).toBe('warning')
+    expect(cuts[0]?.target.id).toBe(ids[5])
+    expect(cuts[0]?.message).toBe(
+      'Esta cadeia tem 6 agentes, mas o máximo é 5: o pedido ao Agente 6 não será feito. Aumente a profundidade ou encurte a cadeia.',
     )
-    const [issue] = delegationIssues(ws)
-    expect(issue?.message).toContain('do Claude Code, do Codex, do Cursor e do Gemini CLI')
+    expect(hasBlockingIssues(validateWorkspace(ws))).toBe(false)
+  })
+
+  it('não avisa o corte quando a profundidade escolhida comporta a cadeia', () => {
+    const { ws } = buildTeam(chainNames, chainEdges(6))
+    const deeper = { ...ws, exportOptions: { ...ws.exportOptions, maxDepth: 6 } }
+    expect(validateWorkspace(deeper).some((issue) => issue.code === 'delegation-cut')).toBe(false)
   })
 
   it('avisa um ciclo por grupo, no primeiro membro, e não bloqueia a exportação', () => {
@@ -194,7 +190,7 @@ describe('validateWorkspace: delegação', () => {
     const cycles = delegationIssues(ws).filter((issue) => issue.code === 'delegation-cycle')
     expect(cycles.map((issue) => issue.target.id)).toEqual([ids[0], ids[3]])
     expect(cycles[0]?.message).toBe(
-      'A, B e C delegam entre si em ciclo. Escreva nas instruções quando parar.',
+      'Ciclo: A → B → C → A. Tudo bem: cada agente pode atuar até 2 vezes na cadeia. Diga nas instruções quando parar.',
     )
     expect(hasBlockingIssues(validateWorkspace(ws))).toBe(false)
   })

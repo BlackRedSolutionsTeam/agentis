@@ -1,7 +1,6 @@
 import { AGENT_ROLE_LABEL } from '../../delegation'
+import { startLines } from '../team/protocolText'
 import type { ExportFile, ExportPlan, PreparedAgent, PreparedSkill } from '../types'
-import { skillsSection } from './agentBody'
-import { mainSessionSection } from './delegationSection'
 import { inlineMarkdown } from './text'
 
 export const INSTRUCTIONS_BEGIN = '<!-- agentis:begin -->'
@@ -23,14 +22,13 @@ function delegationLines(agent: PreparedAgent): string[] {
   return lines
 }
 
-function agentLines(agent: PreparedAgent, promoted: ReadonlySet<string>): string[] {
+function agentLines(agent: PreparedAgent): string[] {
   const skills =
     agent.skills.length > 0
       ? `Skills: ${slugList(agent.skills.map((skill) => skill.slug))}`
       : 'Sem skills ligadas.'
-  const marker = promoted.has(agent.slug) ? ' (sessão principal)' : ''
   return [
-    `- **${inlineMarkdown(agent.name)}** (\`${agent.slug}\`)${marker}${summary(agent.description)}`,
+    `- **${inlineMarkdown(agent.name)}** (\`${agent.slug}\`)${summary(agent.description)}`,
     `  - ${skills}`,
     ...delegationLines(agent),
   ]
@@ -48,14 +46,7 @@ function skillLines(skill: PreparedSkill, skillsDir: string): string[] {
   ]
 }
 
-export interface IndexOptions {
-  promotedRoots?: readonly PreparedAgent[]
-  mention?: (slug: string) => string
-}
-
-function blockLines(plan: ExportPlan, skillsDir: string, options: IndexOptions): string[] {
-  const promotedRoots = options.promotedRoots ?? []
-  const promoted = new Set(promotedRoots.map((agent) => agent.slug))
+function blockLines(plan: ExportPlan, skillsDir: string): string[] {
   const lines = [
     INSTRUCTIONS_BEGIN,
     '',
@@ -70,12 +61,7 @@ function blockLines(plan: ExportPlan, skillsDir: string, options: IndexOptions):
     '',
   )
   if (plan.agents.length > 0) {
-    lines.push(
-      '### Agentes',
-      '',
-      ...plan.agents.flatMap((agent) => agentLines(agent, promoted)),
-      '',
-    )
+    lines.push('### Agentes', '', ...plan.agents.flatMap(agentLines), '')
   }
   if (plan.skills.length > 0) {
     lines.push(
@@ -85,11 +71,7 @@ function blockLines(plan: ExportPlan, skillsDir: string, options: IndexOptions):
       '',
     )
   }
-  const mention = options.mention ?? ((slug: string): string => slug)
-  for (const root of promotedRoots) {
-    const skillsBlock = skillsSection(root.skills, { skillsDir, mention }, '#### Skills')
-    lines.push(...mainSessionSection(root, plan, skillsBlock).trimEnd().split('\n'), '')
-  }
+  if (plan.hasDelegation || plan.options.board) lines.push(startLines(plan), '')
   lines.push(INSTRUCTIONS_END)
   return lines
 }
@@ -98,7 +80,6 @@ export function emitInstructionsFile(
   plan: ExportPlan,
   path: string,
   skillsDir: string,
-  options: IndexOptions = {},
 ): ExportFile {
-  return { path, content: `${blockLines(plan, skillsDir, options).join('\n')}\n` }
+  return { path, content: `${blockLines(plan, skillsDir).join('\n')}\n` }
 }

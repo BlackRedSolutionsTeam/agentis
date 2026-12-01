@@ -4,3 +4,4 @@ package-lock.json
 packages/core/src/agent-file/fixtures
 apps/api/drizzle
 docs/pesquisa
+packages/runtime/src/generated/
