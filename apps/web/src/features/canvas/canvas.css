@@ -385,6 +385,7 @@
 
 .agent-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px;
 }
@@ -451,11 +452,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
 
 .agent-pill {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text-2);
   font-size: 12px;
   font-weight: 500;
@@ -463,6 +469,7 @@
 
 .agent-dots {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
 }
 

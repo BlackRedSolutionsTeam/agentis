@@ -55,7 +55,9 @@ export const AgentNode = memo(function AgentNode({
             <Icon size={22} strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <p className="node-title">{agent.name}</p>
+            <p className="node-title" title={agent.name}>
+              {agent.name}
+            </p>
             <p className="node-chip">{agent.model.length > 0 ? agent.model : 'inherit'}</p>
           </div>
         </div>
