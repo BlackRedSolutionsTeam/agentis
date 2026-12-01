@@ -49,14 +49,13 @@ Código: `validateWorkspace`, `hasBlockingIssues`.
 
 ## RN-06 Ligação e delegação
 
-- Há dois tipos de aresta: ligação (agente → skill) e delegação (agente → agente, dirigida, RN-21).
-- Skill → skill é recusado: o conector fica vermelho e nada é criado.
-- Na ligação, o sentido do arrasto é normalizado.
+- Há dois tipos de relação: ligação (agente → skill) e delegação (agente → agente, dirigida, RN-21). Só a delegação é aresta no canvas; a ligação aparece como chip de skill no card do agente.
+- A ligação nasce ao arrastar a skill da biblioteca até o card do agente ou até a aba Skills do inspetor, pelo `+` da biblioteca com o agente selecionado ou pela aba Skills. Arrastar para um agente que já tem a skill não cria nada e mostra o toast "«agente» já tem acesso a «skill»".
 - Na delegação, o sentido vem dos handles: saída (direita) → entrada (esquerda). Arrastar a partir da entrada inverte o sentido.
 - Ligação duplicada é ignorada, com o toast "Já ligados"; delegação duplicada, com "Já delega".
 - Nenhuma das duas tem atributos.
 
-Código: `connect` em `packages/core/src/ops/links.ts`, `delegate` em `packages/core/src/ops/delegations.ts`, `resolveConnection` em `apps/web/src/features/canvas/connectionRules.ts`.
+Código: `connect` em `packages/core/src/ops/links.ts`, `delegate` em `packages/core/src/ops/delegations.ts`, `resolveConnection` em `apps/web/src/features/canvas/connectionRules.ts`, `giveSkillAccess` em `apps/web/src/features/canvas/canvasActions.ts`.
 
 ## RN-07 Excluir skill
 

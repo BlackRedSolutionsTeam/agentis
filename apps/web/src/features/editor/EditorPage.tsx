@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { CanvasView, useCanvasCommands } from '@/features/canvas'
 import { DropOverlay, ImportDialog } from '@/features/import'
+import { SkillLibrary } from '@/features/skills'
 import { useWorkspaceStore } from '@/features/workspace'
 import type { WorkflowSummary } from '@/shared/api/contract'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -237,6 +238,7 @@ function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyPro
           />
         )}
       </AnimatePresence>
+      <SkillLibrary />
       <InspectorHost onFocusNode={focusNode} />
       {exportMounted && (
         <Suspense fallback={null}>

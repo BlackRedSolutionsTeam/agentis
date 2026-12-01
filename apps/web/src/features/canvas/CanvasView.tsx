@@ -14,15 +14,15 @@ import {
   type OnConnectEnd,
 } from '@xyflow/react'
 import { AnimatePresence } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { type Id, type Workspace, analyzeDelegations } from '@agentis/core'
 import { useWorkspaceStore } from '@/features/workspace'
 import { STAGGER, useEffectsLevel, useEffectsStore } from '@/shared/motion'
-import { AGENT_COLOR_HEX, SKILL_COLOR_HEX } from '@/shared/ui/agentVisuals'
+import { AGENT_COLOR_HEX } from '@/shared/ui/agentVisuals'
 import { cn } from '@/shared/ui/cn'
 import { readSavedViewport, writeSavedViewport } from '@/shared/platform/storage/viewportMemory'
 import { useLayerStore } from '@/shared/ui/layerStore'
-import { addNodeAt, connectNodes } from './canvasActions'
+import { addNodeAt, connectNodes, giveSkillAccess } from './canvasActions'
 import { useCanvasUi } from './canvasUiStore'
 import { CanvasControls } from './CanvasControls'
 import { ConnectDropMenu } from './ConnectDropMenu'
@@ -31,18 +31,18 @@ import { resolveConnection } from './connectionRules'
 import { DRAG_MIME, Dock } from './Dock'
 import { EmptyState } from './EmptyState'
 import { EnergyConnectionLine } from './EnergyConnectionLine'
-import { EnergyEdge } from './EnergyEdge'
 import { nextFxLevel, resolveFxLevel, zoomBandOf, type AutoFxLevel } from './fxLevel'
 import { pickInitialView, type PlacedNode } from './initialView'
 import { issuesByNode, stableIssues } from './issues'
 import { buildEdges, buildNodes, type FlowEdge, type FlowNode } from './graph'
 import { AgentNode } from './AgentNode'
 import { CascadeContext, IssuesContext, RolesContext, type CascadeEntry } from './nodeContexts'
-import { SkillNode } from './SkillNode'
+import { SKILL_MIME } from './skillDrag'
 import { useCanvasCommands } from './useCanvasCommands'
+import { fitPadding, libraryInset } from './viewportFit'
 
-const nodeTypes = { agent: AgentNode, skill: SkillNode }
-const edgeTypes = { energy: EnergyEdge, delegation: DelegationEdge }
+const nodeTypes = { agent: AgentNode }
+const edgeTypes = { delegation: DelegationEdge }
 const EMPTY_CASCADE: ReadonlyMap<Id, CascadeEntry> = new Map()
 const CASCADE_CLEAR_MS = 1500
 const SNAP_GRID: [number, number] = [12, 12]
@@ -54,7 +54,7 @@ interface CanvasViewProps {
 }
 
 function initialCascade(ws: Workspace): ReadonlyMap<Id, CascadeEntry> {
-  const ids = [...ws.agents.map((agent) => agent.id), ...ws.skills.map((skill) => skill.id)]
+  const ids = ws.agents.map((agent) => agent.id)
   if (ids.length === 0) return EMPTY_CASCADE
   const staggered = ids.length <= STAGGER.maxItems
   return new Map(
@@ -68,10 +68,12 @@ function initialCascade(ws: Workspace): ReadonlyMap<Id, CascadeEntry> {
 }
 
 function placedNodes(ws: Workspace): PlacedNode[] {
-  return [
-    ...ws.agents.map((agent): PlacedNode => ({ ...agent.position, kind: 'agent' })),
-    ...ws.skills.map((skill): PlacedNode => ({ ...skill.position, kind: 'skill' })),
-  ]
+  return ws.agents.map((agent): PlacedNode => ({ ...agent.position, kind: 'agent' }))
+}
+
+function agentAt(x: number, y: number): Id | null {
+  const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('.react-flow__node-agent')
+  return element?.dataset.id ?? null
 }
 
 function selectedSet(ids: readonly Id[]): ReadonlySet<Id> {
@@ -91,6 +93,7 @@ interface CanvasProps extends CanvasViewProps {
 function Canvas({ ws, onImport }: CanvasProps) {
   const selection = useWorkspaceStore((state) => state.selection)
   const locked = useCanvasUi((state) => state.locked)
+  const draggingSkill = useCanvasUi((state) => state.draggingSkillId !== null)
   const layerOpen = useLayerStore((state) => state.stack.length > 0)
   const commands = useCanvasCommands()
   const reduced = useEffectsLevel() === 'reduced'
@@ -173,7 +176,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
     }
   }, [])
 
-  const edgeCount = ws.links.length + ws.delegations.length
+  const edgeCount = ws.delegations.length
   const [auto, setAuto] = useState<AutoFxLevel>(() => nextFxLevel(edgeCount, null))
   const nextAuto = nextFxLevel(edgeCount, auto)
   if (nextAuto !== auto) setAuto(nextAuto)
@@ -247,12 +250,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
       const current = useWorkspaceStore.getState().workspace
       const fromNode = state.fromNode
       const agent = current?.agents.find((item) => item.id === fromNode.id)
-      const origin =
-        fromNode.type === 'skill'
-          ? 'skill'
-          : state.fromHandle.type === 'source'
-            ? 'agent-out'
-            : 'agent-in'
+      const origin = state.fromHandle.type === 'source' ? 'agent-out' : 'agent-in'
       const client = { x: point.clientX, y: point.clientY }
       const handle = flow.flowToScreenPosition(state.from)
       useCanvasUi.getState().openDropMenu({
@@ -261,7 +259,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
         client,
         flow: flow.screenToFlowPosition(client),
         from: handle,
-        color: agent === undefined ? SKILL_COLOR_HEX : AGENT_COLOR_HEX[agent.color],
+        color: AGENT_COLOR_HEX[agent?.color ?? 'cyan'],
       })
     },
     [flow],
@@ -274,7 +272,9 @@ function Canvas({ ws, onImport }: CanvasProps) {
     [],
   )
 
-  const empty = ws.agents.length === 0 && ws.skills.length === 0
+  const empty = ws.agents.length === 0
+  const libraryCollapsed = useCanvasUi((state) => state.libraryCollapsed)
+  const leftInset = libraryInset(libraryCollapsed)
   const startsFitted = !empty && initialView === null
 
   return (
@@ -286,14 +286,35 @@ function Canvas({ ws, onImport }: CanvasProps) {
             className="canvas-root"
             data-fx-paused={paused ? '' : undefined}
             data-far={farZoom ? '' : undefined}
+            data-skill-drag={draggingSkill ? '' : undefined}
+            style={{ '--library-inset': `${leftInset}px` } as CSSProperties}
             onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(SKILL_MIME)) {
+                event.preventDefault()
+                const target = agentAt(event.clientX, event.clientY)
+                useCanvasUi.getState().setSkillDropTarget(target)
+                event.dataTransfer.dropEffect = target === null ? 'none' : 'link'
+                return
+              }
               if (!event.dataTransfer.types.includes(DRAG_MIME)) return
               event.preventDefault()
               event.dataTransfer.dropEffect = 'copy'
             }}
+            onDragLeave={(event) => {
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+              useCanvasUi.getState().setSkillDropTarget(null)
+            }}
             onDrop={(event) => {
+              const skillId = event.dataTransfer.getData(SKILL_MIME)
+              if (skillId.length > 0) {
+                event.preventDefault()
+                const target = agentAt(event.clientX, event.clientY)
+                useCanvasUi.getState().endSkillDrag()
+                if (target !== null) giveSkillAccess(target, skillId)
+                return
+              }
               const kind = event.dataTransfer.getData(DRAG_MIME)
-              if (kind !== 'agent' && kind !== 'skill') return
+              if (kind !== 'agent') return
               event.preventDefault()
               addNodeAt(kind, commands.toFlowPosition({ x: event.clientX, y: event.clientY }))
             }}
@@ -334,7 +355,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
               }}
               defaultViewport={initialView ?? undefined}
               fitView={startsFitted}
-              fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+              fitViewOptions={{ padding: fitPadding(libraryCollapsed), maxZoom: 1 }}
               panOnScroll
               zoomOnScroll={false}
               zoomOnPinch
@@ -380,7 +401,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
                   const agent = useWorkspaceStore
                     .getState()
                     .workspace?.agents.find((item) => item.id === node.id)
-                  return `${agent === undefined ? SKILL_COLOR_HEX : AGENT_COLOR_HEX[agent.color]}8c`
+                  return `${AGENT_COLOR_HEX[agent?.color ?? 'cyan']}8c`
                 }}
                 nodeStrokeWidth={0}
                 nodeBorderRadius={6}

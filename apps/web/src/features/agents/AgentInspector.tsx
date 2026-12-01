@@ -1,4 +1,4 @@
-import { FileText, Plug } from 'lucide-react'
+import { ArrowDownToLine, FileText, Plug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import {
   type AgentPatch,
@@ -8,10 +8,11 @@ import {
   uniqueSlug,
   validateWorkspace,
 } from '@agentis/core'
-import { createConnected } from '@/features/canvas'
+import { createConnected, giveSkillAccess, SKILL_MIME, useCanvasUi } from '@/features/canvas'
 import { useWorkspaceStore } from '@/features/workspace'
 import { AGENT_COLOR_HEX, AGENT_ICON_COMPONENT } from '@/shared/ui/agentVisuals'
 import { Button } from '@/shared/ui/Button'
+import { cn } from '@/shared/ui/cn'
 import { DraftField, FieldShell } from '@/shared/ui/Field'
 import { InspectorHeader } from '@/shared/ui/InspectorHeader'
 import { IssueList } from '@/shared/ui/IssueList'
@@ -201,6 +202,7 @@ export function AgentInspector({
         )}
         {tab === 'skills' && (
           <TabPanel id="skills">
+            <SkillDropZone agentId={agentId} />
             <FieldShell label="Skills que este agente acessa" htmlFor="agent-skill-picker">
               <LinkPicker
                 options={workspace.skills.map((skill) => ({
@@ -219,7 +221,7 @@ export function AgentInspector({
                 emptyIcon={<Plug size={16} aria-hidden="true" />}
                 focusSeq={linkFocusSeq}
                 chipTone="skill"
-                noOptionsLabel="Ainda não há skills neste workspace. Crie uma pelo painel inferior (tecla S)."
+                noOptionsLabel="Ainda não há skills neste workspace. Crie uma na biblioteca de skills (tecla S)."
                 action={
                   <Button
                     variant="ghost"
@@ -242,6 +244,40 @@ export function AgentInspector({
           </TabPanel>
         )}
       </div>
+    </div>
+  )
+}
+
+function SkillDropZone({ agentId }: { agentId: string }) {
+  const dragging = useCanvasUi((state) => state.draggingSkillId !== null)
+  const [over, setOver] = useState(false)
+  return (
+    <div
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(SKILL_MIME)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'link'
+        setOver(true)
+      }}
+      onDragLeave={() => {
+        setOver(false)
+      }}
+      onDrop={(event) => {
+        const skillId = event.dataTransfer.getData(SKILL_MIME)
+        setOver(false)
+        if (skillId.length === 0) return
+        event.preventDefault()
+        useCanvasUi.getState().endSkillDrag()
+        giveSkillAccess(agentId, skillId)
+      }}
+      className={cn(
+        'text-text-3 border-border-strong flex flex-col items-center gap-1.5 rounded-lg border-[1.5px] border-dashed px-3 py-4 text-center text-xs transition-colors duration-(--dur-fast)',
+        dragging && 'border-skill/50 bg-skill/5 text-text-2',
+        over && 'border-skill bg-skill/15 text-text border-solid',
+      )}
+    >
+      <ArrowDownToLine size={16} className="text-skill" aria-hidden="true" />
+      {over ? 'Soltar para dar acesso' : 'Arraste uma skill da biblioteca para cá'}
     </div>
   )
 }

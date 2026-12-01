@@ -40,7 +40,7 @@ Status: feito. Enquanto o slug ainda é `novo-agente` (com ou sem número), sair
 
 Mesmos critérios do B-03 para a skill (tecla `S`), com o visual de nó próprio.
 
-Status: feito. O slug segue o nome ao sair do campo enquanto for `nova-skill`. O nó da skill tem 248 px e título em até 2 linhas, com o nome completo no `title`.
+Status: substituído pelo B-38. A skill saiu do canvas e vive na biblioteca lateral; a tecla `S` continua criando uma skill. O slug segue o nome ao sair do campo enquanto for `nova-skill`.
 
 ## B-05 Ligação com energia
 
@@ -52,7 +52,7 @@ Como usuário, quero ligar um agente às skills e ver a energia fluir.
 - Com `prefers-reduced-motion` ou a preferência "reduzido", não há partículas: só o brilho estático e uma pulsação de opacidade lenta.
 - Testes de `connectionRules` (validar e normalizar).
 
-Status: feito.
+Status: substituído pelo B-38. A ligação não é mais aresta no canvas: vira chip no card do agente.
 
 ## B-06 Editor Markdown
 
@@ -338,6 +338,20 @@ Status: feito.
 - Qualidade: lock com guarda exclusivo para quebrar lock vencido (teste de estresse com 3 quadros em paralelo); sessão do gancho achada pelo CLI aberto direto (Codex, Cursor, Gemini); sub-agentes distintos se bloqueiam; módulos divididos (`launch`, `relay`, `inbox`, `limits`, `integrity`, `tasks`, `hookPaths`, `hookContext`, `cliFlags`); código morto removido; testes do runtime matam a árvore de processos no fim.
 - Interface: legenda e notas acessíveis nos selos de garantia, textos sem jargão, tabela de garantia sem rolagem aninhada e em cartões no celular, diálogo como folha no celular, aviso de corte também em Problemas, radiogroup por setas, alvos de toque de 44 px.
 - Testes: `packages/runtime/test/security.test.ts` (ataques S1 a S9, lock, sessão do gancho, sub-agentes).
+
+Status: feito.
+
+## B-38 Biblioteca de skills e skills no card do agente
+
+Como usuário, quero um canvas com só agentes e delegações e dar acesso a uma skill arrastando-a até o agente.
+
+- O canvas não desenha skills nem ligações. O card do agente mostra até 2 chips de skill e `+N`; clicar no chip abre a skill no inspetor e o `x` tira o acesso.
+- A biblioteca fica à esquerda, com busca e grupos Compartilhadas (3 agentes ou mais), Específicas (1 ou 2) e Sem uso. Cada item mostra a contagem de agentes, as cores deles e as pendências.
+- A biblioteca recolhe num trilho de 52 px e abre de novo; a escolha fica no `localStorage`. Abaixo de 1100 px começa recolhida.
+- Arrastar uma skill até um agente dá o acesso: os agentes sem a skill ganham anel tracejado, o alvo cresce com "Soltar para dar acesso" (ou "Já tem acesso" em âmbar) e o chip entra com pulso no nó. A aba Skills do inspetor também aceita soltar.
+- Passar o mouse numa skill acende os agentes que a usam e esmaece os outros.
+- Com um agente selecionado, o `+` do item dá acesso e o check tira.
+- Clicar no item abre a skill no inspetor da direita (Geral, Instruções, Arquivos, Agentes).
 
 Status: feito.
 

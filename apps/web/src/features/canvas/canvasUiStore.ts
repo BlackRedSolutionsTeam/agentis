@@ -1,14 +1,19 @@
 import { create } from 'zustand'
 import type { Id } from '@agentis/core'
+import {
+  readLibraryCollapsed,
+  writeLibraryCollapsed,
+} from '@/shared/platform/storage/libraryMemory'
 import type { FxLevel, ZoomBand } from './fxLevel'
 
 const FRESH_MS = 1200
 export const LEAVE_MS = 200
 const HOVER_DEBOUNCE_MS = 40
+const LIBRARY_AUTO_COLLAPSE_WIDTH = 1100
 
 export interface DropMenuState {
   originId: Id
-  origin: 'agent-out' | 'agent-in' | 'skill'
+  origin: 'agent-out' | 'agent-in'
   client: { x: number; y: number }
   flow: { x: number; y: number }
   from: { x: number; y: number }
@@ -29,6 +34,15 @@ interface CanvasUiState {
   zoomBand: ZoomBand
   visibleEdgeCount: number
   locked: boolean
+  hoveredSkillId: Id | null
+  draggingSkillId: Id | null
+  skillDropTargetId: Id | null
+  libraryCollapsed: boolean
+  setHoveredSkill: (id: Id | null) => void
+  startSkillDrag: (id: Id) => void
+  setSkillDropTarget: (id: Id | null) => void
+  endSkillDrag: () => void
+  setLibraryCollapsed: (collapsed: boolean) => void
   setHovered: (id: Id | null) => void
   markFresh: (nodeIds: readonly Id[], linkIds: readonly Id[]) => void
   markLeaving: (nodeIds: readonly Id[], linkIds: readonly Id[]) => void
@@ -51,6 +65,12 @@ function withAll(source: ReadonlySet<Id>, ids: readonly Id[]): ReadonlySet<Id> {
   return new Set([...source, ...ids])
 }
 
+function initialLibraryCollapsed(): boolean {
+  const saved = readLibraryCollapsed()
+  if (saved !== null) return saved
+  return typeof window !== 'undefined' && window.innerWidth < LIBRARY_AUTO_COLLAPSE_WIDTH
+}
+
 let hoverTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useCanvasUi = create<CanvasUiState>((set) => ({
@@ -71,6 +91,26 @@ export const useCanvasUi = create<CanvasUiState>((set) => ({
   zoomBand: 'near',
   visibleEdgeCount: 0,
   locked: false,
+  hoveredSkillId: null,
+  draggingSkillId: null,
+  skillDropTargetId: null,
+  libraryCollapsed: initialLibraryCollapsed(),
+  setHoveredSkill: (id) => {
+    set({ hoveredSkillId: id })
+  },
+  startSkillDrag: (id) => {
+    set({ draggingSkillId: id, skillDropTargetId: null })
+  },
+  setSkillDropTarget: (id) => {
+    set((state) => (state.skillDropTargetId === id ? state : { skillDropTargetId: id }))
+  },
+  endSkillDrag: () => {
+    set({ draggingSkillId: null, skillDropTargetId: null })
+  },
+  setLibraryCollapsed: (collapsed) => {
+    writeLibraryCollapsed(collapsed)
+    set({ libraryCollapsed: collapsed })
+  },
   setHovered: (id) => {
     if (hoverTimer !== null) clearTimeout(hoverTimer)
     hoverTimer = setTimeout(() => {

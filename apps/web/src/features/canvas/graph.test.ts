@@ -45,8 +45,12 @@ describe('buildNodes', () => {
     const after = next.find((node) => node.id === agentId)
     expect(after).not.toBe(before)
     expect(after?.ariaLabel).toContain('Outro')
-    const skillBefore = first.find((node) => node.id !== agentId)
-    expect(next.find((node) => node.id !== agentId)).toBe(skillBefore)
+  })
+
+  it('não cria nós de skill no canvas', () => {
+    const ws = sample()
+    const nodes = buildNodes(ws, new Set(), [])
+    expect(nodes.map((node) => node.id)).toEqual(ws.agents.map((agent) => agent.id))
   })
 
   it('troca o nó quando a seleção muda', () => {
@@ -59,13 +63,11 @@ describe('buildNodes', () => {
 })
 
 describe('buildEdges', () => {
-  it('separa ligações de skill das delegações, com handles e rótulos', () => {
+  it('desenha só as delegações, com handles e rótulos', () => {
     const { ws, ids } = buildTeam(['A', 'B'], [[0, 1]], [{ name: 'S', users: [0] }])
     const edges = buildEdges(ws, new Set())
-    const link = edges.find((edge) => edge.type === 'energy')
-    const delegation = edges.find((edge) => edge.type === 'delegation')
-    expect(edges).toHaveLength(2)
-    expect(link).toMatchObject({ source: ids[0], sourceHandle: 'out', targetHandle: 'in' })
+    const [delegation] = edges
+    expect(edges).toHaveLength(1)
     expect(delegation).toMatchObject({
       source: ids[0],
       target: ids[1],
@@ -73,7 +75,6 @@ describe('buildEdges', () => {
       targetHandle: 'in',
     })
     expect(delegation?.ariaLabel).toBe('Delegação do agente A para o agente B')
-    expect(link?.ariaLabel).toBe('Ligação do agente A à skill S')
   })
 
   it('marca a delegação como selecionada pelo id', () => {

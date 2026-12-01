@@ -277,6 +277,21 @@ export function duplicateSelection(): void {
   announce('Cópia criada')
 }
 
+export function giveSkillAccess(agentId: Id, skillId: Id): boolean {
+  const ws = useWorkspaceStore.getState().workspace
+  if (ws === null) return false
+  const agent = findAgent(ws, agentId)
+  const skill = findSkill(ws, skillId)
+  if (agent === undefined || skill === undefined) return false
+  if (findLink(ws, agentId, skillId) !== undefined) {
+    toast(`${agent.name} já tem acesso a ${skill.name}`)
+    return false
+  }
+  const linked = connectNodes(agentId, skillId)
+  if (linked) useCanvasUi.getState().pingNode(agentId)
+  return linked
+}
+
 export function toggleLink(agentId: Id, skillId: Id): void {
   const ws = useWorkspaceStore.getState().workspace
   if (ws === null) return
