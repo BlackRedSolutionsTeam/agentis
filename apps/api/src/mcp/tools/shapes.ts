@@ -8,10 +8,15 @@ import {
 } from '@agentis/core'
 import { z } from 'zod'
 import type { WorkflowSummary } from '../../contract'
+import type { McpContext } from '../context'
 
 export const workflowIdSchema = z
   .uuid()
   .describe('Id of the workflow, as returned by list_workflows or create_workflow.')
+
+export const projectIdSchema = z
+  .uuid()
+  .describe('Id of the project, as returned by list_projects or create_project.')
 
 export const expectedRevisionSchema = z
   .number()
@@ -34,6 +39,8 @@ export const countsShape = z.object({
   delegations: z.number(),
 })
 
+export const projectRefShape = z.object({ id: z.string(), name: z.string() }).nullable()
+
 export const workflowSummaryShape = z.object({
   id: z.string(),
   name: z.string(),
@@ -42,6 +49,7 @@ export const workflowSummaryShape = z.object({
   revision: z.number(),
   updatedAt: z.string(),
   lastEditSource: z.enum(['web', 'mcp', 'import']),
+  project: projectRefShape,
 })
 
 export const issueShape = z.object({
@@ -69,7 +77,21 @@ export type ProblemsView = z.infer<typeof problemsShape>
 
 const MAX_ISSUES = 30
 
-export function toWorkflowView(summary: WorkflowSummary) {
+export type ProjectIndex = ReadonlyMap<string, { id: string; name: string }>
+
+export async function loadProjectIndex(context: McpContext): Promise<ProjectIndex> {
+  const { items } = await context.projects.list(context.principal.userId)
+  return new Map(items.map((item) => [item.id, { id: item.id, name: item.name }]))
+}
+
+export function projectRefOf(
+  projectId: string | null,
+  index: ProjectIndex,
+): { id: string; name: string } | null {
+  return projectId === null ? null : (index.get(projectId) ?? null)
+}
+
+export function toWorkflowView(summary: WorkflowSummary, index: ProjectIndex) {
   return {
     id: summary.id,
     name: summary.name,
@@ -83,6 +105,7 @@ export function toWorkflowView(summary: WorkflowSummary) {
     revision: summary.revision,
     updatedAt: summary.updatedAt,
     lastEditSource: summary.lastEditSource,
+    project: projectRefOf(summary.projectId, index),
   }
 }
 

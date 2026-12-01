@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AGENT_COLORS } from '../types'
 
 const thumbNode = z.object({
   x: z.number(),
@@ -39,6 +40,7 @@ export const workflowSummarySchema = z.object({
   updatedAt: z.string(),
   lastEditSource: editSourceSchema.default('web'),
   thumbnail: thumbnailSchema.nullable().catch(null),
+  projectId: z.string().nullable().default(null),
 })
 
 export type WorkflowSummary = z.infer<typeof workflowSummarySchema>
@@ -92,6 +94,36 @@ export const importResultSchema = z.object({
 })
 
 export type ImportResult = z.infer<typeof importResultSchema>
+
+export const workflowMoveResultSchema = z.object({ moved: z.number().int() })
+
+export type WorkflowMoveResult = z.infer<typeof workflowMoveResultSchema>
+
+export const projectSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.enum(AGENT_COLORS),
+  position: z.number(),
+  workflowCount: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export type ProjectSummary = z.infer<typeof projectSummarySchema>
+
+export const projectListSchema = z.object({
+  items: z.array(projectSummarySchema),
+  unassignedCount: z.number().int(),
+})
+
+export type ProjectList = z.infer<typeof projectListSchema>
+
+export const projectDeletedSchema = z.object({
+  movedWorkflowIds: z.array(z.string()),
+  restorableUntil: z.string(),
+})
+
+export type ProjectDeleted = z.infer<typeof projectDeletedSchema>
 
 export const WORKFLOW_SORTS = ['updated', 'created', 'name'] as const
 export type WorkflowSort = (typeof WORKFLOW_SORTS)[number]

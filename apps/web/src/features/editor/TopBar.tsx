@@ -1,6 +1,7 @@
 import { ArrowLeft, CircleHelp, Download, Ellipsis, Redo2, Undo2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { UserMenu } from '@/features/account'
+import { ProjectCrumb } from '@/features/projects'
 import { useWorkspaceStore, type AutosaveSnapshot } from '@/features/workspace'
 import { Button, IconButton } from '@/shared/ui/Button'
 import { Logo } from '@/shared/ui/Logo'
@@ -15,6 +16,7 @@ import type { AiPresence } from './remoteSync'
 import { WorkflowName } from './WorkflowName'
 
 interface TopBarProps {
+  workflowId: string
   snapshot: AutosaveSnapshot
   aiPresence: AiPresence
   aiChanges: number
@@ -60,6 +62,7 @@ export function TopBar(props: TopBarProps) {
       </Button>
       <span className="bg-border h-5 w-px" aria-hidden="true" />
       {desktop && <Logo size={20} />}
+      <ProjectCrumb workflowId={props.workflowId} />
       <WorkflowName />
       <CloudSaveIndicator
         snapshot={props.snapshot}

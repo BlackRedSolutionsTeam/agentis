@@ -1,4 +1,4 @@
-import { Copy, Download, Ellipsis, FolderOpen, Pencil, Trash2 } from 'lucide-react'
+import { Copy, Download, Ellipsis, FolderInput, FolderOpen, Pencil, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/shared/ui/cn'
 import { Popover } from '@/shared/ui/Popover'
@@ -7,6 +7,7 @@ export interface WorkflowMenuHandlers {
   onOpen: () => void
   onRename: () => void
   onDuplicate: () => void
+  onMove: () => void
   onExport: () => void
   onDelete: () => void
 }
@@ -108,6 +109,13 @@ export function WorkflowMenu({ name, readOnly = false, ...handlers }: WorkflowMe
           <Copy size={15} aria-hidden="true" />,
           'Duplicar',
           handlers.onDuplicate,
+          undefined,
+          readOnly,
+        )}
+        {entry(
+          <FolderInput size={15} aria-hidden="true" />,
+          'Mover para projeto…',
+          handlers.onMove,
           undefined,
           readOnly,
         )}

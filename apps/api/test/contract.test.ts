@@ -4,11 +4,16 @@ import {
   importResultSchema,
   mcpTokenCreatedSchema,
   mcpTokenListSchema,
+  projectDeletedSchema,
+  projectListSchema,
+  projectSummarySchema,
   revisionConflictSchema,
   saveResultSchema,
   workflowDetailSchema,
   workflowHeadSchema,
   workflowListSchema,
+  workflowMoveResultSchema,
+  workflowSummarySchema,
 } from '@agentis/core/contract'
 import { createTestApp, createUser, createWorkflow, type TestUser } from './helpers'
 
@@ -87,5 +92,56 @@ describe('respostas reais da API contra os schemas do core que o web usa', () =>
     parse(mcpTokenCreatedSchema, await token.json())
     const tokens = await t.call('/api/mcp-tokens', { cookie: user.cookie })
     expect(parse(mcpTokenListSchema, await tokens.json()).items).toHaveLength(1)
+  })
+
+  it('projetos: criar, listar, renomear, mover workflow, excluir e restaurar', async () => {
+    const created = await t.call('/api/projects', {
+      cookie: user.cookie,
+      json: { name: 'Contrato' },
+    })
+    expect(created.status).toBe(201)
+    const project = parse(projectSummarySchema, await created.json())
+
+    const workflow = await createWorkflow(t, user, { projectId: project.id })
+    const list = await t.call(`/api/workflows?project=${project.id}`, { cookie: user.cookie })
+    const listed = parse(workflowListSchema, await list.json())
+    expect(listed.items[0]?.projectId).toBe(project.id)
+
+    const projects = await t.call('/api/projects', { cookie: user.cookie })
+    const projectList = parse(projectListSchema, await projects.json())
+    expect(projectList.items[0]?.workflowCount).toBe(1)
+
+    const renamed = await t.call(`/api/projects/${project.id}`, {
+      method: 'PATCH',
+      cookie: user.cookie,
+      json: { name: 'Contrato 2', color: 'cyan' },
+    })
+    parse(projectSummarySchema, await renamed.json())
+
+    const patched = await t.call(`/api/workflows/${workflow.id}`, {
+      method: 'PATCH',
+      cookie: user.cookie,
+      json: { projectId: null },
+    })
+    expect(parse(workflowSummarySchema, await patched.json()).projectId).toBeNull()
+
+    const moved = await t.call('/api/workflows/move', {
+      cookie: user.cookie,
+      json: { workflowIds: [workflow.id], projectId: project.id },
+    })
+    expect(parse(workflowMoveResultSchema, await moved.json()).moved).toBe(1)
+
+    const deleted = await t.call(`/api/projects/${project.id}`, {
+      method: 'DELETE',
+      cookie: user.cookie,
+    })
+    expect(parse(projectDeletedSchema, await deleted.json()).movedWorkflowIds).toEqual([
+      workflow.id,
+    ])
+    const restored = await t.call(`/api/projects/${project.id}/restore`, {
+      method: 'POST',
+      cookie: user.cookie,
+    })
+    parse(projectSummarySchema, await restored.json())
   })
 })

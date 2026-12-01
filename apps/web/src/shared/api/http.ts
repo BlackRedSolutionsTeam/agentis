@@ -8,6 +8,8 @@ export type ApiErrorCode =
   | 'workflow_limit'
   | 'storage_quota'
   | 'token_limit'
+  | 'project_name_taken'
+  | 'project_limit'
   | 'document_too_large'
   | 'validation_failed'
   | 'invalid_document'
@@ -72,6 +74,8 @@ const KNOWN_CODES: readonly ApiErrorCode[] = [
   'workflow_limit',
   'storage_quota',
   'token_limit',
+  'project_name_taken',
+  'project_limit',
   'document_too_large',
   'validation_failed',
   'invalid_document',

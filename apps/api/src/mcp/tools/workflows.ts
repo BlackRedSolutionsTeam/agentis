@@ -3,12 +3,15 @@ import { serializeAgentFile } from '@agentis/core/agent-file'
 import { defaultBaseName, exportFileName } from '@agentis/core/export'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { API_LIMITS } from '../../contract'
+import { API_LIMITS, PROJECT_FILTER_NONE } from '../../contract'
 import type { McpContext } from '../context'
 import { ToolInputError, runTool, success } from '../toolKit'
 import {
   expectedRevisionSchema,
+  loadProjectIndex,
   problemsShape,
+  projectIdSchema,
+  projectRefOf,
   summarizeProblems,
   toWorkflowView,
   workflowIdSchema,
@@ -39,7 +42,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
     {
       title: 'List workflows',
       description:
-        'List the workflows (agent teams) of the connected account, newest first. Use it to find a workflowId. Example: {"query":"review","limit":10}.',
+        'List the workflows (agent teams) of the connected account, newest first, each with its project (or null). Use it to find a workflowId. Filter by project with projectId (see list_projects) or "none". Example: {"query":"review","limit":10}.',
       inputSchema: z.object({
         query: z
           .string()
@@ -51,6 +54,12 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
         order: z.enum(['asc', 'desc']).default('desc'),
         limit: z.number().int().min(1).max(50).default(20),
         offset: z.number().int().min(0).default(0),
+        projectId: z
+          .union([z.literal(PROJECT_FILTER_NONE), z.uuid()])
+          .optional()
+          .describe(
+            'Only workflows of this project (id from list_projects), or "none" for workflows without a project.',
+          ),
       }),
       outputSchema: z.object({ items: z.array(workflowSummaryShape), total: z.number() }),
       annotations: { readOnlyHint: true, idempotentHint: true },
@@ -63,8 +72,10 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
           order: args.order,
           limit: args.limit,
           offset: args.offset,
+          project: args.projectId,
         })
-        const items = list.items.map(toWorkflowView)
+        const index = await loadProjectIndex(context)
+        const items = list.items.map((item) => toWorkflowView(item, index))
         return success(
           `${plural(list.total, 'workflow')} found, showing ${items.length} from offset ${args.offset}.`,
           { items, total: list.total },
@@ -91,6 +102,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
           const snapshot = await workflows.read(principal.userId, args.workflowId)
           const { workspace } = snapshot
           const problems = summarizeProblems(workspace, 10)
+          const index = await loadProjectIndex(context)
           return success(
             `"${workspace.name}" at revision ${snapshot.revision}: ${plural(workspace.agents.length, 'agent')}, ${plural(workspace.skills.length, 'skill')}, ${problems.errors} errors, ${problems.warnings} warnings.`,
             {
@@ -101,6 +113,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
               revision: snapshot.revision,
               updatedAt: snapshot.updatedAt,
               lastEditSource: snapshot.lastEditSource,
+              project: projectRefOf(snapshot.projectId, index),
               problems,
             },
           )
@@ -150,10 +163,11 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
     {
       title: 'Create workflow',
       description:
-        'Create an empty workflow. Then fill it with apply_ops. Example: {"name":"Code review team","description":"Reviews pull requests"}.',
+        'Create an empty workflow, optionally inside a project (projectId from list_projects). If the user mentions a client or theme, list the projects first. Then fill it with apply_ops. Example: {"name":"Code review team","description":"Reviews pull requests"}.',
       inputSchema: z.object({
         name: z.string().trim().min(1).max(80),
         description: z.string().max(500).optional(),
+        projectId: projectIdSchema.optional().describe('Project to put the workflow in.'),
       }),
       outputSchema: z.object({ workflow: workflowSummaryShape }),
       annotations: { readOnlyHint: false, destructiveHint: false },
@@ -171,11 +185,13 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
           principal.userId,
           described.value,
           'mcp',
+          { projectId: args.projectId },
         )
+        const index = await loadProjectIndex(context)
         return success(
           `Created "${summary.name}" (id ${summary.id}), revision ${summary.revision}.`,
           {
-            workflow: toWorkflowView(summary),
+            workflow: toWorkflowView(summary, index),
           },
         )
       }),
@@ -211,8 +227,9 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
             { name: args.name, description: args.description, revision: args.expectedRevision },
             { source: 'mcp', clientName: context.clientName },
           )
+          const index = await loadProjectIndex(context)
           return success(`Updated "${summary.name}", now at revision ${summary.revision}.`, {
-            workflow: toWorkflowView(summary),
+            workflow: toWorkflowView(summary, index),
           })
         },
       ),
@@ -227,6 +244,9 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         name: z.string().trim().min(1).max(80).optional(),
+        projectId: projectIdSchema
+          .optional()
+          .describe('Project for the copy. Without it the copy stays in the original project.'),
       }),
       outputSchema: z.object({ workflow: workflowSummaryShape }),
       annotations: { readOnlyHint: false, destructiveHint: false },
@@ -242,9 +262,11 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
             args.workflowId,
             args.name,
             'mcp',
+            { projectId: args.projectId },
           )
+          const index = await loadProjectIndex(context)
           return success(`Created the copy "${summary.name}" (id ${summary.id}).`, {
-            workflow: toWorkflowView(summary),
+            workflow: toWorkflowView(summary, index),
           })
         },
       ),
@@ -302,6 +324,7 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
           .max(80)
           .optional()
           .describe('Overrides the name inside the file.'),
+        projectId: projectIdSchema.optional().describe('Project to put the workflow in.'),
       }),
       outputSchema: z.object({
         workflow: workflowSummaryShape,
@@ -311,7 +334,9 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
     },
     (args) =>
       runTool(context, 'import_agent_file', { access: 'write' }, async () => {
-        const imported = await workflows.importFile(principal.userId, args.content)
+        const imported = await workflows.importFile(principal.userId, args.content, {
+          projectId: args.projectId,
+        })
         const summary =
           args.name === undefined
             ? imported.summary
@@ -321,8 +346,9 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
                 { name: args.name },
                 { source: 'mcp', clientName: context.clientName },
               )
+        const index = await loadProjectIndex(context)
         return success(`Imported "${summary.name}" (id ${summary.id}).`, {
-          workflow: toWorkflowView(summary),
+          workflow: toWorkflowView(summary, index),
           ...(imported.migratedFrom === undefined ? {} : { migratedFrom: imported.migratedFrom }),
         })
       }),

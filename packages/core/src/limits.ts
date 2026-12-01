@@ -20,6 +20,7 @@ export const LIMITS = {
   agentFileBytes: 20 * 1024 * 1024,
   undoSteps: 100,
   undoGroupMs: 1_000,
+  projects: 1_000,
 } as const
 
 export const SLUG_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/

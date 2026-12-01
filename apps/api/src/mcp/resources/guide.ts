@@ -18,6 +18,10 @@ Agentis is a visual editor of agent teams. A **workflow** holds **agents** (syst
 - Roles are derived, never stored: an agent that delegates and is not called by anyone is an **orchestrator**; an agent called by another is a **sub-agent** (it can delegate further, to any depth); an agent without delegation is a plain **agent**.
 - Items are addressed by id, slug or exact name. Inside apply_ops, "$label" points to something created earlier in the same batch with "ref": "label".
 
+## Projects
+
+Workflows can be grouped in **projects** (one level, a workflow is in at most one; "no project" is allowed). When the user mentions a client or theme, call list_projects before create_workflow and ask or choose the matching project, then pass projectId (create_workflow, duplicate_workflow and import_agent_file accept it). Use create_project for a new client, move_workflow to reorganize and list_workflows with projectId ("none" for workflows without a project) to filter. Moving does not change the workflow revision. Deleting projects is left to people in the app.
+
 ## Rules and limits
 
 - Export is blocked until every agent and skill has a description and instructions, and there is at least one agent. Skills not linked to any agent only warn.
@@ -33,7 +37,7 @@ A chain counts agents from the orchestrator down. Every target exports the whole
 
 ## Recommended flow
 
-1. list_workflows, or create_workflow, to get a workflowId.
+1. list_workflows (list_projects first if a client or theme was mentioned), or create_workflow, to get a workflowId.
 2. get_workflow_graph to read what exists and its revision.
 3. apply_ops to create or change many things in one call (agents, skills, links, delegations). Leave "position" out and let autoLayout arrange the layers orchestrator -> sub-agents -> skills.
 4. list_problems; fix errors (missing description or instructions) with update_agent / update_skill or another apply_ops.

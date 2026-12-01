@@ -60,11 +60,18 @@ function describeConflict(error: ProblemError): string {
 function describeProblem(error: ProblemError): string {
   switch (error.code) {
     case 'not_found':
+      if (error.detail.startsWith('Projeto')) {
+        return 'Project not found. It may not exist, belong to another account or be deleted. Call list_projects to get a valid projectId.'
+      }
       return 'Workflow not found. It may not exist, belong to another account or be deleted. Call list_workflows to get a valid workflowId.'
     case 'revision_conflict':
       return describeConflict(error)
     case 'workflow_limit':
       return 'The account reached the limit of 200 workflows. Delete one with delete_workflow before creating another.'
+    case 'project_name_taken':
+      return `${error.detail.replace(/^Já existe um projeto chamado /, 'A project named ').replace(/\.$/, '')} already exists. Pick another name or use the existing project (list_projects).`
+    case 'project_limit':
+      return 'The account reached the safety limit of 1000 projects. Ask the user to delete one in the Agentis app before creating another.'
     case 'storage_quota':
       return 'The account storage quota is full. Delete workflows with delete_workflow or shorten the content before writing more.'
     case 'document_too_large':

@@ -22,8 +22,8 @@ curl -b cookies.txt -H 'Origin: http://localhost:5173' -H 'Content-Type: applica
 
 | Escopo  | O que permite                                                               |
 | ------- | --------------------------------------------------------------------------- |
-| `read`  | Só as 8 ferramentas de leitura. As de escrita nem aparecem em `tools/list`. |
-| `write` | Tudo (inclui leitura): as 25 ferramentas.                                   |
+| `read`  | Só as 9 ferramentas de leitura. As de escrita nem aparecem em `tools/list`. |
+| `write` | Tudo (inclui leitura): as 29 ferramentas.                                   |
 
 Validade: 7, 30, 90 ou 365 dias. Até 20 tokens ativos por conta. O token fica no banco só como `sha256`. Revogar vale na hora; trocar a senha ou excluir a conta revoga todos. A lista mostra o último uso e o cliente (primeiro item do `User-Agent`, por exemplo `claude-code/2.1.0`).
 
@@ -89,16 +89,17 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 
 ### Leitura (escopo `read`)
 
-| Ferramenta           | Entrada                                                | Saída                                                                                                                                                                                                     |
-| -------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_workflows`     | `query?`, `sort?`, `order?`, `limit?` ≤ 50, `offset?`  | `{ items: [{ id, name, description, counts, revision, updatedAt, lastEditSource }], total }`                                                                                                              |
-| `get_workflow`       | `workflowId`                                           | Metadados, contagens e resumo de problemas                                                                                                                                                                |
-| `get_workflow_graph` | `workflowId`, `include?: ["instructions","positions"]` | `{ name, revision, agents: [{ id, slug, name, role, description, model, color, icon, tools, skills, delegatesTo, delegateSteps?, calledBy }], skills: [{ id, slug, name, description, files, usedBy }] }` |
-| `get_agent`          | `workflowId`, `agent`                                  | Agente completo, com instruções                                                                                                                                                                           |
-| `get_skill`          | `workflowId`, `skill`                                  | Skill completa; arquivos de apoio com conteúdo até cerca de 100 mil caracteres                                                                                                                            |
-| `list_problems`      | `workflowId`, `targets?`                               | `{ errors, warnings, issues, omitted, revision, delegationDepth: { maxChain, longestChain, cycles, byTarget } }`                                                                                          |
-| `preview_export`     | `workflowId`, `targets[]`, `showFiles?` ≤ 5            | `{ blocked, issues, tree, files: [{ path, bytes }], warnings, contents }`; nada é gravado                                                                                                                 |
-| `export_agent_file`  | `workflowId`                                           | `{ fileName, content, bytes }` com o texto do `.agent` (até 512 KB)                                                                                                                                       |
+| Ferramenta           | Entrada                                                                              | Saída                                                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_workflows`     | `query?`, `sort?`, `order?`, `limit?` ≤ 50, `offset?`, `projectId?` (id ou `"none"`) | `{ items: [{ id, name, description, counts, revision, updatedAt, lastEditSource, project: { id, name } \| null }], total }`                                                                               |
+| `get_workflow`       | `workflowId`                                                                         | Metadados, `project`, contagens e resumo de problemas                                                                                                                                                     |
+| `get_workflow_graph` | `workflowId`, `include?: ["instructions","positions"]`                               | `{ name, revision, agents: [{ id, slug, name, role, description, model, color, icon, tools, skills, delegatesTo, delegateSteps?, calledBy }], skills: [{ id, slug, name, description, files, usedBy }] }` |
+| `get_agent`          | `workflowId`, `agent`                                                                | Agente completo, com instruções                                                                                                                                                                           |
+| `get_skill`          | `workflowId`, `skill`                                                                | Skill completa; arquivos de apoio com conteúdo até cerca de 100 mil caracteres                                                                                                                            |
+| `list_problems`      | `workflowId`, `targets?`                                                             | `{ errors, warnings, issues, omitted, revision, delegationDepth: { maxChain, longestChain, cycles, byTarget } }`                                                                                          |
+| `preview_export`     | `workflowId`, `targets[]`, `showFiles?` ≤ 5                                          | `{ blocked, issues, tree, files: [{ path, bytes }], warnings, contents }`; nada é gravado                                                                                                                 |
+| `export_agent_file`  | `workflowId`                                                                         | `{ fileName, content, bytes }` com o texto do `.agent` (até 512 KB)                                                                                                                                       |
+| `list_projects`      |                                                                                      | `{ items: [{ id, name, color, workflowCount }], unassignedCount }` na ordem do painel                                                                                                                     |
 
 `role` é derivado das delegações: `orchestrator` (delega e ninguém o aciona), `subagent` (acionado por outro agente, pode delegar também) ou `agent` (sem delegação). `byTarget` repete, para cada destino, a profundidade máxima do workflow (`exportOptions.maxDepth`, 2 a 10, padrão 5) e se a cadeia mais longa cabe nela. Não há mais limite por destino: acima da profundidade nada é bloqueado e a exportação avisa com `delegation-cut` (o despacho além dela é recusado em execução). Ciclo é só informativo.
 
@@ -106,19 +107,24 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 
 | Ferramenta                                     | Entrada                                                                             | Saída                                                              |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `create_workflow`                              | `name`, `description?`                                                              | `{ workflow }`                                                     |
+| `create_workflow`                              | `name`, `description?`, `projectId?`                                                | `{ workflow }`                                                     |
 | `rename_workflow`                              | `workflowId`, `name?`, `description?`, `expectedRevision?`                          | `{ workflow }`                                                     |
-| `duplicate_workflow`                           | `workflowId`, `name?`                                                               | `{ workflow }`                                                     |
+| `duplicate_workflow`                           | `workflowId`, `name?`, `projectId?`                                                 | `{ workflow }`                                                     |
 | `delete_workflow`                              | `workflowId`, `confirmName` (nome exato)                                            | `{ deleted, restorableUntil }`                                     |
-| `import_agent_file`                            | `content` (texto do `.agent`, até 5 MB), `name?`                                    | `{ workflow, migratedFrom? }`                                      |
+| `import_agent_file`                            | `content` (texto do `.agent`, até 5 MB), `name?`, `projectId?`                      | `{ workflow, migratedFrom? }`                                      |
 | `create_agent`, `update_agent`, `delete_agent` | campos do agente; `agent` + `set`; `agent`                                          | `{ agent?, revision, notes }`                                      |
 | `create_skill`, `update_skill`, `delete_skill` | campos da skill + `files?`; `skill` + `set?`/`upsertFiles?`/`removeFiles?`; `skill` | `{ skill?, revision, notes }`                                      |
 | `link_skill`, `unlink_skill`                   | `workflowId`, `agent`, `skill`                                                      | `{ revision, notes }`                                              |
 | `add_delegation`, `remove_delegation`          | `workflowId`, `from`, `to`, `step?` (só add: 1 a 20 ou `null`)                      | `{ revision, notes, warnings }`                                    |
 | `apply_ops`                                    | `workflowId`, `ops[]` ≤ 200, `expectedRevision?`, `autoLayout?` (padrão `true`)     | `{ revision, applied, created, notes, counts, problems, laidOut }` |
 | `organize_layout`                              | `workflowId`, `scope?: "unplaced" \| "all"`                                         | `{ revision, moved }`                                              |
+| `create_project`                               | `name`, `color?`                                                                    | `{ project }`                                                      |
+| `update_project`                               | `projectId`, `name?`, `color?`, `after?` (id ou `null` = primeiro)                  | `{ project }`                                                      |
+| `move_workflow`                                | `workflowIds[]` (1 a 100), `projectId` ou `null` (sem projeto)                      | `{ moved }`                                                        |
 
 `update_workflow` aceita `set.exportOptions` parcial (`delegationMode` `central` ou `sessions`, `board`, `maxDepth` 2 a 10, `sessionTimeoutMinutes` 1 a 60, `allowedCommands`, `codexSandboxNetwork`; RN-40). Valor fora da faixa é erro.
+
+Projetos (RN-43 a RN-47): `create_workflow`, `duplicate_workflow` e `import_agent_file` aceitam `projectId` (duplicar sem ele mantém o projeto do original). `move_workflow` é tudo ou nada e não muda `revision`, `updatedAt` nem o documento. Não há ferramenta para excluir projeto: isso fica com a pessoa, no app. Antes de criar um workflow, se o usuário citar um cliente ou tema, o guia manda listar os projetos (`list_projects`) e perguntar ou usar o projeto.
 
 `delete_workflow` marca o workflow como excluído; o app o restaura em até 1 hora (não há restauração pelo MCP). Repetir uma ligação ou delegação que já existe é um no-op com nota; auto-delegação é recusada; ciclo é permitido e volta em `warnings`.
 
@@ -195,12 +201,15 @@ Falha de ferramenta volta como resultado com `isError: true` e texto que diz o q
 | Lote inválido                         | `ops[i] (op) failed: <motivo> Candidates: ... Nothing was changed.`                       |
 | Documento inválido                    | `The change would produce an invalid workflow, so nothing was saved.` com os campos       |
 | Limite de workflows (200)             | `The account reached the limit of 200 workflows ...`                                      |
+| Projeto de outro dono ou inexistente  | `Project not found ... Call list_projects to get a valid projectId.`                      |
+| Nome de projeto repetido              | `A project named "X" already exists ...`                                                  |
+| Limite de projetos (1000)             | `The account reached the safety limit of 1000 projects ...`                               |
 
 Entrada fora do schema volta como erro JSON-RPC `-32602` com o campo. Sem token, token inválido, revogado ou vencido: HTTP 401 com `WWW-Authenticate: Bearer realm="agentis"`. `Host` fora de `MCP_ALLOWED_HOSTS` ou `Origin` diferente de `WEB_ORIGIN`: 403. Limite de uso: 120 chamadas por minuto por token e 300 por usuário (429 com `Retry-After`).
 
 ## Segurança
 
-- Dono só pelo token: o `userId` nunca vem de argumento de ferramenta. Workflow de outro usuário responde "not found", igual ao inexistente; os testes percorrem toda ferramenta que recebe `workflowId`.
+- Dono só pelo token: o `userId` nunca vem de argumento de ferramenta. Workflow de outro usuário responde "not found", igual ao inexistente; os testes percorrem toda ferramenta que recebe `workflowId`. Projeto de outro usuário responde "Project not found".
 - Conteúdo de instruções, descrições e arquivos é dado do usuário: o servidor só valida, grava e serializa (nada é executado, interpolado ou buscado). As descrições das ferramentas avisam o modelo disso. O exportador escapa YAML/TOML, e a exportação nunca emite `hooks`, `mcpServers` ou `permissionMode`.
 - Nada fora do escopo: conta, senha, tokens e exclusão de conta não existem como ferramentas. Nenhuma ferramenta grava no disco do servidor.
 - O log registra ferramenta, `tokenId`, `userId`, `workflowId`, resultado e duração, nunca conteúdo, token nem e-mail.

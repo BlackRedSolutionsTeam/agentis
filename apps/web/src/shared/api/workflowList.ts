@@ -1,5 +1,6 @@
-import type { WorkflowList, WorkflowSummary } from '@/shared/api/contract'
-import type { ListParams } from '@/shared/api/workflowsApi'
+import type { WorkflowList, WorkflowSummary } from './contract'
+import { WORKFLOW_LIST_KEY } from './workflowCache'
+import { workflowsApi, type ListParams } from './workflowsApi'
 
 export const API_PAGE_SIZE = 100
 
@@ -14,4 +15,9 @@ export async function fetchAllWorkflows(api: {
     items.push(...page.items)
   }
   return items
+}
+
+export const workflowListQuery = {
+  queryKey: WORKFLOW_LIST_KEY,
+  queryFn: (): Promise<WorkflowSummary[]> => fetchAllWorkflows(workflowsApi),
 }

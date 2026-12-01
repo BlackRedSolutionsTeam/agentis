@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { CanvasView, useCanvasCommands } from '@/features/canvas'
 import { DropOverlay, ImportDialog } from '@/features/import'
+import { ProjectDialogs } from '@/features/projects'
 import { SkillLibrary } from '@/features/skills'
 import { useWorkspaceStore } from '@/features/workspace'
 import type { WorkflowSummary } from '@/shared/api/contract'
@@ -124,6 +125,7 @@ function EditorShell({ workflowId }: { workflowId: string }) {
       </motion.div>
       {session.phase === 'ready' ? (
         <ReadyEditor
+          routeWorkflowId={workflowId}
           session={session}
           onBack={back}
           focusToken={focusToken}
@@ -156,13 +158,20 @@ function EditorShell({ workflowId }: { workflowId: string }) {
 }
 
 interface ReadyProps {
+  routeWorkflowId: string
   session: ReturnType<typeof useEditorSession>
   onBack: () => void
   focusToken: number
   onResolveRequest: () => void
 }
 
-function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyProps) {
+function ReadyEditor({
+  routeWorkflowId,
+  session,
+  onBack,
+  focusToken,
+  onResolveRequest,
+}: ReadyProps) {
   const commands = useCanvasCommands()
   const workflowId = useWorkspaceStore((state) => state.workspace?.id ?? null)
   const nodeIds = useWorkspaceStore((state) => state.selection.nodeIds)
@@ -213,6 +222,7 @@ function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyPro
         animate={{ opacity: 1, y: 0, transition: { duration: DURATION.base, ease: EASE.standard } }}
       >
         <TopBar
+          workflowId={routeWorkflowId}
           snapshot={session.saveSnapshot}
           aiPresence={session.aiPresence}
           aiChanges={session.aiChanges}
@@ -268,6 +278,7 @@ function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyPro
           void editorImport.importFromText(text, byteLength)
         }}
       />
+      <ProjectDialogs />
     </>
   )
 }

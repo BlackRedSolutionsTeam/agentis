@@ -1,7 +1,8 @@
 import { FilePlus2, Sparkles } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { LIMITS } from '@agentis/core'
-import type { Thumbnail } from '@/shared/api/contract'
+import { NO_PROJECT_LABEL, ProjectDot } from '@/features/projects'
+import type { ProjectSummary, Thumbnail } from '@/shared/api/contract'
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 import { CONTROL_CLASS, FieldShell } from '@/shared/ui/Field'
@@ -32,12 +33,15 @@ export const DEFAULT_NEW_NAME = 'Novo workflow'
 export interface NewWorkflowInput {
   name: string
   example: boolean
+  projectId: string | null
 }
 
 interface NewWorkflowDialogProps {
   open: boolean
   busy: boolean
   error: string | null
+  projects: readonly ProjectSummary[]
+  defaultProjectId: string | null
   onClose: () => void
   onCreate: (input: NewWorkflowInput) => void
 }
@@ -86,11 +90,15 @@ export function NewWorkflowDialog({
   open,
   busy,
   error,
+  projects,
+  defaultProjectId,
   onClose,
   onCreate,
 }: NewWorkflowDialogProps) {
   const [name, setName] = useState(DEFAULT_NEW_NAME)
   const [example, setExample] = useState(false)
+  const [projectId, setProjectId] = useState<string | null>(defaultProjectId)
+  const chosen = projects.find((project) => project.id === projectId)
   const [problem, setProblem] = useState<string | null>(null)
 
   function submit(event: FormEvent): void {
@@ -101,7 +109,7 @@ export function NewWorkflowDialog({
       return
     }
     setProblem(null)
-    onCreate({ name: trimmed, example })
+    onCreate({ name: trimmed, example, projectId: chosen === undefined ? null : projectId })
   }
 
   return (
@@ -131,6 +139,28 @@ export function NewWorkflowDialog({
             }}
             className={cn(CONTROL_CLASS, 'h-10 text-base md:text-[13px]')}
           />
+        </FieldShell>
+        <FieldShell label="Projeto" htmlFor="new-workflow-project">
+          <div className="relative">
+            <span className="pointer-events-none absolute top-1/2 left-2.5 grid -translate-y-1/2 place-items-center">
+              <ProjectDot color={chosen?.color ?? null} />
+            </span>
+            <select
+              id="new-workflow-project"
+              value={chosen === undefined ? '' : chosen.id}
+              onChange={(event) => {
+                setProjectId(event.target.value === '' ? null : event.target.value)
+              }}
+              className={cn(CONTROL_CLASS, 'h-10 pl-7 text-base md:text-[13px]')}
+            >
+              <option value="">{NO_PROJECT_LABEL}</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </FieldShell>
         <div
           role="radiogroup"

@@ -11,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { users } from './auth'
+import { projects } from './projects'
 
 export interface ThumbnailNode {
   x: number
@@ -50,6 +51,7 @@ export const workflows = pgTable(
     delegationCount: integer('delegation_count').notNull().default(0),
     sizeBytes: integer('size_bytes').notNull(),
     thumbnail: jsonb('thumbnail').$type<Thumbnail>(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
     lastEditSource: text('last_edit_source').$type<LastEditSource>().notNull().default('web'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -72,6 +74,9 @@ export const workflows = pgTable(
       .where(sql`${table.deletedAt} is null`),
     index('workflows_owner_name_idx')
       .on(table.ownerId, sql`lower(${table.name})`, table.id)
+      .where(sql`${table.deletedAt} is null`),
+    index('workflows_owner_project_idx')
+      .on(table.ownerId, table.projectId)
       .where(sql`${table.deletedAt} is null`),
     index('workflows_deleted_at_idx')
       .on(table.deletedAt)

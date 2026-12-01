@@ -6,6 +6,7 @@ import {
   workflowDetailSchema,
   workflowHeadSchema,
   workflowListSchema,
+  workflowMoveResultSchema,
   workflowSummarySchema,
   type ImportResult,
   type RevisionConflict,
@@ -14,6 +15,7 @@ import {
   type WorkflowDetail,
   type WorkflowHead,
   type WorkflowList,
+  type WorkflowMoveResult,
   type WorkflowSort,
   type WorkflowSummary,
 } from './contract'
@@ -67,7 +69,11 @@ export const workflowsApi = {
   head: (id: string, signal?: AbortSignal): Promise<WorkflowHead> =>
     apiJson(path(id, '/head'), workflowHeadSchema, signal === undefined ? {} : { signal }),
 
-  create: (input: { name?: string; example?: boolean }): Promise<WorkflowDetail> =>
+  create: (input: {
+    name?: string
+    example?: boolean
+    projectId?: string | null
+  }): Promise<WorkflowDetail> =>
     apiJson('/api/workflows', workflowDetailSchema, { method: 'POST', json: input }),
 
   save: async (
@@ -92,7 +98,7 @@ export const workflowsApi = {
 
   patch: async (
     id: string,
-    patch: { name?: string; description?: string; revision?: number },
+    patch: { name?: string; description?: string; revision?: number; projectId?: string | null },
   ): Promise<WorkflowSummary> => {
     try {
       return await apiJson(path(id), workflowSummarySchema, { method: 'PATCH', json: patch })
@@ -116,8 +122,20 @@ export const workflowsApi = {
   restore: (id: string): Promise<WorkflowSummary> =>
     apiJson(path(id, '/restore'), workflowSummarySchema, { method: 'POST' }),
 
-  importAgentFile: (text: string): Promise<ImportResult> =>
-    apiJson('/api/workflows/import', importResultSchema, { method: 'POST', text }),
+  importAgentFile: (text: string, projectId: string | null = null): Promise<ImportResult> =>
+    apiJson(
+      projectId === null
+        ? '/api/workflows/import'
+        : `/api/workflows/import?project=${encodeURIComponent(projectId)}`,
+      importResultSchema,
+      { method: 'POST', text },
+    ),
+
+  move: (workflowIds: readonly string[], projectId: string | null): Promise<WorkflowMoveResult> =>
+    apiJson('/api/workflows/move', workflowMoveResultSchema, {
+      method: 'POST',
+      json: { workflowIds, projectId },
+    }),
 }
 
 export function describeImportFailure(cause: unknown): string[] {

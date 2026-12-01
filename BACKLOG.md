@@ -247,7 +247,7 @@ Status: feito. Revogar derruba o MCP na hora (401). O formato de `headers` do Cu
 
 ## B-25 Servidor MCP e tempo real
 
-- `POST /api/mcp` com 25 ferramentas (8 de leitura e 17 de escrita), o recurso `agentis://guide` e o prompt `build_agent_team`; `apply_ops` aplica um fluxo inteiro, tudo ou nada.
+- `POST /api/mcp` com 29 ferramentas (9 de leitura e 20 de escrita), o recurso `agentis://guide` e o prompt `build_agent_team`; `apply_ops` aplica um fluxo inteiro, tudo ou nada.
 - Canvas aberto recebe a mudança por SSE (ou consulta a cada 10 s), com animação de entrada, chip "IA editando", toast "A IA aplicou N alterações" com Desfazer.
 - Testes: `apps/api/test/mcp.test.ts` (cliente oficial do SDK, Postgres real) e `commands/applyOps.test.ts`.
 
@@ -352,6 +352,44 @@ Como usuário, quero um canvas com só agentes e delegações e dar acesso a uma
 - Passar o mouse numa skill acende os agentes que a usam e esmaece os outros.
 - Com um agente selecionado, o `+` do item dá acesso e o check tira.
 - Clicar no item abre a skill no inspetor da direita (Geral, Instruções, Arquivos, Agentes).
+
+Status: feito.
+
+## B-39 Projetos no banco e no core
+
+Como usuário, quero separar meus workflows em projetos. Spec: `docs/planejamento/projetos/especificacao.md`. Regras: RN-43 a RN-47.
+
+- Tabela `projects` (dono, nome, cor, ordem, exclusão branda) e `workflows.project_id` com `on delete set null`; workflows existentes ficam em "Sem projeto".
+- `LIMITS.projects` (trava contra abuso) e funções puras de nome, cor e ordem em `packages/core/src/projects`.
+- Seed cria o projeto "Exemplos" com o time de exemplo.
+
+Status: feito.
+
+## B-40 API de projetos
+
+- `GET/POST /api/projects`, `PATCH/DELETE /api/projects/:id`, `POST /api/projects/:id/restore`, `POST /api/workflows/move`, filtro `project` na lista e `projectId` em criar, importar e `PATCH` do workflow.
+- Mover não muda `revision` nem `updatedAt`. Duplicar mantém o projeto.
+- Testes de API, negação e contrato.
+
+Status: feito.
+
+## B-41 Painel com projetos
+
+- Barra lateral de projetos (seletor no celular), filtro `?projeto=` na URL, seções recolhíveis na vista "Todos", criar, renomear, mudar cor, reordenar e excluir com "Desfazer".
+- Mover workflow pelo menu do card, arrastando, pelo teclado (`M`) e em lote.
+- Novo workflow e importar dentro do projeto aberto.
+
+Status: feito. Roteiro no navegador conferido em 1440 px e 390 px.
+
+## B-42 Projeto no canvas
+
+- Caminho "Projeto / Workflow" na barra do editor; clicar no projeto volta ao painel filtrado, com a guarda de saída.
+
+Status: feito. Roteiro no navegador conferido em 1440 px e 390 px.
+
+## B-43 Projetos no MCP
+
+- `list_projects`, `create_project`, `update_project`, `move_workflow`; `projectId` em `list_workflows`, `create_workflow`, `duplicate_workflow` e `import_agent_file`.
 
 Status: feito.
 

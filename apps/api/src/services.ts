@@ -3,6 +3,7 @@ import type { Env } from './env'
 import type { Logger } from './logger'
 import type { Mailer } from './mail/mailer'
 import { createMcpTokenService, type McpTokenService } from './mcp-tokens/service'
+import { createProjectService, type ProjectService } from './projects/service'
 import {
   allowAllRateLimiter,
   createPostgresRateLimiter,
@@ -32,6 +33,7 @@ export interface Services {
   authLimiter: RateLimiter | null
   clientIp: ClientIpResolver
   workflows: WorkflowService
+  projects: ProjectService
   mcpTokens: McpTokenService
 }
 
@@ -48,6 +50,7 @@ export function createServices(deps: AppDeps): Services {
     authLimiter,
     clientIp: deps.clientIp ?? createClientIpResolver(deps.env),
     workflows: createWorkflowService({ db: deps.db, events }),
+    projects: createProjectService({ db: deps.db }),
     mcpTokens: createMcpTokenService(deps.db),
   }
 }

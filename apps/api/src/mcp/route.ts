@@ -6,6 +6,7 @@ import { allowedMcpHosts, allowedWebOrigins, type Env } from '../env'
 import { mcpBearerAuth } from '../mcp-tokens/bearer'
 import type { McpTokenService } from '../mcp-tokens/service'
 import { sizeLimit } from '../security/guards'
+import type { ProjectService } from '../projects/service'
 import type { RateLimiter } from '../security/rateLimit'
 import type { WorkflowService } from '../workflows/service'
 import { clientNameFromUserAgent } from './clientName'
@@ -20,6 +21,7 @@ export interface McpRouteDeps {
   limiter: RateLimiter
   mcpTokens: McpTokenService
   workflows: WorkflowService
+  projects: ProjectService
 }
 
 export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
@@ -43,6 +45,7 @@ export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
       principal: { userId, tokenId, tokenName, scope },
       clientName: clientNameFromUserAgent(context.req.header('user-agent')),
       workflows: deps.workflows,
+      projects: deps.projects,
       logger: deps.logger,
     }
     const handler = createMcpHandler(() => createAgentisMcpServer(mcpContext), {

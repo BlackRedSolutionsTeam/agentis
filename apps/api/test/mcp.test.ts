@@ -127,6 +127,7 @@ const READ_TOOLS = [
   'list_problems',
   'preview_export',
   'export_agent_file',
+  'list_projects',
 ]
 
 const WRITE_TOOLS = [
@@ -147,6 +148,9 @@ const WRITE_TOOLS = [
   'remove_delegation',
   'apply_ops',
   'organize_layout',
+  'create_project',
+  'update_project',
+  'move_workflow',
 ]
 
 const TEAM_OPS = [
@@ -228,6 +232,7 @@ describe('catálogo do servidor', () => {
     expect(text).toContain('orchestrator')
     expect(text).toContain('apply_ops')
     expect(text).toContain('maxDepth')
+    expect(text).toContain('list_projects')
 
     const prompts = (await client.listPrompts()).prompts
     expect(prompts.map((prompt) => prompt.name)).toContain('build_agent_team')
@@ -706,6 +711,147 @@ describe('gestão de workflows pelo MCP', () => {
   })
 })
 
+describe('projetos pelo MCP', () => {
+  it('cria, atualiza, lista, move e filtra workflows por projeto', async () => {
+    const client = await writer()
+    const acme = z
+      .looseObject({ id: z.string(), name: z.string(), workflowCount: z.number() })
+      .parse((await callOk(client, 'create_project', { name: 'Acme', color: 'blue' })).project)
+    expect(acme.name).toBe('Acme')
+    const beta = z
+      .looseObject({ id: z.string() })
+      .parse((await callOk(client, 'create_project', { name: 'Beta' })).project)
+
+    const renamed = await callOk(client, 'update_project', {
+      projectId: beta.id,
+      name: 'Beta 2',
+      after: null,
+    })
+    expect(z.looseObject({ name: z.string() }).parse(renamed.project).name).toBe('Beta 2')
+    const ordered = await callOk(client, 'list_projects', {})
+    expect(listOf(ordered, 'items').map((item) => item.name)).toEqual(['Beta 2', 'Acme'])
+
+    const projectRef = z.looseObject({ id: z.string(), name: z.string() })
+    const inProject = z
+      .looseObject({ id: z.string(), project: projectRef })
+      .parse(
+        (await callOk(client, 'create_workflow', { name: 'No Acme', projectId: acme.id })).workflow,
+      )
+    expect(inProject.project).toEqual({ id: acme.id, name: 'Acme' })
+    const loose = z
+      .looseObject({ id: z.string(), project: z.null() })
+      .parse((await callOk(client, 'create_workflow', { name: 'Solto' })).workflow)
+
+    const counts = await callOk(client, 'list_projects', {})
+    expect(counts.unassignedCount).toBe(1)
+    expect(listOf(counts, 'items').find((item) => item.id === acme.id)?.workflowCount).toBe(1)
+
+    const filtered = await callOk(client, 'list_workflows', { projectId: acme.id })
+    expect(filtered.total).toBe(1)
+    expect(listOf(filtered, 'items')[0]?.project).toEqual({ id: acme.id, name: 'Acme' })
+    const none = await callOk(client, 'list_workflows', { projectId: 'none' })
+    expect(listOf(none, 'items').map((item) => item.id)).toEqual([loose.id])
+
+    const before = await restDocument(user, loose.id)
+    const moved = await callOk(client, 'move_workflow', {
+      workflowIds: [loose.id],
+      projectId: beta.id,
+    })
+    expect(moved.moved).toBe(1)
+    expect((await restDocument(user, loose.id)).revision).toBe(before.revision)
+    const read = await callOk(client, 'get_workflow', { workflowId: loose.id })
+    expect(read.project).toEqual({ id: beta.id, name: 'Beta 2' })
+
+    const withProject = z.looseObject({ project: projectRef })
+    const copy = withProject.parse(
+      (await callOk(client, 'duplicate_workflow', { workflowId: inProject.id })).workflow,
+    )
+    expect(copy.project.id).toBe(acme.id)
+    const copyElsewhere = withProject.parse(
+      (await callOk(client, 'duplicate_workflow', { workflowId: inProject.id, projectId: beta.id }))
+        .workflow,
+    )
+    expect(copyElsewhere.project.id).toBe(beta.id)
+
+    const exported = await callOk(client, 'export_agent_file', { workflowId: inProject.id })
+    const imported = withProject.parse(
+      (
+        await callOk(client, 'import_agent_file', {
+          content: exported.content,
+          projectId: acme.id,
+        })
+      ).workflow,
+    )
+    expect(imported.project.id).toBe(acme.id)
+
+    const out = await callOk(client, 'move_workflow', {
+      workflowIds: [loose.id],
+      projectId: null,
+    })
+    expect(out.moved).toBe(1)
+    expect((await callOk(client, 'get_workflow', { workflowId: loose.id })).project).toBeNull()
+  })
+
+  it('nome repetido e projeto inexistente dão erro com orientação', async () => {
+    const client = await writer()
+    await callOk(client, 'create_project', { name: 'Acme' })
+    const taken = await call(client, 'create_project', { name: 'acme' })
+    expect(taken.isError).toBe(true)
+    expect(taken.text).toContain('A project named "acme" already exists')
+    const missing = await call(client, 'create_workflow', {
+      name: 'X',
+      projectId: '00000000-0000-4000-8000-000000000000',
+    })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toContain('Project not found')
+    expect(missing.text).toContain('Call list_projects to get a valid projectId.')
+  })
+
+  it('projeto de outra conta não é encontrado e nada muda', async () => {
+    const owner = await writer()
+    const foreign = z
+      .looseObject({ id: z.string() })
+      .parse((await callOk(owner, 'create_project', { name: 'Privado' })).project)
+    const created = await createWorkflow(t, user)
+    const intruder = await createUser(t)
+    const client = await writer(intruder)
+    const own = z
+      .looseObject({ id: z.string() })
+      .parse((await callOk(client, 'create_workflow', { name: 'Meu' })).workflow)
+    const attempts: [string, Record<string, unknown>][] = [
+      ['create_workflow', { name: 'Y', projectId: foreign.id }],
+      ['update_project', { projectId: foreign.id, name: 'Roubado' }],
+      ['move_workflow', { workflowIds: [own.id], projectId: foreign.id }],
+    ]
+    for (const [name, args] of attempts) {
+      const reply = await call(client, name, args)
+      expect(reply.isError, name).toBe(true)
+      expect(reply.text, name).toContain('Project not found')
+    }
+    const stolen = await call(client, 'move_workflow', {
+      workflowIds: [created.id],
+      projectId: null,
+    })
+    expect(stolen.isError).toBe(true)
+    expect(stolen.text).toContain('Workflow not found')
+    expect((await callOk(client, 'list_projects', {})).items).toEqual([])
+    const mine = await callOk(owner, 'list_projects', {})
+    expect(listOf(mine, 'items').map((item) => item.name)).toEqual(['Privado'])
+  })
+
+  it('token só leitura lista projetos mas não vê as ferramentas de escrita', async () => {
+    const client = await connect((await createToken(user, 'read')).token)
+    const tools = (await client.listTools()).tools.map((tool) => tool.name)
+    expect(tools).toContain('list_projects')
+    for (const name of ['create_project', 'update_project', 'move_workflow']) {
+      expect(tools).not.toContain(name)
+    }
+    const reply = await callOk(client, 'list_projects', {})
+    expect(reply.items).toEqual([])
+    expect(reply.unassignedCount).toBe(0)
+  })
+})
+
 describe('segurança', () => {
   it('token só leitura não escreve', async () => {
     const created = await createWorkflow(t, user)
@@ -726,6 +872,7 @@ describe('segurança', () => {
       principal: { userId: user.id, tokenId: 'x', tokenName: 'x', scope: 'read' },
       clientName: 'teste',
       workflows: t.services.workflows,
+      projects: t.services.projects,
       logger: createSilentLogger(),
     }
     let ran = false

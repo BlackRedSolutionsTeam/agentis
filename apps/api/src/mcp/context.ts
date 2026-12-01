@@ -1,5 +1,6 @@
 import type { McpTokenScope } from '../db/schema'
 import type { Logger } from '../logger'
+import type { ProjectService } from '../projects/service'
 import type { WorkflowService } from '../workflows/service'
 
 export interface McpPrincipal {
@@ -13,6 +14,7 @@ export interface McpContext {
   principal: McpPrincipal
   clientName: string
   workflows: WorkflowService
+  projects: ProjectService
   logger: Logger
 }
 

@@ -1,5 +1,5 @@
 import { ArrowUpDown, Check, Grid2x2, List, Search, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@/shared/ui/Popover'
 import { Segmented } from '@/shared/ui/Segmented'
 import { cn } from '@/shared/ui/cn'
@@ -14,6 +14,7 @@ interface ToolbarProps {
   onQuery: (value: string) => void
   onSort: (value: DashboardSort) => void
   onView: (value: DashboardView) => void
+  leading?: ReactNode
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -21,7 +22,7 @@ function isTyping(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
-export function Toolbar({ query, sort, view, onQuery, onSort, onView }: ToolbarProps) {
+export function Toolbar({ query, sort, view, onQuery, onSort, onView, leading }: ToolbarProps) {
   const [text, setText] = useState(query)
   const [sortOpen, setSortOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -59,6 +60,7 @@ export function Toolbar({ query, sort, view, onQuery, onSort, onView }: ToolbarP
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      {leading !== undefined && <div className="flex min-w-0 sm:max-w-64">{leading}</div>}
       <div className="relative min-w-0 flex-1">
         <Search
           size={15}

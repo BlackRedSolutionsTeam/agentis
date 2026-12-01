@@ -110,7 +110,9 @@ Código: `packages/core/src/ops/skillFiles.ts`, `validateFilePath`, `validateFil
 
 ## RN-15 Limites por workspace
 
-200 agentes, 500 skills, 2.000 ligações, 1.000 delegações e `.agent` de até 20 MB. Acima disso, a criação é bloqueada com mensagem.
+O Agentis é gratuito e não tem limite de produto. Os tetos abaixo são travas contra abuso, para um usuário não sobrecarregar o servidor nem o canvas; ninguém de uso normal chega perto.
+
+200 agentes, 500 skills, 2.000 ligações, 1.000 delegações e `.agent` de até 20 MB por workflow. Na conta: 200 workflows ativos (RN-27), 1.000 projetos ativos (RN-43) e 100 MB somando os documentos. Acima disso, a criação é bloqueada com mensagem.
 Código: `LIMITS` em `packages/core/src/limits.ts`.
 
 ## RN-16 Excluir workflow
@@ -225,7 +227,7 @@ Código: `packages/core/src/export/emit/delegationWarnings.ts` e `packages/core/
 - Senha de 12 a 128 caracteres (o web lê o limite de `GET /api/config`). Verificação de e-mail vale 1 h e a recuperação de senha 30 min; o e-mail precisa estar verificado para entrar (`REQUIRE_EMAIL_VERIFICATION`, padrão `true`).
 - Em desenvolvimento o e-mail sai no console da API (`MAIL_DRIVER=console`), atrás da interface `Mailer`. Em produção o boot falha com o mailer `console` ou com segredo que começa com `dev-only`.
 - Limite de tentativas de login por IP e por e-mail (429 com `Retry-After`). Excluir a conta é em dois passos (senha, depois o link de confirmação) e apaga workflows, tokens e sessões.
-- Cada usuário só vê os próprios workflows. Recurso de outro dono responde 404.
+- Cada usuário só vê os próprios workflows e projetos. Recurso de outro dono responde 404.
 
 Código: `apps/api/src/auth`, `apps/web/src/features/auth` e `features/account`.
 
@@ -233,7 +235,7 @@ Código: `apps/api/src/auth`, `apps/web/src/features/auth` e `features/account`.
 
 - O workflow é um documento JSONB (o conteúdo do `.agent`, validado pelo schema do core) mais colunas de resumo: nome, contagens, `revision`, datas, origem da última edição e miniatura.
 - Toda escrita leva a `revision` que o cliente conhece. Se a do servidor for outra, a resposta é 409 `revision_conflict` com a revisão atual e nada é gravado.
-- Limites: 200 workflows ativos por usuário, documento de até 20 MB e corpo JSON comum de até 64 KB.
+- Travas contra abuso (RN-15): 200 workflows ativos por usuário, documento de até 20 MB e corpo JSON comum de até 64 KB.
 - A miniatura do painel é calculada no servidor (até 80 nós e 160 arestas) e mostra ligações e delegações com cores diferentes.
 
 Código: `apps/api/src/workflows`, `docs/api.md`.
@@ -366,3 +368,37 @@ O texto e os selos no diálogo, no LEIA-ME e nas instruções não prometem mais
 | Editor do usuário durante a sessão | Bloqueia a próxima edição do agente | Bloqueia a próxima edição por `apply_patch`                                | Só protocolo                         | Só protocolo                         |
 
 Selos: **Bloqueia**, **Detecta depois**, **Só protocolo**, **Não disponível**. Na validação de 2026-12-01 o `codex exec` não rodou ganchos de projeto sem confiança (hipótese 6 de `docs/pesquisa/runtime-cli-2026-12.md`); por isso o Codex vale como "Só protocolo" até o usuário confiar no projeto e aprovar os ganchos em `/hooks`.
+
+## RN-43 Projeto
+
+- Agrupa workflows do mesmo dono. Um workflow fica em no máximo um projeto; sem projeto, aparece em "Sem projeto".
+- Nome de 1 a 80 caracteres, único entre os projetos ativos do usuário sem diferenciar maiúsculas nem acentos. Nome repetido responde 409 `project_name_taken`.
+- Cor escolhida da paleta. Sem cor no pedido, o servidor usa a cor da paleta menos usada pelos projetos do usuário.
+- Ordem manual. Projeto novo entra no fim.
+- Não há limite de produto: o Agentis é gratuito. Existem só travas contra abuso, para um usuário não sobrecarregar o servidor: teto de 1.000 projetos ativos por usuário (`LIMITS.projects`, o 1.001º responde 409 `project_limit`) e 60 criações de projeto por hora por usuário (429 com `Retry-After`). Ninguém de uso normal chega perto.
+
+## RN-44 Mover workflow
+
+- Mover para outro projeto ou para "Sem projeto" não altera `revision`, `updatedAt`, `document` nem a miniatura, e não publica evento no SSE.
+- O projeto de destino precisa ser do mesmo dono e estar ativo; senão, 404.
+- Mover vários de uma vez é tudo ou nada (até 100 workflows por pedido).
+
+## RN-45 Criar, duplicar, importar e restaurar com projeto
+
+- Criar e importar aceitam `projectId`. No painel, o projeto vem do filtro aberto.
+- Duplicar mantém o projeto do original.
+- Restaurar um workflow excluído o devolve ao projeto dele se o projeto estiver ativo; senão, ele volta para "Sem projeto".
+
+## RN-46 Excluir projeto
+
+- Pede confirmação com o nome e quantos workflows passam para "Sem projeto". Os workflows nunca são excluídos junto.
+- A exclusão é branda: o projeto some das listas e os workflows dele aparecem em "Sem projeto" (a leitura trata `project_id` de projeto excluído como nulo). O toast "Desfazer" fica 8 s (`UNDO_WINDOW_MS`) e `POST /api/projects/:id/restore` vale por 1 hora: os workflows voltam ao projeto, exceto os que foram movidos para outro lugar nesse meio tempo.
+- Depois de 1 hora, a limpeza apaga o projeto de vez e o `on delete set null` zera o `project_id` que restou.
+- Restaurar com o nome já tomado por outro projeto ativo responde 409 `project_name_taken`.
+- Não existe pelo MCP.
+
+Código: `apps/api/src/projects`, `packages/core/src/projects`, `apps/web/src/features/projects`.
+
+## RN-47 Projeto na exportação
+
+- O `.agent` e o `.zip` não levam o projeto. Importar um `.agent` não cria projeto.

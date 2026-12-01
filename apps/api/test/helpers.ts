@@ -100,7 +100,7 @@ export function createTestApp(options: TestAppOptions = {}): TestApp {
     reset: async () => {
       mailer.clear()
       await db.execute(
-        sql`truncate table users, sessions, accounts, verifications, workflows, mcp_tokens, rate_limits restart identity cascade`,
+        sql`truncate table users, sessions, accounts, verifications, workflows, projects, mcp_tokens, rate_limits restart identity cascade`,
       )
     },
   }
@@ -172,6 +172,7 @@ export const summarySchema = z.looseObject({
   updatedAt: z.string(),
   lastEditSource: z.string(),
   thumbnail: z.looseObject({ nodes: z.array(z.unknown()), edges: z.array(z.unknown()) }).nullable(),
+  projectId: z.string().nullable(),
 })
 
 export const detailSchema = z.looseObject({
@@ -211,7 +212,7 @@ export const tokenCreatedSchema = z.looseObject({ token: z.string(), item: token
 export async function createWorkflow(
   t: TestApp,
   user: TestUser,
-  json: { name?: string; example?: boolean } = {},
+  json: { name?: string; example?: boolean; projectId?: string | null } = {},
 ): Promise<z.output<typeof detailSchema>> {
   const response = await t.call('/api/workflows', { cookie: user.cookie, json })
   if (response.status !== 201) throw new Error(`Criar workflow falhou: ${response.status}`)

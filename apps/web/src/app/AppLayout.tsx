@@ -185,7 +185,9 @@ export function AppLayout() {
             animate="visible"
             exit="exit"
             onClick={() => {
-              void navigate('/app?novo=1')
+              const search = new URLSearchParams(location.search)
+              search.set('novo', '1')
+              void navigate(`/app?${search.toString()}`)
             }}
             className="bg-agent text-on-accent shadow-float fixed right-4 bottom-[calc(var(--bottom-nav-h)+16px+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full active:scale-95"
           >

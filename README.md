@@ -116,7 +116,7 @@ claude mcp add --transport http --scope user agentis http://localhost:3000/api/m
   --header "Authorization: Bearer $AGENTIS_TOKEN"
 ```
 
-Codex (`~/.codex/config.toml`): `[mcp_servers.agentis]` com `url` e `bearer_token_env_var = "AGENTIS_TOKEN"`. Cursor (`.cursor/mcp.json`) e Claude Desktop (ponte `mcp-remote`) têm trechos prontos na página "Conectar IA" e em [docs/mcp.md](docs/mcp.md), que também lista as 25 ferramentas, o recurso `agentis://guide`, o prompt `build_agent_team` e os erros.
+Codex (`~/.codex/config.toml`): `[mcp_servers.agentis]` com `url` e `bearer_token_env_var = "AGENTIS_TOKEN"`. Cursor (`.cursor/mcp.json`) e Claude Desktop (ponte `mcp-remote`) têm trechos prontos na página "Conectar IA" e em [docs/mcp.md](docs/mcp.md), que também lista as 29 ferramentas, o recurso `agentis://guide`, o prompt `build_agent_team` e os erros.
 
 3. Peça à IA, por exemplo: "monte um time de revisão de código com um orquestrador e dois sub-agentes". Se o workflow estiver aberto no canvas, as mudanças aparecem ao vivo.
 

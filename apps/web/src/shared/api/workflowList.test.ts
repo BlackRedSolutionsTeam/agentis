@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { workflowSummarySchema, type WorkflowSummary } from '@/shared/api/contract'
-import { fetchAllWorkflows } from './fetchAll'
+import { fetchAllWorkflows } from './workflowList'
 
 const SUMMARY = {
   id: 'w1',

@@ -1,4 +1,5 @@
 export * from './auth'
+export * from './projects'
 export * from './workflows'
 export * from './mcpTokens'
 export * from './rateLimits'

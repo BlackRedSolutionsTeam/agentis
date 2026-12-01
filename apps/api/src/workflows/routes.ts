@@ -5,7 +5,9 @@ import {
   createWorkflowBody,
   duplicateWorkflowBody,
   idParam,
+  importWorkflowQuery,
   listWorkflowsQuery,
+  moveWorkflowsBody,
   patchWorkflowBody,
   saveWorkflowBody,
 } from '../contract'
@@ -96,10 +98,19 @@ export function workflowRoutes(deps: WorkflowRouteDeps): Hono<AppEnv> {
     '/import',
     limitBy(deps.limiter, 'workflow-big-write', BIG_WRITE_RULE, (context) => context.var.user.id),
     async (context) => {
+      const query = parseInput(importWorkflowQuery, context.req.query())
       const text = await context.req.text()
-      return context.json(await service.importFile(context.var.user.id, text), 201)
+      return context.json(
+        await service.importFile(context.var.user.id, text, { projectId: query.project }),
+        201,
+      )
     },
   )
+
+  app.post('/move', async (context) => {
+    const body = parseInput(moveWorkflowsBody, await readJsonBody(context.req.raw))
+    return context.json(await service.move(context.var.user.id, body.workflowIds, body.projectId))
+  })
 
   app.get('/:id', async (context) =>
     context.json(await service.get(context.var.user.id, workflowId(context))),

@@ -1,17 +1,19 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { createAuth } from '../auth/auth'
 import { loadEnv } from '../env'
 import { createLogger } from '../logger'
 import { createMemoryMailer } from '../mail/memoryMailer'
 import { createDb } from './client'
-import { users, workflows } from './schema'
+import { projects, users, workflows } from './schema'
 import { TEAM_EXAMPLE_NAME, buildTeamExample } from './teamExample'
 import { createWorkflowService } from '../workflows/service'
 import { createWorkflowEvents } from '../workflows/events'
+import { createProjectService } from '../projects/service'
 
 export const DEMO_EMAIL = 'demo@agentis.test'
 export const DEMO_PASSWORD = 'agentis-demo'
 const EXAMPLE_REVIEW_NAME = 'Exemplo: revisão de código'
+const EXAMPLES_PROJECT_NAME = 'Exemplos'
 
 const env = loadEnv()
 if (env.NODE_ENV === 'production') throw new Error('db:seed é proibido em produção.')
@@ -39,22 +41,41 @@ async function ensureDemoUser(): Promise<string> {
   return created.user.id
 }
 
-async function ensureWorkflows(userId: string): Promise<void> {
+async function ensureExamplesProject(userId: string): Promise<string> {
+  const [found] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.ownerId, userId),
+        eq(projects.name, EXAMPLES_PROJECT_NAME),
+        isNull(projects.deletedAt),
+      ),
+    )
+  if (found !== undefined) return found.id
+  return (await createProjectService({ db }).create(userId, { name: EXAMPLES_PROJECT_NAME })).id
+}
+
+async function ensureWorkflows(userId: string, projectId: string): Promise<void> {
   const service = createWorkflowService({ db, events: createWorkflowEvents() })
-  const names = new Set(
-    (
-      await db.select({ name: workflows.name }).from(workflows).where(eq(workflows.ownerId, userId))
-    ).map((row) => row.name),
-  )
-  if (!names.has(EXAMPLE_REVIEW_NAME)) {
+  const rows = await db
+    .select({ id: workflows.id, name: workflows.name, projectId: workflows.projectId })
+    .from(workflows)
+    .where(and(eq(workflows.ownerId, userId), isNull(workflows.deletedAt)))
+  if (!rows.some((row) => row.name === EXAMPLE_REVIEW_NAME)) {
     await service.create(userId, { name: EXAMPLE_REVIEW_NAME, example: true })
   }
-  if (!names.has(TEAM_EXAMPLE_NAME)) await service.createFromWorkspace(userId, buildTeamExample())
+  const team = rows.find((row) => row.name === TEAM_EXAMPLE_NAME)
+  if (team === undefined) {
+    await service.createFromWorkspace(userId, buildTeamExample(), 'web', { projectId })
+  } else if (team.projectId === null) {
+    await service.move(userId, [team.id], projectId)
+  }
 }
 
 try {
   const userId = await ensureDemoUser()
-  await ensureWorkflows(userId)
+  await ensureWorkflows(userId, await ensureExamplesProject(userId))
   logger.info('Seed concluído', { demoUser: DEMO_EMAIL })
 } finally {
   await close()

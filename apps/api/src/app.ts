@@ -12,6 +12,7 @@ import { createErrorHandler, createNotFoundHandler } from './http/errors'
 import { parseJsonText } from './http/validate'
 import { mcpRoutes } from './mcp/route'
 import { mcpTokenRoutes } from './mcp-tokens/routes'
+import { projectRoutes } from './projects/routes'
 import { CLIENT_IP_HEADER } from './security/clientIp'
 import { limitBy, mutationGuard, sizeLimit } from './security/guards'
 import { createServices, type AppDeps, type Services } from './services'
@@ -109,6 +110,9 @@ export function createApp(deps: AppDeps): CreatedApp {
     workflowRoutes({ service: services.workflows, events, limiter, resolveUser }),
   )
 
+  app.use('/projects/*', ...guarded, noStore)
+  app.route('/projects', projectRoutes({ service: services.projects, limiter }))
+
   app.route(
     '/mcp',
     mcpRoutes({
@@ -117,6 +121,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       limiter,
       mcpTokens: services.mcpTokens,
       workflows: services.workflows,
+      projects: services.projects,
     }),
   )
 

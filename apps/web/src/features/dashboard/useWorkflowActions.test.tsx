@@ -38,6 +38,7 @@ function summary(id: string, name: string): WorkflowSummary {
     updatedAt: '2026-11-30T12:00:00.000Z',
     lastEditSource: 'web',
     thumbnail: null,
+    projectId: null,
   }
 }
 
@@ -124,8 +125,19 @@ describe('useWorkflowActions', () => {
     const { hook, names } = setup()
     await act(async () => {
       await hook.result.current.duplicate.mutateAsync({ id: 'a' })
-      await hook.result.current.importFile.mutateAsync('{}')
+      await hook.result.current.importFile.mutateAsync({ text: '{}', projectId: 'p1' })
     })
     expect(names()).toEqual(['Importado', 'Alfa (cópia)', 'Alfa', 'Beta'])
+    expect(api.importAgentFile).toHaveBeenCalledWith('{}', 'p1')
+  })
+
+  it('criar dentro de um projeto manda o projectId', async () => {
+    api.create.mockResolvedValueOnce({ id: 'n', revision: 1, updatedAt: '', document: {} })
+    api.list.mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
+    const { hook } = setup()
+    await act(async () => {
+      await hook.result.current.create.mutateAsync({ name: 'Novo', projectId: 'p1' })
+    })
+    expect(api.create).toHaveBeenCalledWith({ name: 'Novo', projectId: 'p1' })
   })
 })

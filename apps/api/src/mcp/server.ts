@@ -5,6 +5,7 @@ import { registerBuildTeamPrompt } from './prompts/buildTeam'
 import { registerGuide } from './resources/guide'
 import { registerEditTools } from './tools/edit'
 import { registerGraphTools } from './tools/graph'
+import { registerProjectReadTools, registerProjectWriteTools } from './tools/projects'
 import { registerWorkflowReadTools, registerWorkflowWriteTools } from './tools/workflows'
 
 const MAX_TOOL_INPUT_ELEMENTS = 100_000
@@ -26,9 +27,11 @@ export function createAgentisMcpServer(context: McpContext): McpServer {
     { instructions: instructionsFor(context), maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS },
   )
   registerWorkflowReadTools(server, context)
+  registerProjectReadTools(server, context)
   registerGraphTools(server, context)
   if (context.principal.scope === 'write') {
     registerWorkflowWriteTools(server, context)
+    registerProjectWriteTools(server, context)
     registerEditTools(server, context)
   }
   registerGuide(server)

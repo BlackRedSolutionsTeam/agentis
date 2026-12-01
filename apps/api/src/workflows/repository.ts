@@ -4,7 +4,9 @@ import {
   count,
   desc,
   eq,
+  getTableColumns,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -13,13 +15,19 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import type { Database } from '../db/client'
-import { workflows } from '../db/schema'
-import type { ListWorkflowsQuery } from '../contract'
+import { projects, workflows } from '../db/schema'
+import { PROJECT_FILTER_NONE, type ListWorkflowsQuery } from '../contract'
 
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 export type Executor = Database | Transaction
 export type WorkflowRow = typeof workflows.$inferSelect
 export type NewWorkflowRow = typeof workflows.$inferInsert
+
+const activeProjectId = sql<
+  string | null
+>`(select p.id from ${projects} as p where p.id = "workflows"."project_id" and p.deleted_at is null)`
+
+const workflowColumns = { ...getTableColumns(workflows), projectId: activeProjectId }
 
 function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`)
@@ -33,6 +41,12 @@ function searchFilter(term: string | undefined): SQL | undefined {
   if (term === undefined || term === '') return undefined
   const pattern = `%${escapeLike(term)}%`
   return or(ilike(workflows.name, pattern), ilike(workflows.description, pattern))
+}
+
+function projectFilter(project: string | undefined): SQL | undefined {
+  if (project === undefined) return undefined
+  if (project === PROJECT_FILTER_NONE) return sql`${activeProjectId} is null`
+  return sql`${activeProjectId} = ${project}`
 }
 
 function orderOf(query: ListWorkflowsQuery): SQL[] {
@@ -51,9 +65,9 @@ export async function listOwned(
   ownerId: string,
   query: ListWorkflowsQuery,
 ): Promise<{ rows: WorkflowRow[]; total: number }> {
-  const where = activeOf(ownerId, searchFilter(query.q))
+  const where = activeOf(ownerId, and(searchFilter(query.q), projectFilter(query.project)))
   const rows = await db
-    .select()
+    .select(workflowColumns)
     .from(workflows)
     .where(where)
     .orderBy(...orderOf(query))
@@ -83,7 +97,7 @@ export async function findOwned(
   options: { lock?: boolean } = {},
 ): Promise<WorkflowRow | undefined> {
   const query = db
-    .select()
+    .select(workflowColumns)
     .from(workflows)
     .where(activeOf(ownerId, eq(workflows.id, id)))
   const [row] = options.lock === true ? await query.for('update') : await query
@@ -112,7 +126,7 @@ export async function findRestorable(
 }
 
 export async function insertWorkflow(db: Executor, row: NewWorkflowRow): Promise<WorkflowRow> {
-  const [inserted] = await db.insert(workflows).values(row).returning()
+  const [inserted] = await db.insert(workflows).values(row).returning(workflowColumns)
   if (inserted === undefined) throw new Error('Falha ao gravar o workflow.')
   return inserted
 }
@@ -144,7 +158,7 @@ export async function updateWorkflow(
     .update(workflows)
     .set({ ...changes, revision: sql`${workflows.revision} + 1`, updatedAt: sql`now()` })
     .where(and(eq(workflows.id, id), eq(workflows.ownerId, ownerId)))
-    .returning()
+    .returning(workflowColumns)
   if (updated === undefined) throw new Error('Falha ao atualizar o workflow.')
   return updated
 }
@@ -165,9 +179,12 @@ export async function clearDeleted(
 ): Promise<WorkflowRow> {
   const [row] = await db
     .update(workflows)
-    .set({ deletedAt: null })
+    .set({
+      deletedAt: null,
+      projectId: sql`case when ${activeProjectId} is null then null else ${workflows.projectId} end`,
+    })
     .where(and(eq(workflows.id, id), eq(workflows.ownerId, ownerId)))
-    .returning()
+    .returning(workflowColumns)
   if (row === undefined) throw new Error('Falha ao restaurar o workflow.')
   return row
 }
@@ -186,6 +203,53 @@ export async function purgeDeleted(
         ownerId === undefined ? undefined : eq(workflows.ownerId, ownerId),
       ),
     )
+}
+
+export async function countOwnedActive(
+  db: Executor,
+  ownerId: string,
+  ids: readonly string[],
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(workflows)
+    .where(activeOf(ownerId, inArray(workflows.id, [...ids])))
+  return row?.total ?? 0
+}
+
+export async function setProject(
+  db: Executor,
+  ownerId: string,
+  ids: readonly string[],
+  projectId: string | null,
+): Promise<number> {
+  const rows = await db
+    .update(workflows)
+    .set({ projectId })
+    .where(activeOf(ownerId, inArray(workflows.id, [...ids])))
+    .returning({ id: workflows.id })
+  return rows.length
+}
+
+export async function countUnassigned(db: Executor, ownerId: string): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(workflows)
+    .where(activeOf(ownerId, sql`${activeProjectId} is null`))
+  return row?.total ?? 0
+}
+
+export async function activeIdsInProject(
+  db: Executor,
+  ownerId: string,
+  projectId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: workflows.id })
+    .from(workflows)
+    .where(activeOf(ownerId, eq(workflows.projectId, projectId)))
+    .orderBy(asc(workflows.id))
+  return rows.map((row) => row.id)
 }
 
 export async function lockOwner(db: Transaction, ownerId: string): Promise<void> {
