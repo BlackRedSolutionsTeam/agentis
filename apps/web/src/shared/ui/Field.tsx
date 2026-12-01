@@ -94,7 +94,7 @@ export function DraftField({
     if (focusSeq === 0) return
     const element = document.getElementById(id)
     if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-      element.focus()
+      element.focus({ preventScroll: true })
       element.select()
     }
   }, [focusSeq, id])

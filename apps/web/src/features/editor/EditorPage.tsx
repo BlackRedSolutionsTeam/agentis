@@ -100,7 +100,7 @@ function EditorShell({ workflowId }: { workflowId: string }) {
       initial={fromDashboard ? false : 'hidden'}
       animate="visible"
       exit="exit"
-      className="bg-canvas text-text relative h-full overflow-hidden"
+      className="bg-canvas text-text relative h-full overflow-clip"
     >
       <motion.div
         layoutId={reduced ? undefined : `wf-${workflowId}`}
