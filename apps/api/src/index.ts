@@ -4,19 +4,22 @@ import { createDb } from './db/client'
 import { loadEnv } from './env'
 import { createLogger } from './logger'
 import { createConsoleMailer } from './mail/consoleMailer'
+import { createDisabledMailer } from './mail/disabledMailer'
 import { purgeExpiredRateLimits } from './security/rateLimit'
 
 const env = loadEnv()
 const logger = createLogger(env.LOG_LEVEL)
 const { db, close } = createDb(env.DATABASE_URL)
 
-if (env.MAIL_DRIVER !== 'console') throw new Error('MAIL_DRIVER sem implementação nesta versão.')
+if (env.MAIL_DRIVER === 'memory') throw new Error('MAIL_DRIVER=memory só existe nos testes.')
+const mailer =
+  env.MAIL_DRIVER === 'none' ? createDisabledMailer(logger) : createConsoleMailer(logger)
 
 const { app, services } = createApp({
   env,
   db,
   logger,
-  mailer: createConsoleMailer(logger),
+  mailer,
   rateLimitEnabled: true,
 })
 
@@ -35,7 +38,7 @@ await housekeeping()
 const housekeepingTimer = setInterval(() => void housekeeping(), 10 * 60 * 1000)
 housekeepingTimer.unref()
 
-const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: '127.0.0.1' }, (info) => {
+const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: env.API_HOST }, (info) => {
   logger.info('API no ar', { port: info.port })
 })
 

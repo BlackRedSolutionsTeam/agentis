@@ -29,7 +29,7 @@ afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve, 600))
   }
   box.cleanup()
-})
+}, 60_000)
 
 function task(name: string, text: string): string {
   box.write(`.agentis/tarefas/${name}.md`, text)

@@ -9,6 +9,7 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     DATABASE_URL: z.string().min(1),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    API_HOST: z.string().min(1).default('127.0.0.1'),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
     BETTER_AUTH_SECRET: z.string().min(32),
     BETTER_AUTH_URL: z.url(),
@@ -19,7 +20,7 @@ const envSchema = z
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
-    MAIL_DRIVER: z.enum(['console', 'memory']).default('console'),
+    MAIL_DRIVER: z.enum(['console', 'memory', 'none']).default('console'),
     REQUIRE_EMAIL_VERIFICATION: booleanFlag.default(true),
     CHECK_PWNED_PASSWORDS: booleanFlag.optional(),
     TRUSTED_IP_HEADER: z.string().optional(),
@@ -31,6 +32,13 @@ const envSchema = z
         code: 'custom',
         path: ['MAIL_DRIVER'],
         message: 'o envio de e-mail de mentira (console) não pode ser usado em produção',
+      })
+    }
+    if (env.MAIL_DRIVER === 'none' && env.REQUIRE_EMAIL_VERIFICATION) {
+      context.addIssue({
+        code: 'custom',
+        path: ['MAIL_DRIVER'],
+        message: 'sem envio de e-mail (none) exige REQUIRE_EMAIL_VERIFICATION=false',
       })
     }
     if (env.BETTER_AUTH_SECRET.startsWith(DEV_SECRET_PREFIX)) {

@@ -39,3 +39,26 @@ describe('hosts permitidos do MCP', () => {
     expect(allowedMcpHosts(loadEnv({ ...base, MCP_ALLOWED_HOSTS: ' , ' }))).toEqual([])
   })
 })
+
+describe('envio de e-mail desativado', () => {
+  const production = {
+    ...base,
+    NODE_ENV: 'production',
+    WEB_ORIGIN: 'https://app.example.com',
+    BETTER_AUTH_URL: 'https://app.example.com',
+  }
+
+  it('aceita MAIL_DRIVER=none em produção sem verificação de e-mail', () => {
+    const env = loadEnv({ ...production, MAIL_DRIVER: 'none', REQUIRE_EMAIL_VERIFICATION: 'false' })
+    expect(env.MAIL_DRIVER).toBe('none')
+  })
+
+  it('recusa MAIL_DRIVER=none quando a verificação de e-mail continua exigida', () => {
+    expect(() => loadEnv({ ...production, MAIL_DRIVER: 'none' })).toThrow()
+  })
+
+  it('escuta em 127.0.0.1 por padrão e aceita API_HOST', () => {
+    expect(loadEnv(base).API_HOST).toBe('127.0.0.1')
+    expect(loadEnv({ ...base, API_HOST: '0.0.0.0' }).API_HOST).toBe('0.0.0.0')
+  })
+})
