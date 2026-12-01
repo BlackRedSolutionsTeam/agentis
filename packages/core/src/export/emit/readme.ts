@@ -194,7 +194,7 @@ export function renderReadme(input: ReadmeInput): string {
     '',
     '## Como usar',
     '',
-    '1. Descompacte o zip na raiz do repositório do projeto.',
+    '1. Descompacte o zip e mova o conteúdo da pasta dele para a raiz do repositório do projeto, incluindo as pastas ocultas (`.agentis`, `.claude`, `.agents`...; no Finder, `Cmd + Shift + .` mostra essas pastas).',
     '2. Já existe `CLAUDE.md`, `AGENTS.md` ou `GEMINI.md` no projeto? Mescle à mão antes de sobrescrever: copie para o seu arquivo o trecho entre',
     `   \`${INSTRUCTIONS_BEGIN}\` e \`${INSTRUCTIONS_END}\`. Numa nova exportação, troque só esse trecho.`,
     '3. Abra a ferramenta na raiz do projeto.',

@@ -31,6 +31,11 @@ describe('zipBundle', () => {
     expect(zipBundle(again)).toEqual(zipBundle(bundle))
   })
 
+  it('põe tudo dentro da pasta pai quando informada', () => {
+    const names = Object.keys(unzipSync(zipBundle(bundle, 'time-de-api'))).sort()
+    expect(names).toEqual(bundle.files.map((file) => `time-de-api/${file.path}`))
+  })
+
   it('não leva nenhum caminho absoluto nem com ..', () => {
     const names = Object.keys(unzipSync(zipBundle(bundle)))
     expect(names.some((name) => name.startsWith('/') || name.split('/').includes('..'))).toBe(false)

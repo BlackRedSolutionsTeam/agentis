@@ -169,7 +169,8 @@ function ExportBody({
       }
       const fresh = planZip(workspace, targets, stamp)
       if (fresh.bundle === null) throw new Error(fresh.reason ?? 'Nada para exportar.')
-      return { suggestedName, data: zipBundle(fresh.bundle), filters: ZIP_FILTERS }
+      const folder = suggestedName.slice(0, -'.zip'.length)
+      return { suggestedName, data: zipBundle(fresh.bundle, folder), filters: ZIP_FILTERS }
     })
     if (result?.status === 'saved') toast(`Exportado: ${suggestedName}`, { kind: 'success' })
   }
@@ -190,7 +191,7 @@ function ExportBody({
             title="Exportado"
             detail={
               mode === 'zip'
-                ? `${fileCountLabel(files.length)} prontos para extrair na raiz do projeto.`
+                ? `${fileCountLabel(files.length)} na pasta ${exportFileName(baseName, 'zip', fallbackName).slice(0, -'.zip'.length)}. Mova o conteúdo dela, com as pastas ocultas, para a raiz do projeto.`
                 : 'Backup salvo. Importe de novo quando quiser editar.'
             }
             location={state.location}

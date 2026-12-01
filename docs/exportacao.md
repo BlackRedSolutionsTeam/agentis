@@ -5,7 +5,7 @@ Código: `packages/core/src/export` (funções puras, sem React; o runtime vem d
 ## Fluxo
 
 1. `buildExportBundle(workspace, destinos, { app, exportedAt })` valida, prepara, gera, junta e devolve `Result<ExportBundle, ExportError>`.
-2. `zipBundle(bundle)` devolve os bytes do `.zip` (fflate, data fixa nas entradas, então bytes iguais para conteúdo igual).
+2. `zipBundle(bundle, pasta)` devolve os bytes do `.zip` (fflate, data fixa nas entradas, então bytes iguais para conteúdo igual). O diálogo passa como pasta o nome do arquivo sem `.zip`: tudo sai dentro de `<nome>/`, para não espalhar arquivos ao descompactar. Quem usa move o conteúdo dessa pasta (com as ocultas: `.agentis`, `.claude`, `.agents`...) para a raiz do projeto.
 3. `buildFileTreePreview(bundle.files)` alimenta a prévia da árvore no diálogo; `formatFileTree` desenha em texto.
 4. `ExportDialog` (`⌘E`, botão Exportar; `⇧⌘S` abre direto no modo `.agent`) chama `findBlockingIssues` (lista clicável que leva ao nó), `buildExportBundle` a cada mudança de destino e, ao salvar, de novo com a hora do momento. Grava por `FileGateway.saveFile` (download no navegador). Os destinos marcados ficam em `settings.exportTargets`.
 
@@ -105,7 +105,7 @@ Itens marcados com (?) vêm de documentação que não foi possível confirmar p
 - Gemini CLI (?): o banner da documentação diz que o Antigravity CLI substituiu a CLI no tier gratuito em 2026-06-18; os caminhos do Antigravity não foram verificados. A documentação não descreve vínculo agente e skill. `tools` fica de fora porque os nomes de ferramenta do Gemini diferem dos do Claude. O Gemini só lê `AGENTS.md` com `context.fileName`, por isso é gerado um `GEMINI.md` próprio. Não geramos `.gemini/settings.json` para não sobrescrever a configuração do usuário.
 - Codex: não há `.codex/skills` na documentação oficial; as skills vão em `.agents/skills`. Não geramos `config.toml`. `sandbox_mode`, `approval_policy` e `mcp_servers` não são sobrescritos pelo arquivo do agente, então não são gerados.
 - Codex, modelo: o exemplo da documentação usa um nome de modelo que não deve ser copiado; o modelo só sai se o usuário preencheu.
-- `.agentis/LEIA-ME.md` em vez de `README.md` na raiz: o zip é descompactado na raiz do projeto e um `README.md` sobrescreveria o do usuário.
+- `.agentis/LEIA-ME.md` em vez de `README.md` na raiz: o conteúdo do zip vai para a raiz do projeto e um `README.md` sobrescreveria o do usuário.
 - Slugs: reservados `synced` e prefixo `anthropic-skills` (Claude Code) e nomes de dispositivo do Windows (`con`, `prn`, `aux`, `nul`, `com1-9`, `lpt1-9`) viram `app-<slug>`. Repetidos viram `<slug>-2`. Toda troca gera aviso `slug-renamed`.
 - Arquivo de apoio cujo caminho coincide com a pasta de outro arquivo da mesma skill é descartado, porque não dá para extrair os dois.
 - Arquivo de apoio cujo caminho final (`.claude/skills/<slug>/<caminho>`) não passa em `isSafeExportPath` é descartado com aviso `file-skipped`, em vez de derrubar a exportação. O domínio já recusa segmento terminado em `.`, e o limite de caminho é 300.
