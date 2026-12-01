@@ -1237,12 +1237,85 @@
   }
 }
 
-.agent-description,
-.agent-foot,
-.skill-body .node-chip {
-  transition: opacity var(--dur-fast) var(--ease);
+.agent-body {
+  position: relative;
 }
 
-.canvas-root[data-far] :is(.agent-description, .agent-foot, .skill-body .node-chip) {
+.agent-role,
+.agent-head,
+.agent-description,
+.agent-foot,
+.agent-far,
+.skill-body .node-chip {
+  transition: opacity var(--dur) var(--ease);
+}
+
+.agent-far {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
   opacity: 0;
+  pointer-events: none;
+}
+
+.agent-far-avatar {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+}
+
+.agent-far-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.agent-far-meta {
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-title {
+  transition: font-size var(--dur) var(--ease);
+}
+
+.canvas-root[data-far]
+  :is(.agent-role, .agent-head, .agent-description, .agent-foot, .skill-body .node-chip) {
+  opacity: 0;
+}
+
+.canvas-root[data-far] .agent-far {
+  opacity: 1;
+}
+
+.canvas-root[data-far] .skill-body .node-chip {
+  display: none;
+}
+
+.canvas-root[data-far] .skill-title {
+  font-size: 19px;
+  line-height: 1.12;
 }

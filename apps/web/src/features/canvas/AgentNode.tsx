@@ -3,6 +3,7 @@ import { memo, useContext } from 'react'
 import { useWorkspaceStore } from '@/features/workspace'
 import { AGENT_COLOR_HEX, AGENT_ICON_COMPONENT } from '@/shared/ui/agentVisuals'
 import { RoleBadge } from '@/shared/ui/RoleBadge'
+import { AGENT_ROLE_LABEL } from '@agentis/core'
 import { useCanvasUi } from './canvasUiStore'
 import type { AgentFlowNode } from './graph'
 import { RolesContext } from './nodeContexts'
@@ -75,6 +76,17 @@ export const AgentNode = memo(function AgentNode({
             ))}
             {extra > 0 && <b className="tabular">+{extra}</b>}
           </span>
+        </div>
+        <div className="agent-far" aria-hidden="true">
+          <span className="agent-far-avatar">
+            <Icon size={34} strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0">
+            <p className="agent-far-title">{agent.name}</p>
+            <p className="agent-far-meta tabular">
+              {AGENT_ROLE_LABEL[role]} · {skillCount} {skillCount === 1 ? 'skill' : 'skills'}
+            </p>
+          </div>
         </div>
       </div>
     </NodeShell>
