@@ -1,6 +1,16 @@
 {
   "name": "agentis",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Vagner Araújo (BlackRed)",
+  "homepage": "https://agentis.blackred.com.br",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BlackRedSolutionsTeam/agentis.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BlackRedSolutionsTeam/agentis/issues"
+  },
   "version": "0.1.0",
   "type": "module",
   "engines": {

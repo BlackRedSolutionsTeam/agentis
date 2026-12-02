@@ -152,3 +152,7 @@ O documento do workflow é JSON versionado (`format: "agentis.agent"`, `version:
 - [docs/mcp.md](docs/mcp.md): servidor MCP (conexão por cliente, workflows como skills, ferramentas, erros, segurança).
 - [docs/MOTION.md](docs/MOTION.md): tokens e padrões de movimento.
 - [docs/formato-agent.md](docs/formato-agent.md): schema, versões e migração do documento do workflow.
+
+## Licença
+
+Código aberto para uso não comercial, com créditos obrigatórios a Vagner Araújo (BlackRed). Comercializar (vender, oferecer como serviço pago, embutir em produto pago) exige pedir antes ao autor e ter autorização por escrito. Texto completo em [LICENSE](LICENSE). Veja também [CONTRIBUTING.md](CONTRIBUTING.md) e [SECURITY.md](SECURITY.md).
