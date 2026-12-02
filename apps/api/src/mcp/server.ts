@@ -23,7 +23,7 @@ function instructionsFor(context: McpContext): string {
     'Read the resource agentis://guide first, then list_workflows, get_workflow_graph and build or change a team with apply_ops (atomic batch). ' +
     'Pass expectedRevision on writes, validate with list_problems, and never delete anything the user did not ask you to delete. ' +
     'Each workflow with at least one agent is also offered as a skill, invoked as /agentis:<name>; get_run_plan shows how it runs and get_agent_bundle gives the full prompt of one agent in one call. ' +
-    'While running a team, narrate it on the live page with live_start, live_report (live_report_batch for a round) and live_finish, reporting for every sub-agent you dispatch.'
+    'While running a team, narrate it on the live page with live_start, live_report (live_report_batch for a round) and live_finish, reporting for every sub-agent you dispatch and telling each sub-agent to report its progress after every file or item it touches, never from near 0 straight to done.'
   return context.principal.scope === 'write' ? base : `${base}${READ_ONLY_NOTE}`
 }
 

@@ -140,8 +140,9 @@ function delegationSection(plan: TeamPlan, run: RunPlan, workflowId: string): st
     '',
     'Para acionar um agente, use a ferramenta Agent (`subagent_type: general-purpose`, e o modelo indicado no mapa, se houver). O sub-agente não vê esta conversa nem os arquivos desta skill, então o prompt leva:',
     '',
-    `1. O prompt do agente, montado com UMA chamada \`get_agent_bundle\` do MCP do Agentis com \`{ workflowId: "${workflowId}", agent: "<slug>" }\`: o campo \`prompt\` da resposta já traz o arquivo do agente e as skills dele. Passe \`files\` só com os arquivos de apoio que a tarefa pede. Sem o MCP do Agentis, use o texto inteiro do arquivo do agente (\`agents/<slug>.md\`), de cada skill listada nesse arquivo e dos arquivos de apoio que a tarefa pedir.`,
+    `1. O prompt do agente, montado com UMA chamada \`get_agent_bundle\` do MCP do Agentis com \`{ workflowId: "${workflowId}", agent: "<slug>", runId: "<runId do live_start>" }\`: o campo \`prompt\` da resposta já traz o arquivo do agente, as skills dele e, com o \`runId\`, a seção "Progresso ao vivo" para ele relatar o próprio andamento. Passe \`files\` só com os arquivos de apoio que a tarefa pede. Sem o MCP do Agentis, use o texto inteiro do arquivo do agente (\`agents/<slug>.md\`), de cada skill listada nesse arquivo e dos arquivos de apoio que a tarefa pedir.`,
     '2. A tarefa completa: objetivo, arquivos, decisões já tomadas e formato da resposta.',
+    '3. O pedido explícito de progresso, sempre, mesmo que o prompt do agente já traga a seção "Progresso ao vivo": "Antes de começar, conte quantos arquivos ou itens vai mexer. Depois de CADA arquivo ou item que ler, revisar ou alterar, chame `live_report` com `runId: "<runId>"`, `agent: "<slug>"`, `status: "working"`, o `progress` (feitos ÷ total × 100) e a `task` dizendo onde está (ex.: "Revisando 21 de 52: src/app.ts"). O progresso só sobe; `done` só no fim."',
     '',
     'Sub-agente não aciona outro agente. Se a resposta dele trouxer uma seção "Pedido para <slug>" e esse destino estiver no mapa dele, você aciona o destino em nome dele e devolve o resultado a quem pediu. Pedido fora do mapa: recuse e diga por quê.',
     `Rode juntos os agentes da mesma etapa, no máximo ${run.maxConcurrency} ao mesmo tempo. Os que editam arquivos (${editors.length === 0 ? 'nenhum' : editors.join(', ')}) continuam rodando um de cada vez.`,
@@ -156,7 +157,9 @@ function liveSection(workflowId: string): string {
     'O usuário acompanha este time em tempo real na página Ao vivo do Agentis. Se as ferramentas `live_start`, `live_report`, `live_report_batch` e `live_finish` do MCP do Agentis estiverem disponíveis, use-as; se não estiverem ou falharem, siga o trabalho sem elas.',
     '',
     `1. Antes de começar, chame \`live_start\` com \`workflowId: "${workflowId}"\`, um \`title\` curto e o \`goal\` (o pedido do usuário em uma frase). Guarde o \`runId\`.`,
-    '2. Você relata por TODOS os sub-agentes que dispara: sub-agente não chama `live_*`. Sempre que um agente assumir, mudar de etapa ou terminar uma parte, chame `live_report` com o `runId`, o `agent` (slug da lista acima), o `status` (`working`, `waiting`, `done` ou `failed`), a `task` (o que ele faz agora, em uma frase) e, se souber, o `progress` de 0 a 100. Ao delegar, relate o agente acionado como `working` antes de acioná-lo.',
+    '2. Você relata por TODOS os sub-agentes que dispara o início e o fim deles; o andamento no meio vem deles mesmos. Sempre que um agente assumir, mudar de etapa ou terminar uma parte, chame `live_report` com o `runId`, o `agent` (slug da lista acima), o `status` (`working`, `waiting`, `done` ou `failed`), a `task` (o que ele faz agora, em uma frase) e o `progress` de 0 a 100. Ao delegar, relate o agente acionado como `working` antes de acioná-lo.',
+    '   - Progresso aos poucos: o usuário quer ver a barra andar. Nunca leve um agente de perto de 0 direto a `done`. Ao montar o prompt de cada sub-agente, passe o `runId` ao `get_agent_bundle`: o prompt dele já vem com a seção "Progresso ao vivo", e ele mesmo relata o próprio `progress` depois de cada arquivo ou item que mexer (item 3 de "Como delegar"). Se ele não tiver o MCP do Agentis, peça que liste as partes do trabalho na resposta e relate você o progresso de cada parte concluída.',
+    '   - Seu próprio trabalho também: conte o total (arquivos, etapas, itens) no começo e relate `progress` proporcional depois de cada um que concluir, com a `task` dizendo onde está (ex.: "Revisando 20 de 52 arquivos").',
     '   - Uma rodada (vários agentes começando ou terminando juntos): uma chamada só de `live_report_batch` com `reports: [{ agent, status, task, progress }]`.',
     '   - Ao fechar cada agente (`done` ou `failed`), mande `metrics` quando souber: `durationMs`, `tokensIn`, `tokensOut` e `toolCalls`.',
     '   - Trabalho de um agente dividido em partes: relate as partes no slug dele, com `progress` proporcional (parte 1 de 2 = 50) e `done` só depois da última. Nunca invente slugs como `agente-1`.',
@@ -164,6 +167,19 @@ function liveSection(workflowId: string): string {
     '3. No fim, chame `live_finish` com o `runId`, o `status` (`done`, `failed` ou `cancelled`) e um `summary` de uma ou duas frases. `get_run_report` com o `runId` devolve os números da execução (duração por agente e por etapa, espera e caminho crítico).',
     '',
     'Escreva tudo em português, curto e sem dados sensíveis (senhas, tokens, dados pessoais).',
+  ].join('\n')
+}
+
+export function liveProgressSection(slug: string, runId: string): string {
+  return [
+    '## Progresso ao vivo',
+    '',
+    `O usuário acompanha o seu trabalho na página Ao vivo do Agentis. Se a ferramenta \`live_report\` do MCP do Agentis estiver disponível, relate o seu progresso com \`runId: "${runId}"\` e \`agent: "${slug}"\`. Se ela não estiver disponível ou falhar, siga o trabalho sem ela e termine a resposta com a lista das partes que fez.`,
+    '',
+    '1. Antes de começar, conte o tamanho do trabalho (quantos arquivos, itens ou passos) e relate `status: "working"`, `progress` baixo e a `task` com o plano (ex.: "Revisando 52 arquivos").',
+    '2. Depois de CADA arquivo ou item que ler, revisar ou alterar, relate de novo: `progress` = feitos ÷ total × 100 e a `task` dizendo onde está (ex.: "Revisando 21 de 52: src/app.ts", `progress: 40`). O progresso só sobe; se descobrir mais trabalho, ajuste o total sem baixar a porcentagem.',
+    '3. Nunca pule de perto de 0 direto para o fim: o usuário quer ver a barra andar aos poucos.',
+    '4. Ao terminar, relate `status: "done"` (ou `failed`) com `metrics` quando souber (`durationMs`, `tokensIn`, `tokensOut`, `toolCalls`).',
   ].join('\n')
 }
 

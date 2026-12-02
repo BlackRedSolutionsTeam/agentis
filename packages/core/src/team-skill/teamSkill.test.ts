@@ -143,7 +143,7 @@ describe('teamSkillFiles com plano, parâmetros e bundle', () => {
     const ws = staged()
     const skill = teamSkillFiles(ws, 'revisao')?.['SKILL.md'] ?? ''
     expect(skill).toContain(
-      `UMA chamada \`get_agent_bundle\` do MCP do Agentis com \`{ workflowId: "${ws.id}", agent: "<slug>" }\``,
+      `UMA chamada \`get_agent_bundle\` do MCP do Agentis com \`{ workflowId: "${ws.id}", agent: "<slug>", runId: "<runId do live_start>" }\``,
     )
     expect(skill).toContain('Sem o MCP do Agentis, use o texto inteiro do arquivo do agente')
   })
@@ -151,7 +151,10 @@ describe('teamSkillFiles com plano, parâmetros e bundle', () => {
   it('o orquestrador relata por todos no painel, em lote e com métricas', () => {
     const skill = teamSkillFiles(staged(), 'revisao')?.['SKILL.md'] ?? ''
     expect(skill).toContain('Você relata por TODOS os sub-agentes que dispara')
+    expect(skill).toContain('Depois de CADA arquivo ou item que ler, revisar ou alterar')
     expect(skill).toContain('`live_report_batch`')
+    expect(skill).toContain('Progresso aos poucos')
+    expect(skill).toContain('runId: "<runId do live_start>"')
     expect(skill).toContain('`durationMs`, `tokensIn`, `tokensOut` e `toolCalls`')
     expect(skill).toContain('`get_run_report`')
   })

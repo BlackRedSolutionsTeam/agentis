@@ -22,5 +22,6 @@ export {
   type AgentBundle,
   type AgentBundleFile,
   type AgentBundleFiles,
+  type AgentBundleOptions,
   type AgentBundleSkill,
 } from './agentBundle'

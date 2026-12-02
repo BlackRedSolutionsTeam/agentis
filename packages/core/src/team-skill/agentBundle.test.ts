@@ -130,4 +130,18 @@ describe('agentBundle', () => {
     expect(prompt).not.toContain('- testes')
     expect(bundle?.chars).toBe(prompt.length)
   })
+
+  it('com runId acrescenta a seção de progresso ao vivo com o slug do agente', () => {
+    const ws = build()
+    const agent = ws.agents[0]
+    if (agent === undefined) throw new Error('sem agente')
+    const plain = agentBundle(ws, agent.id)
+    expect(plain?.prompt).not.toContain('Progresso ao vivo')
+    const live = agentBundle(ws, agent.id, 'index', { runId: 'run-42' })
+    expect(live?.prompt).toContain('## Progresso ao vivo')
+    expect(live?.prompt).toContain('runId: "run-42"')
+    expect(live?.prompt).toContain(`agent: "${agent.slug}"`)
+    expect(live?.prompt).toContain('Depois de CADA arquivo ou item')
+    expect(live?.chars).toBe(live?.prompt.length)
+  })
 })

@@ -1,6 +1,13 @@
 import type { AgentRole, Workspace } from '../types'
 import { planTeam, type TeamAgent, type TeamSkill } from './plan'
-import { agentDocument, skillBody, skillPath, skillsOfTeamAgent, supportPath } from './render'
+import {
+  agentDocument,
+  liveProgressSection,
+  skillBody,
+  skillPath,
+  skillsOfTeamAgent,
+  supportPath,
+} from './render'
 import { byteLength, joinBlocks } from './text'
 
 export type AgentBundleFiles = 'none' | 'index' | 'all' | readonly string[]
@@ -17,6 +24,10 @@ export interface AgentBundleSkill {
   description: string
   instructions: string
   files: AgentBundleFile[]
+}
+
+export interface AgentBundleOptions {
+  runId?: string | undefined
 }
 
 export interface AgentBundle {
@@ -99,6 +110,7 @@ function bundlePrompt(
   plan: ReturnType<typeof planTeam>,
   skills: readonly TeamSkill[],
   bundled: readonly AgentBundleSkill[],
+  runId: string | undefined,
 ): string {
   const loaded = bundled.flatMap((skill) =>
     skill.files
@@ -119,6 +131,7 @@ function bundlePrompt(
     left.length === 0
       ? ''
       : `---\n\nArquivos de apoio que não vieram neste prompt: ${left.join(', ')}. Se precisar de um deles, peça a quem coordena o time.`,
+    runId === undefined ? '' : `---\n\n${liveProgressSection(agent.slug, runId)}`,
   )
 }
 
@@ -126,6 +139,7 @@ export function agentBundle(
   ws: Workspace,
   agentId: string,
   files: AgentBundleFiles = 'index',
+  options: AgentBundleOptions = {},
 ): AgentBundle | null {
   const plan = planTeam(ws)
   const agent = findTeamAgent(plan.agents, agentId)
@@ -135,7 +149,7 @@ export function agentBundle(
   )
   const skills = skillsOfTeamAgent(agent, plan)
   const bundled = skills.map((skill) => bundleSkill(skill, files, requested))
-  const prompt = bundlePrompt(agent, plan, skills, bundled)
+  const prompt = bundlePrompt(agent, plan, skills, bundled, options.runId)
   return {
     agent: {
       slug: agent.slug,

@@ -47,7 +47,7 @@ A chain counts agents from the orchestrator down. list_problems warns when the l
 
 ## Live page
 
-While running a team, open a run with live_start (pass the workflowId), report with live_report (one agent) or live_report_batch (a round: \`reports: [...]\`) and close with live_finish. The orchestrator reports for EVERY sub-agent it dispatches; sub-agents never call live_*. Send \`metrics\` (durationMs, tokensIn, tokensOut, toolCalls) when an agent finishes, if you know them. get_run_report returns the durations per agent and per stage, the waits and the critical path.
+While running a team, open a run with live_start (pass the workflowId), report with live_report (one agent) or live_report_batch (a round: \`reports: [...]\`) and close with live_finish. The orchestrator reports the start and the end of EVERY sub-agent it dispatches. Pass the runId to get_agent_bundle: the sub-agent's prompt then ends with a "Progresso ao vivo" section and the sub-agent reports its own progress while it works. Progress must move gradually: the orchestrator tells every sub-agent, in its prompt, to count the files or items at the start and to call live_report after EACH file or item it reads, reviews or changes, with \`progress\` = done / total * 100 and a \`task\` saying where it is ("Revisando 21 de 52: src/app.ts"). The orchestrator does the same for its own work. Never take an agent from near 0 straight to done; live_report answers with a reminder when that happens. Send \`metrics\` (durationMs, tokensIn, tokensOut, toolCalls) when an agent finishes, if you know them. get_run_report returns the durations per agent and per stage, the waits and the critical path.
 
 ## History
 

@@ -205,6 +205,16 @@ describe('time com etapas pelo MCP', () => {
     )
     expect(index.skills[0]?.files[0]?.content).toBeUndefined()
 
+    const withRun = bundleSchema.parse(
+      await callOk(client, 'get_agent_bundle', {
+        workflowId,
+        agent: 'revisor-de-estilo',
+        runId: '00000000-0000-4000-8000-000000000042',
+      }),
+    )
+    expect(withRun.prompt).toContain('## Progresso ao vivo')
+    expect(withRun.prompt).toContain('00000000-0000-4000-8000-000000000042')
+
     const missing = await call(client, 'get_agent_bundle', { workflowId, agent: 'fantasma' })
     expect(missing.isError).toBe(true)
 
@@ -534,6 +544,43 @@ describe('revisões', () => {
 })
 
 describe('ao vivo com métricas', () => {
+  it('live_report lembra de relatar aos poucos quando o agente salta do começo para o fim', async () => {
+    const client = await writer()
+    const workflowId = await stagedTeam(client)
+    const started = await callOk(client, 'live_start', { title: 'Revisão', workflowId })
+    const runId = String(started.runId)
+    const silent = await call(client, 'live_report', {
+      runId,
+      agent: 'revisor-de-estilo',
+      status: 'working',
+    })
+    expect(silent.text).toContain('started without progress')
+    await callOk(client, 'live_report', {
+      runId,
+      agent: 'revisor-de-estilo',
+      status: 'working',
+      progress: 5,
+    })
+    const jumped = await call(client, 'live_report', {
+      runId,
+      agent: 'revisor-de-estilo',
+      status: 'done',
+    })
+    expect(jumped.isError).toBe(false)
+    expect(jumped.text).toContain('straight to the end')
+    const gradual = await call(client, 'live_report_batch', {
+      runId,
+      reports: [{ agent: 'revisor-de-seguranca', status: 'working', progress: 5 }],
+    })
+    expect(gradual.text).not.toContain('straight to the end')
+    const step = await call(client, 'live_report_batch', {
+      runId,
+      reports: [{ agent: 'revisor-de-seguranca', status: 'working', progress: 40 }],
+    })
+    expect(step.text).not.toContain('Send progress')
+    expect(step.text).not.toContain('straight to the end')
+  })
+
   it('live_report_batch com metrics e get_run_report com as etapas', async () => {
     const client = await writer()
     const workflowId = await stagedTeam(client)
