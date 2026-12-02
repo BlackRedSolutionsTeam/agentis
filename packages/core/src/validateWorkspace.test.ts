@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LIMITS } from './limits'
 import { createTestContext } from './ops/testContext'
 import { buildTeam } from './teamFixture'
-import type { Agent, Skill, Workspace } from './types'
+import type { Agent, Issue, Skill, Workspace } from './types'
 import { validateWorkspace, hasBlockingIssues, countIssues } from './validateWorkspace'
 import {
   addAgent,
@@ -214,5 +214,148 @@ describe('validateWorkspace: delegação', () => {
         }),
       ]),
     )
+  })
+})
+
+describe('avisos de desenho do time', () => {
+  function codesOf(ws: Workspace, code: string): Issue[] {
+    return validateWorkspace(ws).filter((issue) => issue.code === code)
+  }
+
+  it('nested-delegation: sub-agente que delega', () => {
+    const { ws, ids } = buildTeam(
+      ['Orq', 'Meio', 'Fim'],
+      [
+        [0, 1],
+        [1, 2],
+      ],
+    )
+    const issues = codesOf(ws, 'nested-delegation')
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toMatchObject({ severity: 'warning', target: { kind: 'agent', id: ids[1] } })
+    expect(issues[0]?.message).toBe(
+      'Meio: No Claude Code sub-agentes não disparam outros agentes; mova a delegação para o orquestrador com `step`.',
+    )
+  })
+
+  it('nested-delegation: não avisa com orquestrador só ou no modo sessions', () => {
+    const flat = buildTeam(
+      ['Orq', 'A', 'B'],
+      [
+        [0, 1],
+        [0, 2],
+      ],
+    )
+    expect(codesOf(flat.ws, 'nested-delegation')).toEqual([])
+    const nested = buildTeam(
+      ['Orq', 'Meio', 'Fim'],
+      [
+        [0, 1],
+        [1, 2],
+      ],
+    )
+    const sessions = {
+      ...nested.ws,
+      exportOptions: { ...nested.ws.exportOptions, delegationMode: 'sessions' as const },
+    }
+    expect(codesOf(sessions, 'nested-delegation')).toEqual([])
+  })
+
+  it('fan-in-conclusion: agente chamado por 3 sub-agentes', () => {
+    const { ws, ids } = buildTeam(
+      ['Orq', 'A', 'B', 'C', 'Juntar'],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+        [1, 4],
+        [2, 4],
+        [3, 4],
+      ],
+    )
+    const issues = codesOf(ws, 'fan-in-conclusion')
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toMatchObject({ severity: 'warning', target: { kind: 'agent', id: ids[4] } })
+    expect(issues[0]?.message).toContain('é chamado por 3 sub-agentes (A, B, C)')
+    expect(issues[0]?.message).toContain('`step` maior')
+  })
+
+  it('fan-in-conclusion: não avisa com 2 sub-agentes nem quando quem chama é raiz', () => {
+    const two = buildTeam(
+      ['Orq', 'A', 'B', 'Juntar'],
+      [
+        [0, 1],
+        [0, 2],
+        [1, 3],
+        [2, 3],
+      ],
+    )
+    expect(codesOf(two.ws, 'fan-in-conclusion')).toEqual([])
+    const roots = buildTeam(
+      ['X', 'Y', 'Z', 'Juntar'],
+      [
+        [0, 3],
+        [1, 3],
+        [2, 3],
+      ],
+    )
+    expect(codesOf(roots.ws, 'fan-in-conclusion')).toEqual([])
+  })
+
+  function withReference(users: readonly number[], size: number): { ws: Workspace; skill: Skill } {
+    const { ws, skillIds } = buildTeam(['A', 'B', 'C'], [], [{ name: 'Guia', users }])
+    const skill = ws.skills.find((item) => item.id === skillIds[0])
+    if (skill === undefined) throw new Error('skill')
+    const big = { id: 'f-1', path: 'references/guia.md', content: 'x'.repeat(size) }
+    const next = {
+      ...ws,
+      skills: ws.skills.map((item) => (item.id === skill.id ? { ...item, files: [big] } : item)),
+    }
+    return { ws: next, skill }
+  }
+
+  it('large-reference: arquivo grande numa skill de 3 agentes', () => {
+    const { ws, skill } = withReference([0, 1, 2], LIMITS.largeReferenceChars + 1)
+    const issues = codesOf(ws, 'large-reference')
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toMatchObject({
+      severity: 'warning',
+      target: { kind: 'skill', id: skill.id, field: 'file:references/guia.md' },
+    })
+    expect(issues[0]?.message).toContain('Divida por seção')
+  })
+
+  it('large-reference: não avisa com 2 agentes nem com arquivo no limite', () => {
+    expect(
+      codesOf(withReference([0, 1], LIMITS.largeReferenceChars + 1).ws, 'large-reference'),
+    ).toEqual([])
+    expect(
+      codesOf(withReference([0, 1, 2], LIMITS.largeReferenceChars).ws, 'large-reference'),
+    ).toEqual([])
+  })
+
+  it('heavy-agent-prompt: instruções do agente e das skills passam de 60 000', () => {
+    const { ws, agent, skill } = build()
+    const half = LIMITS.heavyAgentPromptChars / 2
+    const heavy = {
+      ...ws,
+      agents: ws.agents.map((item) =>
+        item.id === agent.id ? { ...item, instructions: 'a'.repeat(half) } : item,
+      ),
+      skills: ws.skills.map((item) =>
+        item.id === skill.id ? { ...item, instructions: 's'.repeat(half + 1) } : item,
+      ),
+    }
+    const issues = codesOf(heavy, 'heavy-agent-prompt')
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toMatchObject({
+      severity: 'warning',
+      target: { kind: 'agent', id: agent.id },
+    })
+    const light = {
+      ...heavy,
+      skills: heavy.skills.map((item) => ({ ...item, instructions: 's'.repeat(half) })),
+    }
+    expect(codesOf(light, 'heavy-agent-prompt')).toEqual([])
   })
 })

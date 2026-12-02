@@ -10,6 +10,8 @@ import { parseAgentFile } from './parseAgentFile'
 import completo from './fixtures/v1-completo.agent?raw'
 import v2completo from './fixtures/v2-completo.agent?raw'
 import v3completo from './fixtures/v3-completo.agent?raw'
+import v4completo from './fixtures/v4-completo.agent?raw'
+import v5completo from './fixtures/v5-completo.agent?raw'
 
 interface Envelope {
   version: number
@@ -113,7 +115,7 @@ describe('migração v2 para v3', () => {
     const v3 = parseAgentFile(v3completo)
     expect(v2.ok && v2.migratedFrom).toBe(2)
     expect(v2.ok && v2.workspace.agents).toEqual(v3.ok && v3.workspace.agents)
-    expect(v2.ok && v2.workspace.exportOptions).toEqual(defaults)
+    expect(v2.ok && v2.workspace.exportOptions).toEqual({ ...defaults, maxConcurrency: 3 })
   })
 
   it('deixa passar um workspace inválido para o schema acusar', () => {
@@ -134,6 +136,35 @@ describe('migração v3 para v4', () => {
     expect(v3.ok && v3.migratedFrom).toBe(3)
     expect(v3.ok && v3.workspace.delegations.every((item) => item.step === undefined)).toBe(true)
     expect(v3.ok && v3.workspace.delegations).toHaveLength(5)
+  })
+})
+
+describe('migração v4 para v5', () => {
+  it('acrescenta inputs vazio e maxConcurrency padrão sem alterar o resto', () => {
+    const v4 = JSON.parse(v4completo) as Envelope
+    const migrated = migrateEnvelope(v4, 4, 5, migrations)
+    expect(migrated.version).toBe(5)
+    expect(migrated.workspace).toEqual({
+      ...v4.workspace,
+      inputs: [],
+      exportOptions: { ...(v4.workspace.exportOptions as object), maxConcurrency: 3 },
+    })
+  })
+
+  it('a v4 congelada chega à v5 sem perda', () => {
+    const v4 = parseAgentFile(v4completo)
+    const v5 = parseAgentFile(v5completo)
+    if (!v4.ok || !v5.ok) throw new Error('fixtures inválidas')
+    expect(v4.migratedFrom).toBe(4)
+    expect(v4.workspace).toEqual({
+      ...v5.workspace,
+      inputs: [],
+      exportOptions: { ...v5.workspace.exportOptions, maxConcurrency: 3 },
+    })
+  })
+
+  it('deixa passar um workspace inválido para o schema acusar', () => {
+    expect(migrateEnvelope({ workspace: 'x' }, 4, 5, migrations).workspace).toBe('x')
   })
 })
 

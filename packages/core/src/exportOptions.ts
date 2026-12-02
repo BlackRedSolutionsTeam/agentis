@@ -11,6 +11,7 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   sessionTimeoutMinutes: EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.default,
   allowedCommands: [],
   codexSandboxNetwork: false,
+  maxConcurrency: EXPORT_OPTION_LIMITS.maxConcurrency.default,
 }
 
 const FORBIDDEN_COMMAND = /[\r\n()*]/
@@ -36,6 +37,11 @@ export const exportOptionsSchema = z.object({
     .max(EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.max),
   allowedCommands: z.array(allowedCommand).max(EXPORT_OPTION_LIMITS.allowedCommands.max),
   codexSandboxNetwork: z.boolean(),
+  maxConcurrency: z
+    .number()
+    .int()
+    .min(EXPORT_OPTION_LIMITS.maxConcurrency.min)
+    .max(EXPORT_OPTION_LIMITS.maxConcurrency.max),
 })
 
 export const exportOptionsPatchSchema = exportOptionsSchema.partial()
@@ -71,6 +77,12 @@ export function normalizeExportOptions(input: unknown): ExportOptions {
     ),
     allowedCommands: [...new Set(valid)],
     codexSandboxNetwork: raw['codexSandboxNetwork'] === true,
+    maxConcurrency: clampInt(
+      raw['maxConcurrency'],
+      EXPORT_OPTION_LIMITS.maxConcurrency.min,
+      EXPORT_OPTION_LIMITS.maxConcurrency.max,
+      DEFAULT_EXPORT_OPTIONS.maxConcurrency,
+    ),
   }
 }
 

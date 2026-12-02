@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { exportOptionsPatchSchema } from '../exportOptions'
-import { LIMITS } from '../limits'
+import { workflowInputSchema } from '../workflowInputs'
+import { LIMITS, WORKFLOW_INPUT_LIMITS } from '../limits'
 import { AGENT_COLORS, AGENT_ICONS } from '../types'
 
 export const MAX_OPS_PER_BATCH = 200
@@ -202,7 +203,14 @@ const updateWorkflowOp = z.object({
     exportOptions: exportOptionsPatchSchema
       .optional()
       .describe(
-        'Delegation options stored with the workflow, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork.',
+        'Delegation options stored with the workflow, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork, maxConcurrency (1-16, default 3: how many agents of the same step the orchestrator runs at once).',
+      ),
+    inputs: z
+      .array(workflowInputSchema)
+      .max(WORKFLOW_INPUT_LIMITS.max)
+      .optional()
+      .describe(
+        'Parameters of the team skill (/agentis:<name> --name=value), up to 20. Replaces the whole list; send [] to clear. Names are unique.',
       ),
   }),
 })

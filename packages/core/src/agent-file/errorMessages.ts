@@ -69,6 +69,11 @@ const FIELD_LABELS: Record<string, string> = {
   app: 'app',
   version: 'versão',
   format: 'formato',
+  inputs: 'parâmetros',
+  required: 'obrigatório',
+  example: 'exemplo',
+  exportOptions: 'opções de delegação',
+  maxConcurrency: 'agentes ao mesmo tempo',
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

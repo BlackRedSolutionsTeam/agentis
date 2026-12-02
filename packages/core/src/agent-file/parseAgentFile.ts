@@ -11,7 +11,7 @@ import {
   type Envelope,
   type MigrationTable,
 } from './migrations'
-import { agentFileV4 } from './schemaV4'
+import { agentFileV5 } from './schemaV5'
 
 export type ParseResult =
   | { ok: true; workspace: Workspace; migratedFrom?: number }
@@ -47,7 +47,7 @@ function stripBom(text: string): string {
 }
 
 function validateEnvelope(data: Envelope): ParseResult {
-  const parsed = agentFileV4.safeParse(data)
+  const parsed = agentFileV5.safeParse(data)
   if (!parsed.success) {
     return fail(...parsed.error.issues.map((issue) => describeZodIssue(issue, data)))
   }

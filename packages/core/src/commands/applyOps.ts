@@ -20,6 +20,7 @@ import {
   removeSkillFile,
   setDelegationStep,
   setExportOptions,
+  setWorkflowInputs,
   undelegatePair,
   updateAgent,
   updateSkill,
@@ -457,7 +458,7 @@ function updateWorkflowOp(
   if (!hasValues(op.set)) {
     return { code: 'empty-update', message: 'The "set" object has no fields to change.' }
   }
-  const { exportOptions, ...fields } = op.set
+  const { exportOptions, inputs, ...fields } = op.set
   let next = state.ws
   if (hasValues(fields)) {
     const updated = updateWorkspace(next, fields)
@@ -468,6 +469,11 @@ function updateWorkflowOp(
     const options = setExportOptions(next, exportOptions)
     if (!options.ok) return failFromDomain(options.error)
     next = options.value
+  }
+  if (inputs !== undefined) {
+    const updated = setWorkflowInputs(next, inputs)
+    if (!updated.ok) return failFromDomain(updated.error)
+    next = updated.value
   }
   state.ws = next
   return null

@@ -3,7 +3,7 @@ import { exportOptionsSchema } from '../exportOptions'
 import { agentFileV2, workspaceV2 } from './schemaV2'
 
 export const workspaceV3 = workspaceV2.extend({
-  exportOptions: exportOptionsSchema,
+  exportOptions: exportOptionsSchema.omit({ maxConcurrency: true }),
 })
 
 export const agentFileV3 = agentFileV2.extend({
