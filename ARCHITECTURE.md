@@ -111,6 +111,8 @@ Componente `PascalCase.tsx`, hook `useAlgo.ts`, demais `camelCase.ts`, pastas `k
 
 A API publica um evento `updated` a cada gravação (web ou MCP) num barramento em memória, servido por SSE em `GET /api/workflows/:id/events`. O canvas aberto assiste ao workflow: sem edição local pendente, aplica a mudança com animação; com edição pendente, pergunta. Sem SSE, consulta `/head` a cada 10 s. O barramento em memória vale para uma instância da API; com várias, troque por `LISTEN/NOTIFY`.
 
+A sala ao vivo (`apps/api/src/live`) segue o mesmo desenho: a IA relata pelas ferramentas MCP `live_*`, o hub em memória aplica as regras de `packages/core/src/live` e publica `run`, `entry` e `removed` por SSE em `GET /api/live/events`, que a página Ao vivo (`apps/web/src/features/live`) consome. Escolhemos SSE e não WebSocket: o fluxo é só do servidor para o navegador (a IA fala por HTTP no MCP), passa no nginx atual e reaproveita o padrão de reconexão do canvas.
+
 ## Estado (web)
 
 - TanStack Query guarda os dados do servidor (lista de workflows, tokens, configuração).

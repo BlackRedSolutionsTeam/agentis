@@ -20,10 +20,10 @@ curl -b cookies.txt -H 'Origin: http://localhost:5173' -H 'Content-Type: applica
   http://localhost:5173/api/mcp-tokens
 ```
 
-| Escopo  | O que permite                                                               |
-| ------- | --------------------------------------------------------------------------- |
-| `read`  | Só as 7 ferramentas de leitura. As de escrita nem aparecem em `tools/list`. |
-| `write` | Tudo (inclui leitura): as 26 ferramentas.                                   |
+| Escopo  | O que permite                                                                                              |
+| ------- | ---------------------------------------------------------------------------------------------------------- |
+| `read`  | As 7 ferramentas de leitura e as 3 da sala ao vivo (`live_*`). As de escrita nem aparecem em `tools/list`. |
+| `write` | Tudo (inclui leitura): as 29 ferramentas.                                                                  |
 
 Validade: 7, 30, 90 ou 365 dias. Até 20 tokens ativos por conta. O token fica no banco só como `sha256`. Revogar vale na hora; trocar a senha ou excluir a conta revoga todos. A lista mostra o último uso e o cliente (primeiro item do `User-Agent`, por exemplo `claude-code/2.1.0`).
 
@@ -209,6 +209,20 @@ Todo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) 
 
 - Recurso `agentis://guide` (markdown): conceitos, papéis, regras, limites, profundidade de delegação (`exportOptions.maxDepth`) e o fluxo recomendado (ler, `apply_ops`, `list_problems`). Diz também que cada workflow vira a skill `/agentis:<nome>` (ver "Workflows como skills").
 - Prompt `build_agent_team` (`goal`, `workflowId?`): conduz a IA a desenhar o time (orquestrador, sub-agentes, skills), criar tudo com um `apply_ops` e validar com `list_problems`.
+
+## Sala ao vivo (`live_*`)
+
+A página **Ao vivo** do app (`/app/ao-vivo`) mostra em tempo real o trabalho que a IA está fazendo: quais agentes estão acionados, o que cada um faz, o progresso e um diário com cada passo. A IA "fala" com o Agentis por três ferramentas, disponíveis nos escopos `read` e `write` (não mudam workflows):
+
+| Ferramenta    | Entrada                                                                                                                       | Saída                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `live_start`  | `title`, `goal?`, `workflowId?`                                                                                               | `{ runId, status, progress, agents: [{ key, name, status }] }` |
+| `live_report` | `runId`, `agent?` (slug ou nome), `status?` (`working`, `waiting`, `done`, `failed`), `task?`, `progress?` (0 a 100), `note?` | o mesmo formato                                                |
+| `live_finish` | `runId`, `status` (`done`, `failed`, `cancelled`), `summary?`                                                                 | o mesmo formato                                                |
+
+- Com `workflowId`, a execução já nasce com o time do workflow (slugs, cores, ícones, papéis e delegações) e `live_report` só aceita agentes desse time (erro com os slugs válidos). Sem `workflowId`, cada agente relatado entra na hora.
+- O `SKILL.md` de cada workflow (`/agentis:<nome>`) traz a seção "Painel ao vivo", que pede à IA para abrir, relatar e concluir a execução com o `workflowId` do time. Se as ferramentas não existirem ou falharem, a IA segue o trabalho sem elas.
+- Regras e limites em RN-54. Código: `packages/core/src/live` (regras puras), `apps/api/src/live` (hub em memória, demonstração, rotas e SSE), `apps/api/src/mcp/tools/live.ts` e `apps/web/src/features/live`.
 
 ## Tempo real
 

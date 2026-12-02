@@ -6,6 +6,9 @@ import {
   communityStarResultSchema,
   communityStatusResultSchema,
   configSchema,
+  liveClearResultSchema,
+  liveDemoResultSchema,
+  liveSnapshotSchema,
   mcpTokenCreatedSchema,
   mcpTokenListSchema,
   projectDeletedSchema,
@@ -35,6 +38,17 @@ function parse<T>(schema: { parse: (input: unknown) => T }, body: unknown): T {
 }
 
 describe('respostas reais da API contra os schemas do core que o web usa', () => {
+  it('sala ao vivo: demonstração, retrato e limpeza', async () => {
+    const demo = await t.call('/api/live/demo', { method: 'POST', cookie: user.cookie, json: {} })
+    const started = parse(liveDemoResultSchema, await demo.json())
+    t.services.liveDemo.stopUser(user.id)
+    t.services.live.finish(user.id, started.run.id, { status: 'done', summary: 'ok' })
+    const live = await t.call('/api/live', { cookie: user.cookie })
+    expect(parse(liveSnapshotSchema, await live.json()).runs[0]?.status).toBe('done')
+    const clear = await t.call('/api/live/clear', { method: 'POST', cookie: user.cookie, json: {} })
+    expect(parse(liveClearResultSchema, await clear.json()).runIds).toEqual([started.run.id])
+  })
+
   it('config pública', async () => {
     const response = await t.call('/api/config')
     const config = parse(configSchema, await response.json())

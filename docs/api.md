@@ -197,6 +197,30 @@ data: {}
 
 `updated` traz `source` (`web` ou `mcp`), `clientId` (do cabeçalho `X-Agentis-Client`, quando enviado) e `clientName` (nome do cliente MCP, quando houver). O documento não vai no evento: busque com `GET /api/workflows/:id`. Regra para o cliente: ignorar o evento se `clientId` for o da própria aba ou se `revision` ≤ a conhecida. Na reconexão, compare com `ready.revision` (ou com `/head`). Se o SSE falhar 3 vezes, caia para polling de `/head` a cada 10 s. O barramento é em memória: vale para uma instância da API.
 
+## Sala ao vivo
+
+Execuções narradas pela IA (ferramentas MCP `live_*`, ver `docs/mcp.md`) e lidas pela página Ao vivo. Ficam em memória por usuário (RN-54): somem quando a API reinicia. Schemas em `packages/core/src/contract/live.ts`.
+
+### `GET /api/live`
+
+`200 { runs: LiveRun[] }`, da mais nova para a mais antiga. `LiveRun`: `id`, `title`, `goal`, `workflowId`, `clientName`, `demo`, `status` (`running`, `done`, `failed`, `cancelled`), `summary`, `startedAt`, `updatedAt`, `finishedAt`, `agents[]` (`key`, `name`, `color`, `icon`, `role`, `status`, `task`, `progress`, `startedAt`, `updatedAt`, `finishedAt`), `edges[]` (`from`, `to`) e `entries[]` (`id`, `at`, `kind`: `run_started`, `agent`, `note` ou `run_finished`, `agent`, `status`, `text`).
+
+### `GET /api/live/events` (SSE)
+
+Mesmas regras do SSE de workflow (cookie, até 5 conexões por usuário, heartbeat de 25 s, sessão conferida a cada 60 s). Eventos: `ready` (`{ runs }`, o retrato inteiro), `run` (o `LiveRun` sem `entries`), `entry` (`{ runId, entry }`) e `removed` (`{ runIds }`). Na reconexão, `ready` substitui o estado.
+
+### `POST /api/live/demo`
+
+`201 { run }`. Começa uma execução simulada (`demo: true`) com um time fictício que trabalha por cerca de 30 s pelo mesmo canal. Até 6 por minuto por usuário (429).
+
+### `POST /api/live/clear`
+
+`200 { runIds }`: remove as execuções que não estão em andamento.
+
+### `POST /api/live/:id/dismiss`
+
+`200 { runIds: [id] }`: tira a execução da sala, em qualquer estado. Simulação em andamento para na hora. Execução real em andamento também sai; os próximos relatos da IA recebem "Run not found" e ela segue o trabalho sem narrar. Execução de outro usuário ou inexistente: 404.
+
 ## Projetos
 
 Pasta de um nível que agrupa workflows do mesmo dono (RN-43 a RN-47). Um workflow fica em no máximo um projeto; sem projeto, aparece em "Sem projeto". Escrita em projeto não usa `revision`.

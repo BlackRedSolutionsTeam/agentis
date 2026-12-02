@@ -16,10 +16,10 @@ O servidor MCP do Agentis deixa uma IA ler e montar os seus workflows por conver
 2. Escolha nome, validade (7, 30, 90 ou 365 dias) e escopo.
 3. Copie o token. Ele aparece **uma única vez**.
 
-| Escopo                      | O que permite                                            |
-| --------------------------- | -------------------------------------------------------- |
-| Só leitura (`read`)         | As 7 ferramentas de leitura. As de escrita nem aparecem. |
-| Leitura e escrita (`write`) | Todas as 26 ferramentas.                                 |
+| Escopo                      | O que permite                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| Só leitura (`read`)         | As 7 ferramentas de leitura e as 3 da sala Ao vivo. As de escrita nem aparecem. |
+| Leitura e escrita (`write`) | Todas as 29 ferramentas.                                                        |
 
 Cada conta tem até 20 tokens ativos. A lista mostra o último uso e o cliente, e revogar vale na hora. Trocar a senha ou excluir a conta revoga todos.
 
@@ -208,6 +208,18 @@ Tudo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) 
 
 - Recurso `agentis://guide` (Markdown): conceitos, papéis, regras, limites e o fluxo recomendado (ler, `apply_ops`, `list_problems`). A IA deve lê-lo primeiro.
 - Prompt `build_agent_team` (`goal`, `workflowId?`): conduz a IA a desenhar o time, criar tudo com um `apply_ops` e validar com `list_problems`.
+
+## Sala Ao vivo
+
+A página **Ao vivo** do app mostra em tempo real o trabalho da IA: a constelação do time com os agentes acionados acendendo, o que cada um está fazendo, o progresso e o diário com cada passo. A IA conversa com essa sala por três ferramentas, que funcionam com token de leitura ou de escrita:
+
+| Ferramenta    | Para quê                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| `live_start`  | Abre a execução (`title`, `goal`, `workflowId` do time) e devolve o `runId`.                    |
+| `live_report` | Relata um agente (`agent`, `status`, `task`, `progress` de 0 a 100) ou deixa uma nota (`note`). |
+| `live_finish` | Fecha com `done`, `failed` ou `cancelled` e um resumo.                                          |
+
+Você não precisa pedir: a skill `/agentis:<workflow>` já orienta a IA a narrar o trabalho. Em outros pedidos, diga "acompanhe na sala Ao vivo". Para ver como fica sem rodar nada, use **Ver uma simulação** na própria página. As execuções ficam só na memória do servidor e somem depois de 24 h sem atividade.
 
 ## Edição ao vivo
 

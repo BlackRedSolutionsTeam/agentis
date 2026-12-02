@@ -10,6 +10,7 @@ describe('navegação do app', () => {
     expect(navKeyOf('/app/conta/ia')).toBe('ia')
     expect(navKeyOf('/app/comunidade')).toBe('comunidade')
     expect(navKeyOf('/app/comunidade/abc')).toBe('comunidade')
+    expect(navKeyOf('/app/ao-vivo')).toBe('aovivo')
   })
 
   it('agrupa as rotas para a transição', () => {
@@ -28,6 +29,7 @@ describe('navegação do app', () => {
     expect(pageKeyOf('/app/comunidade')).toBe('comunidade')
     expect(pageKeyOf('/app/comunidade/abc')).toBe('comunidade-item')
     expect(pageKeyOf('/app/novidades')).toBe('novidades')
+    expect(pageKeyOf('/app/ao-vivo')).toBe('ao-vivo')
   })
 
   it('monta o caminho do canvas', () => {

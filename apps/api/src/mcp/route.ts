@@ -1,6 +1,7 @@
 import { createMcpHandler } from '@modelcontextprotocol/server'
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../http/context'
+import type { LiveHub } from '../live/hub'
 import type { Logger } from '../logger'
 import { allowedMcpHosts, allowedWebOrigins, type Env } from '../env'
 import { mcpBearerAuth } from '../mcp-tokens/bearer'
@@ -23,6 +24,7 @@ export interface McpRouteDeps {
   mcpTokens: McpTokenService
   workflows: WorkflowService
   projects: ProjectService
+  live: LiveHub
 }
 
 export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
@@ -48,6 +50,7 @@ export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
       clientName: clientNameFromUserAgent(context.req.header('user-agent')),
       workflows: deps.workflows,
       projects: deps.projects,
+      live: deps.live,
       logger: deps.logger,
     }
     const handler = createMcpHandler(() => createAgentisMcpServer(mcpContext), {

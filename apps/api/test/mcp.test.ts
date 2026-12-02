@@ -126,6 +126,9 @@ const READ_TOOLS = [
   'get_skill',
   'list_problems',
   'list_projects',
+  'live_start',
+  'live_report',
+  'live_finish',
 ]
 
 const WRITE_TOOLS = [
@@ -758,6 +761,7 @@ describe('segurança', () => {
       clientName: 'teste',
       workflows: t.services.workflows,
       projects: t.services.projects,
+      live: t.services.live,
       logger: createSilentLogger(),
     }
     let ran = false
@@ -795,6 +799,7 @@ describe('segurança', () => {
       ['remove_delegation', { from: 'x', to: 'y' }],
       ['apply_ops', { ops: [{ op: 'create_agent', name: 'Intruso' }] }],
       ['organize_layout', {}],
+      ['live_start', { title: 'Intrusa' }],
     ]
     const covered = new Set(tools.map(([name]) => name))
     const needingId = (await client.listTools()).tools

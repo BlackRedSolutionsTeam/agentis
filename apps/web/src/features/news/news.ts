@@ -17,6 +17,18 @@ export const NEWS_KIND_LABEL: Record<NewsKind, string> = {
 
 export const NEWS: readonly NewsItem[] = [
   {
+    id: 'sala-ao-vivo',
+    date: '2026-12-02',
+    kind: 'novo',
+    title: 'Ao vivo: veja seus agentes trabalhando',
+    summary:
+      'Uma página nova mostra em tempo real o que a IA está fazendo com o seu time: quais agentes acionou, a tarefa de cada um e o progresso.',
+    body: [
+      'Quando a IA roda um time do Agentis (por exemplo /agentis:meu-time no Claude Code), ela abre uma sala na página Ao vivo e narra o trabalho: cada agente acionado acende no mapa do time, as delegações ganham energia, os cards mostram a tarefa e o progresso de cada um e o diário registra cada passo.',
+      'No fim aparece o resumo da execução. Quer ver antes de ligar a sua IA? Abra Ao vivo no menu e clique em "Ver uma simulação".',
+    ],
+  },
+  {
     id: 'inicio-e-menu-unico',
     date: '2026-12-02',
     kind: 'melhoria',

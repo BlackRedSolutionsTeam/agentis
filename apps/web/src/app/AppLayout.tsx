@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Globe, House, Megaphone, Plug, Plus, User, type LucideIcon } from 'lucide-react'
+import { Globe, House, Megaphone, Plug, Plus, Radio, User, type LucideIcon } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate, useOutlet } from 'react-router'
 import { UserMenu } from '@/features/account'
 import {
@@ -29,6 +29,7 @@ interface NavItem {
 
 const ITEMS: readonly NavItem[] = [
   { key: 'inicio', label: 'Início', to: '/app', icon: House },
+  { key: 'aovivo', label: 'Ao vivo', to: '/app/ao-vivo', icon: Radio },
   { key: 'novidades', label: 'Novidades', to: '/app/novidades', icon: Megaphone },
   { key: 'comunidade', label: 'Comunidade', to: '/app/comunidade', icon: Globe },
   { key: 'ia', label: 'Conectar IA', to: '/app/conta/ia', icon: Plug },
@@ -135,7 +136,7 @@ function BottomNav() {
   return (
     <nav
       aria-label="Principal"
-      className="bg-surface-1 border-border grid shrink-0 grid-cols-4 border-t pb-[env(safe-area-inset-bottom)]"
+      className="bg-surface-1 border-border grid shrink-0 grid-cols-5 border-t pb-[env(safe-area-inset-bottom)]"
       style={{ minHeight: 'var(--bottom-nav-h)' }}
     >
       {BOTTOM_ITEMS.map((item) => {

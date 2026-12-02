@@ -11,6 +11,7 @@ import { allowedWebOrigins } from './env'
 import type { AppEnv, SessionUser } from './http/context'
 import { createErrorHandler, createNotFoundHandler } from './http/errors'
 import { parseJsonText } from './http/validate'
+import { liveRoutes } from './live/routes'
 import { mcpRoutes } from './mcp/route'
 import { mcpTokenRoutes } from './mcp-tokens/routes'
 import { projectRoutes } from './projects/routes'
@@ -57,6 +58,8 @@ export function createApp(deps: AppDeps): CreatedApp {
     onUserDeleting: (userId) => services.community.forgetUser(userId),
     onUserDeleted: (userId) => {
       events.closeUser(userId)
+      services.liveDemo.stopUser(userId)
+      services.live.closeUser(userId)
       return Promise.resolve()
     },
   })
@@ -113,6 +116,12 @@ export function createApp(deps: AppDeps): CreatedApp {
     workflowRoutes({ service: services.workflows, events, limiter, resolveUser }),
   )
 
+  app.use('/live/*', ...guarded, noStore)
+  app.route(
+    '/live',
+    liveRoutes({ hub: services.live, demo: services.liveDemo, limiter, resolveUser }),
+  )
+
   app.use('/community/*', ...guarded, noStore)
   app.route('/community', communityRoutes({ service: services.community, limiter }))
 
@@ -128,6 +137,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       mcpTokens: services.mcpTokens,
       workflows: services.workflows,
       projects: services.projects,
+      live: services.live,
     }),
   )
 

@@ -86,6 +86,8 @@ describe('teamSkillFiles', () => {
     expect(skill.startsWith('---\nname: vendas-atendimento\ndescription: ')).toBe(true)
     expect(skill).toContain('Assuma o papel de Líder: leia `agents/lider.md`')
     expect(skill).toContain('- `lider` → `dev`, `revisor`')
+    expect(skill).toContain('## Painel ao vivo')
+    expect(skill).toContain(`\`live_start\` com \`workflowId: "${withFile.id}"\``)
     expect(files?.['agents/dev.md']).toContain('`skills/padrao-de-api.md`')
     expect(files?.['agents/dev.md']).toContain('`skills/padrao-de-api/references/rotas.md`')
     expect(files?.['agents/lider.md']).toContain('## Pode pedir trabalho a')

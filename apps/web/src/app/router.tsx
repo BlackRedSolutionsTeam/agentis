@@ -11,6 +11,7 @@ import {
 } from '@/features/auth'
 import { CommunityPage, ListingPage } from '@/features/community'
 import { DashboardPage } from '@/features/dashboard'
+import { LivePage } from '@/features/live'
 import { NewsPage } from '@/features/news'
 import { EditorRoute } from './EditorRoute'
 import { AppLayout } from './AppLayout'
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, Component: DashboardPage },
               { path: 'novidades', Component: NewsPage },
+              { path: 'ao-vivo', Component: LivePage },
               { path: 'conta/:secao?', Component: AccountPage },
               { path: 'comunidade', Component: CommunityPage },
               { path: 'comunidade/:listingId', Component: ListingPage },

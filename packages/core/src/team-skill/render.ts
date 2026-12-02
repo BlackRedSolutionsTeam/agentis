@@ -104,7 +104,21 @@ function delegationSection(plan: TeamPlan): string {
   ].join('\n')
 }
 
-function skillDocument(plan: TeamPlan, name: string): string {
+function liveSection(workflowId: string): string {
+  return [
+    '## Painel ao vivo',
+    '',
+    'O usuário acompanha este time em tempo real na página Ao vivo do Agentis. Se as ferramentas `live_start`, `live_report` e `live_finish` do MCP do Agentis estiverem disponíveis, use-as; se não estiverem ou falharem, siga o trabalho sem elas.',
+    '',
+    `1. Antes de começar, chame \`live_start\` com \`workflowId: "${workflowId}"\`, um \`title\` curto e o \`goal\` (o pedido do usuário em uma frase). Guarde o \`runId\`.`,
+    '2. Sempre que um agente assumir, mudar de etapa ou terminar uma parte, chame `live_report` com o `runId`, o `agent` (slug da lista acima), o `status` (`working`, `waiting`, `done` ou `failed`), a `task` (o que ele faz agora, em uma frase) e, se souber, o `progress` de 0 a 100. Ao delegar, relate o agente acionado como `working` antes de acioná-lo.',
+    '3. No fim, chame `live_finish` com o `runId`, o `status` (`done`, `failed` ou `cancelled`) e um `summary` de uma ou duas frases.',
+    '',
+    'Escreva tudo em português, curto e sem dados sensíveis (senhas, tokens, dados pessoais).',
+  ].join('\n')
+}
+
+function skillDocument(plan: TeamPlan, name: string, workflowId: string): string {
   const body = joinBlocks(
     `# ${inlineMarkdown(plan.name)}`,
     plan.description.length > 0 ? inlineMarkdown(plan.description) : '',
@@ -112,6 +126,7 @@ function skillDocument(plan: TeamPlan, name: string): string {
     ['## Agentes', '', ...plan.agents.map(rosterLine)].join('\n'),
     startSection(plan),
     delegationSection(plan),
+    liveSection(workflowId),
   )
   return yamlFrontmatter(
     [
@@ -179,7 +194,7 @@ function skillBody(skill: TeamSkill): string {
 export function teamSkillFiles(workspace: Workspace, name: string): TeamSkillFiles | null {
   const plan = planTeam(workspace)
   if (plan.agents.length === 0) return null
-  const files: TeamSkillFiles = { 'SKILL.md': skillDocument(plan, name) }
+  const files: TeamSkillFiles = { 'SKILL.md': skillDocument(plan, name, workspace.id) }
   for (const agent of plan.agents) files[agentPath(agent.slug)] = agentDocument(agent, plan)
   for (const skill of plan.skills) {
     files[skillPath(skill.slug)] = skillBody(skill)
