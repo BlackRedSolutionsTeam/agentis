@@ -5,7 +5,7 @@ import { isValidSlug, slugify, uniqueSlug } from '../slug'
 import type { AgentRole, Skill, Workspace } from '../types'
 import { cleanLine, cleanText, withFinalNewline } from './text'
 
-const EDITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const EDITING_TOOLS = new Set(['Edit', 'MultiEdit', 'NotebookEdit'])
 
 export interface TeamFile {
   path: string

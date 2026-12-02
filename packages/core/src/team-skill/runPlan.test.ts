@@ -22,7 +22,7 @@ const REVIEW = [
   { op: 'create_agent', ref: 'b', name: 'Revisor B', slug: 'rev-b', tools: ['Read'] },
   { op: 'create_agent', ref: 'a', name: 'Revisor A', slug: 'rev-a', model: 'sonnet' },
   { op: 'create_agent', ref: 'juiz', name: 'Juiz', slug: 'juiz', tools: ['Read'] },
-  { op: 'create_agent', ref: 'rel', name: 'Relator', slug: 'relator', tools: ['Write'] },
+  { op: 'create_agent', ref: 'rel', name: 'Relator', slug: 'relator', tools: ['Edit'] },
   { op: 'create_agent', ref: 'aj', name: 'Ajudante', slug: 'ajudante', model: 'haiku' },
   { op: 'create_agent', ref: 'pq', name: 'Pesquisa', slug: 'pesquisa' },
   { op: 'delegate', from: '$orq', to: '$juiz', step: 2 },
@@ -115,7 +115,7 @@ describe('renderRunPlan', () => {
     expect(renderRunPlan(runPlanOf(ws))).toContain('Entradas: `redator`, `tradutor`.')
   })
 
-  it('só marca como quem edita o agente com Edit, Write, MultiEdit ou NotebookEdit', () => {
+  it('só marca como quem edita o agente com Edit, MultiEdit ou NotebookEdit', () => {
     const plan = runPlanOf(
       build([
         { op: 'create_agent', ref: 'orq', name: 'Orquestrador', slug: 'orq' },
@@ -128,15 +128,24 @@ describe('renderRunPlan', () => {
           tools: ['Read', 'Bash'],
         },
         { op: 'create_agent', ref: 'multi', name: 'Multi', slug: 'multi', tools: ['MultiEdit'] },
+        {
+          op: 'create_agent',
+          ref: 'grava',
+          name: 'Grava',
+          slug: 'grava',
+          tools: ['Read', 'Write'],
+        },
         { op: 'delegate', from: '$orq', to: '$livre', step: 1 },
         { op: 'delegate', from: '$orq', to: '$bash', step: 1 },
         { op: 'delegate', from: '$orq', to: '$multi', step: 1 },
+        { op: 'delegate', from: '$orq', to: '$grava', step: 1 },
       ]),
     )
     expect(plan.stages[0]?.agents.map((agent) => [agent.slug, agent.edits])).toEqual([
       ['livre', false],
       ['com-bash', false],
       ['multi', true],
+      ['grava', false],
     ])
   })
 })
