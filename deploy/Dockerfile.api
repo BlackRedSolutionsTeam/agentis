@@ -3,7 +3,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY packages/core/package.json packages/core/
-COPY packages/runtime/package.json packages/runtime/
 RUN npm ci --workspace @agentis/api --include-workspace-root=false
 COPY tsconfig.base.json tsconfig.json ./
 COPY packages packages
@@ -15,7 +14,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY packages/core/package.json packages/core/
-COPY packages/runtime/package.json packages/runtime/
 RUN npm ci --omit=dev --workspace @agentis/api --include-workspace-root=false
 
 FROM node:26-bookworm-slim

@@ -1,0 +1,201 @@
+---
+import Icon from './Icon.astro'
+import SectionHeading from './SectionHeading.astro'
+
+const items = [
+  {
+    q: 'O Agentis é pago?',
+    a: 'Não. O Agentis é gratuito e não tem limite de produto. Existem só travas contra abuso, como 200 workflows ativos por conta e 200 agentes por workflow, que ninguém de uso normal alcança.',
+  },
+  {
+    q: 'Preciso instalar alguma coisa?',
+    a: 'Não. O canvas roda no navegador e os workflows ficam salvos na nuvem. Para usar com a sua IA, basta adicionar o servidor MCP no cliente com um token pessoal.',
+  },
+  {
+    q: 'Quais IAs funcionam com o Agentis?',
+    a: 'Claude Code, Cursor, Codex e Claude Desktop têm trechos de configuração prontos na página “Conectar IA”. Outros clientes MCP que falem Streamable HTTP com cabeçalho de autorização também funcionam.',
+  },
+  {
+    q: 'Como o workflow vira /agentis:<workflow>?',
+    a: 'O servidor MCP publica cada workflow com pelo menos um agente como skill. No Claude Code 2.1.332 ou posterior, ele aparece no menu /. A sessão assume o agente de entrada e aciona os sub-agentes conforme o mapa de delegação. Com o cabeçalho X-Agentis-Project, só os workflows daquele projeto aparecem.',
+  },
+  {
+    q: 'A IA pode apagar meus workflows?',
+    a: 'Só com um token de leitura e escrita, e mesmo assim excluir exige o nome exato do workflow. A exclusão é branda: o app restaura em até 1 hora. Projetos não podem ser excluídos pelo MCP, e conta, senha e tokens nem existem como ferramentas.',
+  },
+  {
+    q: 'E se eu editar enquanto a IA edita?',
+    a: 'Sem edição pendente, a mudança da IA entra no canvas na hora, animada, e vira um passo de desfazer. Se você tiver algo ainda não salvo, aparece a barra “Alterado em outro lugar” para recarregar ou manter as suas edições.',
+  },
+  {
+    q: 'Meus dados ficam seguros?',
+    a: 'Cada conta só enxerga os próprios workflows e projetos. O token MCP fica no banco só como hash, aparece uma única vez e pode ser revogado na hora. Trocar a senha ou excluir a conta revoga todos os tokens.',
+  },
+  {
+    q: 'Posso compartilhar um time?',
+    a: 'Sim, pela Comunidade. Quem tem conta encontra o time, dá estrela e importa uma cópia só leitura que recebe as atualizações do original. Tudo do workflow fica visível para quem tem conta, então não ponha segredos nas instruções.',
+  },
+]
+---
+
+<section id="faq" class="relative border-t border-border bg-canvas py-24 sm:py-32" aria-labelledby="faq-title">
+  <div class="mx-auto grid max-w-[1200px] gap-12 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr]">
+    <div>
+      <SectionHeading id="faq-title" eyebrow="Perguntas" title="Perguntas frequentes" lead="Não achou a sua? A documentação cobre canvas, skills, MCP, conta e limites." />
+      <a href="/docs/faq" class="reveal faq-more" style="--reveal-delay:180ms">
+        Mais respostas na documentação
+        <Icon name="arrow" size={15} />
+      </a>
+    </div>
+    <div class="faq-list">
+      {
+        items.map((item, index) => (
+          <details class="reveal faq" style={`--reveal-delay:${index * 50}ms`} data-faq>
+            <summary class="faq-q">
+              <span>{item.q}</span>
+              <span class="faq-icon">
+                <Icon name="chevron" size={18} />
+              </span>
+            </summary>
+            <div class="faq-body" data-faq-body>
+              <p class="faq-a">{item.a}</p>
+            </div>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+  for (const details of document.querySelectorAll<HTMLDetailsElement>('[data-faq]')) {
+    const summary = details.querySelector('summary')
+    const body = details.querySelector<HTMLElement>('[data-faq-body]')
+    if (!summary || !body) continue
+    let running: Animation | null = null
+    summary.addEventListener('click', (event) => {
+      event.preventDefault()
+      const from = running ? body.getBoundingClientRect().height : details.open ? body.scrollHeight : 0
+      running?.cancel()
+      const closing = details.open && !details.classList.contains('is-closing')
+      if (!closing) {
+        details.classList.remove('is-closing')
+        details.open = true
+      } else details.classList.add('is-closing')
+      const to = closing ? 0 : body.scrollHeight
+      const animation = body.animate(
+        [
+          { height: `${from}px`, opacity: closing ? 1 : 0 },
+          { height: `${to}px`, opacity: closing ? 0 : 1 },
+        ],
+        {
+          duration: reduce.matches ? 80 : closing ? 200 : 280,
+          easing: closing ? 'cubic-bezier(0.4, 0, 1, 1)' : 'cubic-bezier(0.2, 0, 0, 1)',
+        },
+      )
+      running = animation
+      animation.onfinish = () => {
+        running = null
+        if (closing) {
+          details.open = false
+          details.classList.remove('is-closing')
+        }
+      }
+    })
+  }
+</script>
+
+<style>
+  .faq-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 24px;
+    color: var(--color-agent);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    text-underline-offset: 4px;
+  }
+
+  .faq-more:hover {
+    text-decoration: underline;
+  }
+
+  .faq-list {
+    display: grid;
+    gap: 10px;
+  }
+
+  .faq {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-1);
+    transition:
+      border-color var(--dur) var(--ease),
+      background-color var(--dur) var(--ease),
+      opacity var(--dur-reveal) var(--ease),
+      transform var(--dur-reveal) var(--ease);
+    transition-delay: 0ms, 0ms, var(--reveal-delay, 0ms), var(--reveal-delay, 0ms);
+  }
+
+  .faq:hover,
+  .faq[open] {
+    border-color: var(--color-border-strong);
+  }
+
+  .faq[open]:not(.is-closing) {
+    background: var(--color-surface-2);
+  }
+
+  .faq-q {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    border-radius: var(--radius-lg);
+    color: var(--color-text);
+    font-size: 15.5px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .faq-q::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--color-text-3);
+    transition:
+      transform var(--dur) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+
+  .faq-q:hover .faq-icon {
+    color: var(--color-text);
+  }
+
+  .faq[open]:not(.is-closing) .faq-icon {
+    transform: rotate(180deg);
+    color: var(--color-agent);
+  }
+
+  .faq-body {
+    overflow: hidden;
+  }
+
+  .faq-a {
+    padding: 0 18px 18px;
+    color: var(--color-text-2);
+    font-size: 15px;
+  }
+</style>

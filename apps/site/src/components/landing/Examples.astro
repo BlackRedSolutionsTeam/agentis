@@ -1,0 +1,212 @@
+---
+import SectionHeading from './SectionHeading.astro'
+
+interface Team {
+  name: string
+  skill: string
+  goal: string
+  lead: { name: string; color: string }
+  members: { name: string; color: string; skills: string[]; sub?: string }[]
+}
+
+const teams: Team[] = [
+  {
+    name: 'Code review',
+    skill: '/agentis:code-review',
+    goal: 'Revisa um PR por três ângulos e entrega um parecer só.',
+    lead: { name: 'Coordenador', color: '#22d3ee' },
+    members: [
+      { name: 'Revisor', color: '#60a5fa', skills: ['Revisão de código'] },
+      { name: 'Segurança', color: '#34d399', skills: ['Checklist OWASP'] },
+      { name: 'Testador', color: '#fb923c', skills: ['Testes'], sub: 'Linter' },
+    ],
+  },
+  {
+    name: 'Conteúdo',
+    skill: '/agentis:conteudo-blog',
+    goal: 'Da pauta ao post revisado, com a voz da marca.',
+    lead: { name: 'Editor-chefe', color: '#22d3ee' },
+    members: [
+      { name: 'Pesquisador', color: '#60a5fa', skills: ['Fontes confiáveis'] },
+      { name: 'Redator', color: '#f472b6', skills: ['Guia de voz'] },
+      { name: 'SEO', color: '#fbbf24', skills: ['Checklist de SEO'] },
+    ],
+  },
+  {
+    name: 'Atendimento',
+    skill: '/agentis:atendimento',
+    goal: 'Classifica o chamado e passa para quem resolve.',
+    lead: { name: 'Triagem', color: '#22d3ee' },
+    members: [
+      { name: 'Suporte técnico', color: '#34d399', skills: ['Base de respostas'] },
+      { name: 'Financeiro', color: '#fb923c', skills: ['Política de reembolso'] },
+    ],
+  },
+]
+---
+
+<section class="relative py-24 sm:py-32" aria-labelledby="exemplos-title">
+  <div class="mx-auto max-w-[1200px] px-4 sm:px-6">
+    <SectionHeading
+      id="exemplos-title"
+      eyebrow="Exemplos"
+      title="Times que você monta em minutos"
+      lead="Um orquestrador, alguns sub-agentes e as skills certas. Desenhe no canvas ou peça para a sua IA montar pelo MCP."
+    />
+
+    <div class="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {
+        teams.map((team, index) => (
+          <article class="reveal team" style={`--reveal-delay:${index * 90}ms`} aria-labelledby={`team-${index}`}>
+            <h3 id={`team-${index}`} class="font-display text-lg font-semibold text-text">
+              Time de {team.name.toLowerCase()}
+            </h3>
+            <p class="mt-1.5 text-sm text-text-2">{team.goal}</p>
+
+            <div class="tree" aria-label={`Estrutura: ${team.lead.name} delega para ${team.members.map((m) => m.name).join(', ')}`} role="img">
+              <span class="tnode tnode-lead" style={`--c:${team.lead.color}`}>
+                <span class="trole">Orquestrador</span>
+                {team.lead.name}
+              </span>
+              <ul class="tchildren">
+                {team.members.map((member) => (
+                  <li class="tchild">
+                    <span class="tnode" style={`--c:${member.color}`}>
+                      {member.name}
+                      {member.skills.map((skill) => (
+                        <span class="tchip">{skill}</span>
+                      ))}
+                    </span>
+                    {member.sub && (
+                      <span class="tnode tnode-sub" style="--c:#a3b0c9">
+                        {member.sub}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p class="team-skill">{team.skill}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .team {
+    display: flex;
+    flex-direction: column;
+    padding: 22px 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface-1);
+    transition:
+      border-color var(--dur) var(--ease),
+      opacity var(--dur-reveal) var(--ease),
+      transform var(--dur-reveal) var(--ease);
+    transition-delay: 0ms, var(--reveal-delay, 0ms), var(--reveal-delay, 0ms);
+  }
+
+  .team:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  .tree {
+    margin: 20px 0;
+    padding: 16px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background:
+      radial-gradient(circle, rgb(133 147 178 / 0.16) 1px, transparent 1.2px) 0 0 / 18px 18px,
+      var(--color-canvas);
+  }
+
+  .tnode {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: 1px solid color-mix(in oklab, var(--c) 45%, var(--color-border));
+    background: linear-gradient(180deg, var(--color-surface-3), var(--color-surface-2));
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 500;
+    transition: box-shadow var(--dur-fast) var(--ease);
+  }
+
+  .tnode:hover {
+    box-shadow: 0 0 18px -6px var(--c);
+  }
+
+  .tnode-lead {
+    box-shadow: 0 0 20px -8px var(--c);
+  }
+
+  .trole {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--c);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .tchildren {
+    margin: 8px 0 0 14px;
+    padding-left: 16px;
+    border-left: 1px dashed rgb(224 231 255 / 0.25);
+    display: grid;
+    gap: 8px;
+  }
+
+  .tchild {
+    position: relative;
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+  }
+
+  .tchild::before {
+    content: '';
+    position: absolute;
+    left: -16px;
+    top: 15px;
+    width: 12px;
+    height: 1px;
+    background: rgb(224 231 255 / 0.3);
+  }
+
+  .tnode-sub {
+    margin-left: 22px;
+    position: relative;
+    font-size: 12px;
+  }
+
+  .tnode-sub::before {
+    content: '↳';
+    position: absolute;
+    left: -18px;
+    color: var(--color-text-3);
+  }
+
+  .tchip {
+    padding: 1px 7px;
+    border-radius: 5px;
+    border: 1px solid rgb(167 139 250 / 0.4);
+    background: rgb(167 139 250 / 0.12);
+    color: #d6ccff;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .team-skill {
+    margin-top: auto;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--color-skill);
+  }
+</style>

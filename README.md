@@ -2,11 +2,18 @@
 
 Site com um canvas de nós para criar times de agentes de IA. Agentes e skills são nós; uma ligação agente → skill significa "este agente acessa esta skill", e uma delegação agente → agente significa "este agente aciona aquele": um orquestrador chama sub-agentes, que podem chamar outros sub-agentes. Interface em português do Brasil. Roda só no navegador (sem app desktop).
 
-- Cada pessoa tem conta (e-mail e senha, Google ou GitHub) e os workflows ficam guardados no servidor. Depois do login, o painel lista os workflows com miniatura do grafo: criar, abrir, renomear, duplicar, excluir (com desfazer), importar `.agent`, exportar, buscar e ordenar.
+- Cada pessoa tem conta (e-mail e senha, Google ou GitHub) e os workflows ficam guardados no servidor. Depois do login, o painel lista os workflows com miniatura do grafo: criar, abrir, renomear, duplicar, excluir (com desfazer), buscar e ordenar.
 - No canvas, agentes e skills têm nome, descrição, instruções em Markdown e arquivos de apoio. O papel do agente (Orquestrador, Sub-agente ou Agente) é derivado das ligações.
 - Soltar a linha de conexão no vazio abre o menu "Novo sub-agente" / "Nova skill", que cria o nó ali já ligado.
-- Exporta um `.agent` (JSON versionado, reimportável) e um `.zip` para Claude Code, Codex + AGENTS.md, Cursor e Gemini CLI, com a delegação funcionando em qualquer destino e o runtime do quadro de coordenação.
 - Um servidor MCP deixa Claude Code, Cursor, Codex e Claude Desktop montar os fluxos por conversa. Se o workflow estiver aberto no canvas, a mudança da IA aparece ao vivo.
+- Pelo mesmo servidor MCP, cada workflow vira uma skill do Claude Code (`/agentis:<workflow>`), sem exportar arquivo nenhum.
+
+## Domínios
+
+- `https://agentis.blackred.com.br`: site público (`apps/site`, Astro) com a landing e a documentação em `/docs`.
+- `https://app.agentis.blackred.com.br`: o app (`apps/web`) e a API em `/api` (inclusive o MCP em `/api/mcp`).
+
+Rode o site local com `npm run dev:site` (http://localhost:4321).
 
 ## Requisitos
 
@@ -53,23 +60,22 @@ URL de retorno (callback) em cada provedor, com `BETTER_AUTH_URL` como base: `ht
 
 ## Comandos
 
-| Comando                | O que faz                                                                                    |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Banco, migrations, API e app juntos.                                                         |
-| `npm run db:up`        | Sobe só o Postgres 18 (porta 5432, volume `agentis-db`).                                     |
-| `npm run db:down`      | Para o Postgres (os dados ficam no volume).                                                  |
-| `npm run db:migrate`   | Aplica as migrations do Drizzle (`apps/api/drizzle`).                                        |
-| `npm run db:generate`  | Gera uma migration nova a partir do schema.                                                  |
-| `npm run db:seed`      | Cria o usuário de demonstração e dois workflows de exemplo (idempotente).                    |
-| `npm run db:reset`     | Recria o schema do banco do zero, reaplica as migrations e semeia.                           |
-| `npm test`             | Sobe o banco e roda os testes de todos os pacotes (vitest, com projetos).                    |
-| `npm run test:unit`    | Core, runtime e web, sem Docker.                                                             |
-| `npm run test:real`    | Opcional: sessões reais do Claude e do Codex (gasta tokens, ver docs/delegacao-e-quadro.md). |
-| `npm run typecheck`    | TypeScript estrito (`tsc -b` com project references).                                        |
-| `npm run lint`         | ESLint (inclui as regras de importação por pacote).                                          |
-| `npm run format:check` | Prettier (`npm run format` corrige).                                                         |
-| `npm run build`        | Gera o site em `apps/web/dist` e a API em `apps/api/dist`.                                   |
-| `npm run check`        | Typecheck, lint, format:check, test e build. É o portão do PR.                               |
+| Comando                | O que faz                                                                 |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`          | Banco, migrations, API e app juntos.                                      |
+| `npm run db:up`        | Sobe só o Postgres 18 (porta 5432, volume `agentis-db`).                  |
+| `npm run db:down`      | Para o Postgres (os dados ficam no volume).                               |
+| `npm run db:migrate`   | Aplica as migrations do Drizzle (`apps/api/drizzle`).                     |
+| `npm run db:generate`  | Gera uma migration nova a partir do schema.                               |
+| `npm run db:seed`      | Cria o usuário de demonstração e dois workflows de exemplo (idempotente). |
+| `npm run db:reset`     | Recria o schema do banco do zero, reaplica as migrations e semeia.        |
+| `npm test`             | Sobe o banco e roda os testes de todos os pacotes (vitest, com projetos). |
+| `npm run test:unit`    | Core e web, sem Docker.                                                   |
+| `npm run typecheck`    | TypeScript estrito (`tsc -b` com project references).                     |
+| `npm run lint`         | ESLint (inclui as regras de importação por pacote).                       |
+| `npm run format:check` | Prettier (`npm run format` corrige).                                      |
+| `npm run build`        | Gera o site em `apps/web/dist` e a API em `apps/api/dist`.                |
+| `npm run check`        | Typecheck, lint, format:check, test e build. É o portão do PR.            |
 
 Os testes da API usam o Postgres real (`DATABASE_URL_TEST`, banco `agentis_test`).
 
@@ -79,34 +85,12 @@ Os testes da API usam o Postgres real (`DATABASE_URL_TEST`, banco `agentis_test`
 2. Crie um workflow e crie agentes (`A`) e skills (`S`) pela dock ou pelo teclado. Preencha o inspetor: nome, descrição ("quando usar"), instruções em Markdown e, na skill, arquivos de apoio.
 3. Ligue um agente a uma skill arrastando do círculo da direita do agente até a skill. Arraste de um agente a outro para delegar: o de origem vira Orquestrador e o de destino, Sub-agente (e pode delegar também). Solte no vazio para criar um sub-agente ou uma skill já ligados. A aba "Equipe" do inspetor faz o mesmo sem arrastar.
 4. Tudo é salvo sozinho no servidor (chip "Salvo na nuvem" na barra). O botão "Painel" volta à lista.
-5. Exporte com `⌘E` ou pelo botão Exportar. O botão Problemas lista o que falta; erros impedem o `.zip`, avisos não (por exemplo, cadeia de delegação mais funda que o destino aguenta).
-
-## Exportar e importar
-
-| Ação                       | Como                                                                                                                                                                                                        |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.zip` para projeto        | No canvas (`⌘E`) ou no menu do card no painel. Marque os destinos, confira a prévia da árvore e os avisos, escolha o nome e salve. A escolha de destinos é lembrada.                                        |
-| `.agent` (backup editável) | `⇧⌘S` no canvas, ou a aba ".agent" do diálogo de exportação. Guarda agentes, skills, ligações, delegações e posições.                                                                                       |
-| Importar `.agent`          | No painel: botão "Importar .agent" ou arrastar o arquivo (cria um workflow novo). No canvas: botão Importar, `⌘O` ou arrastar (novo workflow ou substituir o aberto). Arquivo inválido mostra os problemas. |
-
-### Usar o `.zip` em cada IA
-
-Descompacte o zip **na raiz do projeto**. Ele nunca cria `README.md`; a explicação fica em `.agentis/LEIA-ME.md` e o `.agent` vai em `.agentis/<workflow>.agent` (reimportável no Agentis).
-
-| Destino           | O que é criado                                                   | Como usar                                                                                                       |
-| ----------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Claude Code       | `.claude/agents/*.md`, `.claude/skills/*/SKILL.md`, `CLAUDE.md`  | Abra o projeto no Claude Code. Os subagentes aparecem em `/agents`; cada um já carrega as skills ligadas a ele. |
-| Codex + AGENTS.md | `.codex/agents/*.toml`, `.agents/skills/*/SKILL.md`, `AGENTS.md` | Abra o projeto no Codex. O `AGENTS.md` é lido na raiz; as skills ficam em `.agents/skills`.                     |
-| Cursor            | `.cursor/agents/*.md`, `.agents/skills/*/SKILL.md`, `AGENTS.md`  | Abra a pasta no Cursor. O `AGENTS.md` e os agentes entram como contexto do projeto.                             |
-| Gemini CLI        | `.gemini/agents/*.md`, `.agents/skills/*/SKILL.md`, `GEMINI.md`  | Rode `gemini` na raiz do projeto. O `GEMINI.md` é carregado como contexto.                                      |
-
-Se o projeto já tem `CLAUDE.md`, `AGENTS.md` ou `GEMINI.md`, o arquivo do zip traz o índice dentro de `<!-- agentis:begin -->` e `<!-- agentis:end -->`: copie esse bloco para o seu arquivo e, nas próximas exportações, troque só o bloco.
-
-Delegação: o fluxo de agentes funciona em qualquer destino, sem aviso de limite. O padrão é o despacho central (a sessão principal aciona todos os agentes); no modo "Sessões novas" cada delegação abre uma sessão nova da CLI e a cadeia pode ter até 10 níveis (padrão 5, contados pelo runtime). O zip traz o runtime do quadro de coordenação (`.agentis/`), que reserva arquivos, grava a linha de base do `git status` e acusa edição alheia. O que cada ferramenta bloqueia, detecta ou só pede por protocolo está em [docs/delegacao-e-quadro.md](docs/delegacao-e-quadro.md) e em [docs/exportacao.md](docs/exportacao.md).
+5. O botão Problemas lista o que falta preencher (erros) e o que merece atenção (avisos, como uma cadeia de delegação funda). Nada impede o salvamento.
+6. Para usar o time na IA, conecte o MCP (próxima seção) e chame o workflow como skill.
 
 ## Conectar IA (MCP)
 
-A API tem um servidor MCP em `http://localhost:3000/api/mcp` (Streamable HTTP). Com ele, Claude Code, Cursor, Codex e Claude Desktop montam os seus workflows por conversa: criam agentes, skills, ligações e a cadeia orquestrador, sub-agentes, sub-agentes de sub-agentes, validam e preveem a exportação.
+A API tem um servidor MCP em `http://localhost:3000/api/mcp` (Streamable HTTP). Com ele, Claude Code, Cursor, Codex e Claude Desktop montam os seus workflows por conversa: criam agentes, skills, ligações e a cadeia orquestrador, sub-agentes, sub-agentes de sub-agentes, e validam o resultado.
 
 1. Entre no app, abra Conta, "Conectar IA", crie um token (nome, validade e escopo: só leitura ou leitura e escrita) e copie-o; ele aparece uma única vez.
 2. Guarde o token numa variável (`export AGENTIS_TOKEN=agt_...`) e conecte o cliente.
@@ -116,32 +100,52 @@ claude mcp add --transport http --scope user agentis http://localhost:3000/api/m
   --header "Authorization: Bearer $AGENTIS_TOKEN"
 ```
 
-Codex (`~/.codex/config.toml`): `[mcp_servers.agentis]` com `url` e `bearer_token_env_var = "AGENTIS_TOKEN"`. Cursor (`.cursor/mcp.json`) e Claude Desktop (ponte `mcp-remote`) têm trechos prontos na página "Conectar IA" e em [docs/mcp.md](docs/mcp.md), que também lista as 29 ferramentas, o recurso `agentis://guide`, o prompt `build_agent_team` e os erros.
+Codex (`~/.codex/config.toml`): `[mcp_servers.agentis]` com `url` e `bearer_token_env_var = "AGENTIS_TOKEN"`. Cursor (`.cursor/mcp.json`) e Claude Desktop (ponte `mcp-remote`) têm trechos prontos na página "Conectar IA" e em [docs/mcp.md](docs/mcp.md), que também lista as 26 ferramentas, o recurso `agentis://guide`, o prompt `build_agent_team` e os erros.
 
 3. Peça à IA, por exemplo: "monte um time de revisão de código com um orquestrador e dois sub-agentes". Se o workflow estiver aberto no canvas, as mudanças aparecem ao vivo.
 
+### Usar o workflow como skill
+
+Cada workflow com pelo menos um agente aparece no menu `/` do Claude Code (2.1.332 ou posterior) como skill do servidor `agentis`:
+
+| Conexão                             | Skill                           |
+| ----------------------------------- | ------------------------------- |
+| Com o cabeçalho `X-Agentis-Project` | `/agentis:<workflow>`           |
+| Sem o cabeçalho                     | `/agentis:<projeto>-<workflow>` |
+
+Para ver só os workflows de um projeto (id, nome ou slug), conecte com o cabeçalho:
+
+```bash
+claude mcp add --transport http --scope user agentis http://localhost:3000/api/mcp \
+  --header "Authorization: Bearer $AGENTIS_TOKEN" --header "X-Agentis-Project: vendas"
+```
+
+A sessão assume o agente de entrada e aciona os sub-agentes conforme o mapa de delegação. Nomes, limites (100 skills, 100 KB por arquivo, 400 KB por skill) e disponibilidade: [docs/mcp.md](docs/mcp.md#workflows-como-skills-agentisnome).
+
 Não commite arquivos de configuração com o token (`.mcp.json`, `.cursor/mcp.json`): use a variável de ambiente. Revogue o token na mesma página quando não precisar mais.
+
+## Comunidade
+
+Qualquer workflow com pelo menos um agente pode ser compartilhado com a comunidade (menu do card ou barra do editor). Quem tem conta o encontra na página Comunidade (`/app/comunidade`) ou pelo link, dá estrela e importa uma cópia para um dos seus projetos. A cópia é só leitura e recebe as atualizações do original enquanto ele estiver compartilhado; "Desvincular para editar" a torna um workflow comum. Se o dono parar de compartilhar, as cópias ficam como estavam. Tudo do workflow (instruções, skills e arquivos) fica visível para quem tem conta: não ponha segredos. Regras: RN-49 a RN-53; rotas em [docs/api.md](docs/api.md#comunidade).
 
 ## Atalhos do canvas
 
-`⌘S` salvar agora · `⌘E` exportar · `⇧⌘S` salvar `.agent` · `⌘O` importar · `⌘Z` e `⇧⌘Z` desfazer e refazer · `⌘D` duplicar · `⌘A` selecionar tudo · `A` e `S` criar agente e skill · `C` ligar skill · `L` organizar · `F` ajustar à tela · `?` lista completa. No painel: `N` novo workflow, `/` busca, `F2` renomear, `Delete` excluir.
+`⌘S` salvar agora · `⌘Z` e `⇧⌘Z` desfazer e refazer · `⌘D` duplicar · `⌘A` selecionar tudo · `A` e `S` criar agente e skill · `C` ligar skill · `L` organizar · `F` ajustar à tela · `?` lista completa. No painel: `N` novo workflow, `/` busca, `F2` renomear, `Delete` excluir.
 
 ## Onde ficam os dados
 
-No Postgres (`workflows`, `users`, `sessions`, `accounts`, `verifications`, `mcp_tokens` e `rate_limits`). O workflow é um documento JSONB no formato `.agent` mais colunas de resumo. Cada usuário só acessa os próprios. As preferências de efeitos e os destinos de exportação ficam no `localStorage` do navegador (chaves `agentis:v1:<chave>`); workflows antigos que estavam no `localStorage` são oferecidos para importação na primeira vez que o painel abre.
+No Postgres (`workflows`, `users`, `sessions`, `accounts`, `verifications`, `mcp_tokens` e `rate_limits`). O workflow é um documento JSONB mais colunas de resumo. Cada usuário só acessa os próprios. As preferências de efeitos ficam no `localStorage` do navegador (chaves `agentis:v1:<chave>`).
 
-## Formato `.agent`
+## Formato do documento
 
-JSON UTF-8 versionado (`format: "agentis.agent"`, `version: 2`) com agentes, skills, ligações, delegações, posições no canvas e metadados. Arquivos v1 (sem delegações) continuam importando e são migrados. Especificação, política de versão e migração em [docs/formato-agent.md](docs/formato-agent.md).
+O documento do workflow é JSON versionado (`format: "agentis.agent"`, `version: 4`) com agentes, skills, ligações, delegações, posições no canvas e metadados. Documentos de versões antigas são migrados na leitura. Especificação, política de versão e migração em [docs/formato-agent.md](docs/formato-agent.md).
 
 ## Documentação
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): pastas, onde colocar cada coisa e regras de importação.
 - [BACKLOG.md](BACKLOG.md): itens com critérios e status.
-- [docs/regras-de-negocio.md](docs/regras-de-negocio.md): RN-01 a RN-29 e a máquina de estados do salvamento.
+- [docs/regras-de-negocio.md](docs/regras-de-negocio.md): RN-01 a RN-53 e a máquina de estados do salvamento.
 - [docs/api.md](docs/api.md): contrato da API REST, erros e tempo real.
-- [docs/mcp.md](docs/mcp.md): servidor MCP (conexão por cliente, ferramentas, erros, segurança).
+- [docs/mcp.md](docs/mcp.md): servidor MCP (conexão por cliente, workflows como skills, ferramentas, erros, segurança).
 - [docs/MOTION.md](docs/MOTION.md): tokens e padrões de movimento.
-- [docs/formato-agent.md](docs/formato-agent.md): especificação do `.agent`.
-- [docs/exportacao.md](docs/exportacao.md): o que cada destino recebe e como a delegação é exportada.
-- [docs/delegacao-e-quadro.md](docs/delegacao-e-quadro.md): guia do usuário para delegação e quadro de coordenação.
+- [docs/formato-agent.md](docs/formato-agent.md): schema, versões e migração do documento do workflow.

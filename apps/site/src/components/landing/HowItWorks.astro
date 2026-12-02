@@ -1,0 +1,160 @@
+---
+import Icon from './Icon.astro'
+import SectionHeading from './SectionHeading.astro'
+
+type IconName = Parameters<typeof Icon>[0]['name']
+
+interface Step {
+  icon: IconName
+  title: string
+  text: string
+  detail: string
+  accent: string
+}
+
+const steps: Step[] = [
+  {
+    icon: 'folder',
+    title: 'Crie o workflow',
+    text: 'Entre com e-mail, Google ou GitHub. No painel, crie um workflow vazio ou carregue o exemplo, dentro de um projeto se quiser.',
+    detail: 'N cria um workflow no painel',
+    accent: 'var(--color-info)',
+  },
+  {
+    icon: 'workflow',
+    title: 'Adicione agentes e skills',
+    text: 'A cria um agente, S cria uma skill na biblioteca. Preencha nome, descrição e instruções em Markdown; arraste a skill até o card do agente.',
+    detail: 'Problemas mostra o que falta',
+    accent: 'var(--color-agent)',
+  },
+  {
+    icon: 'fork',
+    title: 'Ligue a delegação',
+    text: 'Arraste do círculo da direita de um agente até outro. O de origem vira Orquestrador e o de destino, Sub-agente, que também pode delegar.',
+    detail: 'Etapas ordenam os sub-agentes',
+    accent: 'var(--color-skill)',
+  },
+  {
+    icon: 'terminal',
+    title: 'Use na sua IA',
+    text: 'Crie um token em "Conectar IA", conecte o MCP e chame o time no Claude Code com /agentis:<workflow>. A IA também pode editar o time por conversa.',
+    detail: 'Mudanças aparecem ao vivo',
+    accent: 'var(--color-ok)',
+  },
+]
+---
+
+<section id="como-funciona" class="relative border-y border-border bg-canvas py-24 sm:py-32" aria-labelledby="como-title">
+  <div class="steps-bg" aria-hidden="true"></div>
+  <div class="relative mx-auto max-w-[1200px] px-4 sm:px-6">
+    <SectionHeading
+      id="como-title"
+      eyebrow="Como funciona"
+      title="Quatro passos entre a ideia e o time rodando"
+      lead="Nada para instalar no computador: o canvas roda no navegador e o servidor MCP fica na nuvem."
+    />
+
+    <ol class="steps mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {
+        steps.map((step, index) => (
+          <li class="reveal step" style={`--accent:${step.accent};--reveal-delay:${index * 90}ms`}>
+            <div class="flex items-center justify-between">
+              <span class="step-icon">
+                <Icon name={step.icon} size={20} />
+              </span>
+              <span class="step-num" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+            </div>
+            <h3 class="mt-6 font-display text-lg font-semibold text-text">
+              <span class="sr-only">Passo {index + 1}: </span>
+              {step.title}
+            </h3>
+            <p class="mt-2 text-sm text-text-2">{step.text}</p>
+            <p class="step-detail">
+              <Icon name="check" size={14} />
+              {step.detail}
+            </p>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</section>
+
+<style>
+  .steps-bg {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, rgb(133 147 178 / 0.12) 1px, transparent 1.2px) 0 0 / 24px 24px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, black, transparent);
+  }
+
+  .step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 22px 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface-1);
+    transition:
+      border-color var(--dur) var(--ease),
+      opacity var(--dur-reveal) var(--ease),
+      transform var(--dur-reveal) var(--ease);
+    transition-delay: 0ms, var(--reveal-delay, 0ms), var(--reveal-delay, 0ms);
+  }
+
+  .step:hover {
+    border-color: color-mix(in oklab, var(--accent) 45%, var(--color-border));
+  }
+
+  .step::after {
+    content: '';
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.6;
+  }
+
+  .step-icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
+    color: var(--accent);
+    box-shadow: 0 0 24px -8px var(--accent);
+  }
+
+  .step-num {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--color-border-strong);
+    transition: color var(--dur) var(--ease);
+  }
+
+  .step:hover .step-num {
+    color: var(--accent);
+  }
+
+  .step-detail {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 18px;
+    color: var(--color-text-3);
+    font-size: 13px;
+  }
+
+  .step-detail :global(svg) {
+    color: var(--accent);
+  }
+</style>

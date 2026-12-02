@@ -3,19 +3,29 @@ set -euo pipefail
 
 HOST="${AGENTIS_DEPLOY_HOST:-Vagner-VM}"
 REMOTE_DIR="${AGENTIS_DEPLOY_DIR:-/opt/agentis}"
-WEB_DIR="${AGENTIS_WEB_DIR:-/var/www/agentis}"
+APP_DIR="${AGENTIS_APP_DIR:-/var/www/agentis-app}"
+SITE_DIR="${AGENTIS_SITE_DIR:-/var/www/agentis-site}"
+NGINX_AVAILABLE="${AGENTIS_NGINX_AVAILABLE:-/etc/nginx/sites-available}"
+NGINX_ENABLED="${AGENTIS_NGINX_ENABLED:-/etc/nginx/sites-enabled}"
 ROOT="$(git rev-parse --show-toplevel)"
 
 cd "$ROOT"
 npm run build -w @agentis/web
+npm run build -w @agentis/site
 
 git archive --format=tar HEAD | ssh "$HOST" "mkdir -p '$REMOTE_DIR/src' && tar -x -C '$REMOTE_DIR/src'"
-rsync -a --delete apps/web/dist/ "$HOST:$WEB_DIR.next/"
+rsync -a --delete apps/web/dist/ "$HOST:$APP_DIR.next/"
+rsync -a --delete apps/site/dist/ "$HOST:$SITE_DIR.next/"
 
-ssh "$HOST" bash -s -- "$REMOTE_DIR" "$WEB_DIR" <<'REMOTE'
+ssh "$HOST" bash -s -- "$REMOTE_DIR" "$APP_DIR" "$SITE_DIR" "$NGINX_AVAILABLE" "$NGINX_ENABLED" <<'REMOTE'
 set -euo pipefail
 REMOTE_DIR="$1"
-WEB_DIR="$2"
+APP_DIR="$2"
+SITE_DIR="$3"
+NGINX_AVAILABLE="$4"
+NGINX_ENABLED="$5"
+SUDO=""
+if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
 cd "$REMOTE_DIR/src/deploy"
 cp "$REMOTE_DIR/.env.production" .env.production
 cp "$REMOTE_DIR/.env.db" .env.db
@@ -25,8 +35,16 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 curl -fsS http://127.0.0.1:3110/api/health
-rm -rf "$WEB_DIR.prev"
-if [ -d "$WEB_DIR" ]; then mv "$WEB_DIR" "$WEB_DIR.prev"; fi
-mv "$WEB_DIR.next" "$WEB_DIR"
+for dir in "$APP_DIR" "$SITE_DIR"; do
+  rm -rf "$dir.prev"
+  if [ -d "$dir" ]; then mv "$dir" "$dir.prev"; fi
+  mv "$dir.next" "$dir"
+done
+for vhost in app.agentis.blackred.com.br agentis.blackred.com.br; do
+  $SUDO install -m 644 "$REMOTE_DIR/src/deploy/nginx/$vhost.conf" "$NGINX_AVAILABLE/$vhost.conf"
+  $SUDO ln -sfn "$NGINX_AVAILABLE/$vhost.conf" "$NGINX_ENABLED/$vhost.conf"
+done
+$SUDO nginx -t
+$SUDO systemctl reload nginx
 REMOTE
 echo "Deploy concluído"

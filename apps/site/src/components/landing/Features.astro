@@ -1,0 +1,328 @@
+---
+import Icon from './Icon.astro'
+import SectionHeading from './SectionHeading.astro'
+
+type IconName = Parameters<typeof Icon>[0]['name']
+
+interface Feature {
+  icon: IconName
+  title: string
+  text: string
+}
+
+interface Group {
+  id: string
+  label: string
+  title: string
+  accent: string
+  icon: IconName
+  docs: string
+  items: Feature[]
+}
+
+const groups: Group[] = [
+  {
+    id: 'montar',
+    label: 'Montar',
+    title: 'O time inteiro num canvas',
+    accent: 'var(--color-agent)',
+    icon: 'workflow',
+    docs: '/docs/canvas',
+    items: [
+      {
+        icon: 'fork',
+        title: 'Orquestrador e sub-agentes',
+        text: 'Arraste de um agente a outro para delegar. Sub-agente também delega, e etapas de 1 a 20 dizem quem roda primeiro.',
+      },
+      {
+        icon: 'tag',
+        title: 'Papel derivado',
+        text: 'Orquestrador, Sub-agente ou Agente: o selo vem das ligações, nunca de um campo a preencher.',
+      },
+      {
+        icon: 'file',
+        title: 'Instruções em Markdown',
+        text: 'Editor com prévia, modelo, ferramentas permitidas, cor e ícone por agente.',
+      },
+      {
+        icon: 'library',
+        title: 'Biblioteca de skills',
+        text: 'Skills ficam na lateral. Arraste uma até o card do agente e ela vira um chip ali.',
+      },
+      {
+        icon: 'clip',
+        title: 'Arquivos de apoio',
+        text: 'Até 20 arquivos por skill, em pastas, como checklists e referências.',
+      },
+      {
+        icon: 'plus',
+        title: 'Criar já ligado',
+        text: 'Solte a linha no vazio e escolha "Novo sub-agente" ou "Nova skill": o nó nasce conectado.',
+      },
+    ],
+  },
+  {
+    id: 'organizar',
+    label: 'Organizar',
+    title: 'Painel, projetos e salvamento',
+    accent: 'var(--color-info)',
+    icon: 'grid',
+    docs: '/docs/projetos-e-painel',
+    items: [
+      {
+        icon: 'grid',
+        title: 'Painel com miniaturas',
+        text: 'Cada workflow com a miniatura do grafo, em grade ou lista.',
+      },
+      {
+        icon: 'search',
+        title: 'Buscar e ordenar',
+        text: 'Busca por nome e quatro ordens: atualizado, criado, nome e mais agentes.',
+      },
+      {
+        icon: 'folder',
+        title: 'Projetos',
+        text: 'Separe workflows por cliente ou tema, com cor e ordem própria. Mova vários de uma vez.',
+      },
+      {
+        icon: 'undo',
+        title: 'Duplicar e excluir com desfazer',
+        text: 'Excluir mostra "Desfazer" por 8 segundos e o servidor guarda por 1 hora. No canvas, 100 passos de desfazer.',
+      },
+      {
+        icon: 'cloud',
+        title: 'Salvo na nuvem sozinho',
+        text: 'Cada mudança vai para o servidor em menos de um segundo, com aviso de conflito se outra aba mexeu.',
+      },
+      {
+        icon: 'alert',
+        title: 'Problemas e organizar',
+        text: 'Lista do que falta preencher e do que merece atenção. A tecla L arruma o layout em camadas.',
+      },
+      {
+        icon: 'users',
+        title: 'Comunidade',
+        text: 'Compartilhe um time, dê estrela e importe cópias que recebem as atualizações do original.',
+      },
+    ],
+  },
+  {
+    id: 'integrar',
+    label: 'Integrar',
+    title: 'Sua IA monta e usa os times',
+    accent: 'var(--color-skill)',
+    icon: 'plug',
+    docs: '/docs/mcp',
+    items: [
+      {
+        icon: 'plug',
+        title: 'Servidor MCP',
+        text: 'Claude Code, Cursor, Codex e Claude Desktop leem e montam seus workflows por conversa, com 26 ferramentas.',
+      },
+      {
+        icon: 'live',
+        title: 'Ao vivo no canvas',
+        text: 'Se o workflow estiver aberto, a mudança da IA entra animada e o chip "IA editando" aparece.',
+      },
+      {
+        icon: 'terminal',
+        title: 'Workflow vira skill',
+        text: 'Cada time aparece no menu / do Claude Code como /agentis:<workflow>, com instruções e mapa de delegação.',
+      },
+      {
+        icon: 'layers',
+        title: 'Escritas tudo ou nada',
+        text: 'apply_ops monta um time inteiro em uma chamada; se uma operação falha, nada é gravado.',
+      },
+    ],
+  },
+  {
+    id: 'conta',
+    label: 'Conta e segurança',
+    title: 'Cada um com os seus',
+    accent: 'var(--color-ok)',
+    icon: 'shield',
+    docs: '/docs/conta',
+    items: [
+      {
+        icon: 'user',
+        title: 'E-mail, Google ou GitHub',
+        text: 'Cadastro com verificação de e-mail e recuperação de senha.',
+      },
+      {
+        icon: 'key',
+        title: 'Tokens MCP',
+        text: 'Só leitura ou leitura e escrita, validade de 7 a 365 dias, revogação na hora. O token aparece uma vez só.',
+      },
+      {
+        icon: 'devices',
+        title: 'Sessões',
+        text: 'Veja onde a conta está aberta e encerre as outras sessões.',
+      },
+      {
+        icon: 'lock',
+        title: 'Isolamento',
+        text: 'Ninguém vê workflow nem projeto de outra conta. Excluir a conta apaga tudo, em dois passos.',
+      },
+    ],
+  },
+]
+---
+
+<section id="recursos" class="relative py-24 sm:py-32" aria-labelledby="recursos-title">
+  <div class="mx-auto max-w-[1200px] px-4 sm:px-6">
+    <SectionHeading
+      id="recursos-title"
+      eyebrow="Recursos"
+      title="Do primeiro agente ao time rodando na sua IA"
+      lead="Tudo o que o Agentis já faz hoje, em quatro frentes: montar, organizar, integrar e proteger."
+    />
+
+    <div class="mt-14 grid gap-5 lg:grid-cols-2">
+      {
+        groups.map((group, groupIndex) => (
+          <article
+            class="reveal fgroup"
+            style={`--accent:${group.accent};--reveal-delay:${(groupIndex % 2) * 100}ms`}
+            aria-labelledby={`fg-${group.id}`}
+          >
+            <header class="flex items-start justify-between gap-4">
+              <div>
+                <p class="fgroup-label">
+                  <span class="fgroup-icon">
+                    <Icon name={group.icon} size={15} />
+                  </span>
+                  {group.label}
+                </p>
+                <h3 id={`fg-${group.id}`} class="mt-3 font-display text-xl font-semibold text-text sm:text-2xl">
+                  {group.title}
+                </h3>
+              </div>
+              <a href={group.docs} class="fgroup-docs" aria-label={`Documentação: ${group.label}`}>
+                Docs
+                <Icon name="arrow" size={14} />
+              </a>
+            </header>
+            <ul class="mt-6 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
+              {group.items.map((item, index) => (
+                <li class="reveal fitem" style={`--reveal-delay:${80 + index * 40}ms`}>
+                  <span class="fitem-icon">
+                    <Icon name={item.icon} size={17} />
+                  </span>
+                  <div class="min-w-0">
+                    <h4 class="text-[15px] font-semibold text-text">{item.title}</h4>
+                    <p class="mt-1 text-sm text-text-2">{item.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .fgroup {
+    position: relative;
+    padding: 24px 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background:
+      radial-gradient(ellipse 80% 60% at 0% 0%, color-mix(in oklab, var(--accent) 9%, transparent), transparent 70%),
+      var(--color-surface-1);
+    transition:
+      border-color var(--dur) var(--ease),
+      opacity var(--dur-reveal) var(--ease),
+      transform var(--dur-reveal) var(--ease);
+    transition-delay: 0ms, var(--reveal-delay, 0ms), var(--reveal-delay, 0ms);
+  }
+
+  .fgroup:hover {
+    border-color: color-mix(in oklab, var(--accent) 40%, var(--color-border));
+  }
+
+  @media (min-width: 640px) {
+    .fgroup {
+      padding: 30px 28px;
+    }
+  }
+
+  .fgroup-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .fgroup-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
+  }
+
+  .fgroup-docs {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-3);
+    font-size: 13px;
+    text-decoration: none;
+    transition:
+      color var(--dur-fast) var(--ease),
+      background-color var(--dur-fast) var(--ease);
+  }
+
+  .fgroup-docs:hover {
+    color: var(--color-text);
+    background: var(--color-surface-2);
+  }
+
+  .fitem {
+    display: flex;
+    gap: 14px;
+    padding: 14px;
+    border-radius: var(--radius-lg);
+    border: 1px solid transparent;
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease),
+      opacity var(--dur-reveal) var(--ease),
+      transform var(--dur-reveal) var(--ease);
+    transition-delay: 0ms, 0ms, var(--reveal-delay, 0ms), var(--reveal-delay, 0ms);
+  }
+
+  .fitem:hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-border);
+  }
+
+  .fitem-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    color: var(--accent);
+    transition: box-shadow var(--dur) var(--ease);
+  }
+
+  .fitem:hover .fitem-icon {
+    box-shadow: 0 0 18px -4px color-mix(in oklab, var(--accent) 60%, transparent);
+  }
+</style>

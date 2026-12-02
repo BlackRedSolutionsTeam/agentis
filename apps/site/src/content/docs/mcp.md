@@ -1,0 +1,235 @@
+---
+title: Conectar a IA (MCP)
+description: Gerar o token, configurar Claude Code, Cursor, Codex e Claude Desktop e usar as ferramentas do servidor MCP.
+section: Integrações
+order: 7
+---
+
+O servidor MCP do Agentis deixa uma IA ler e montar os seus workflows por conversa, e transforma cada workflow numa skill do Claude Code. A IA age em seu nome, só nos seus workflows.
+
+- URL: `https://app.agentis.blackred.com.br/api/mcp` (Streamable HTTP, sem sessão).
+- Autenticação: `Authorization: Bearer agt_...` (token pessoal). Cookie de sessão não vale no MCP e token na URL é recusado.
+
+## Gerar o token
+
+1. Entre no app, abra **Conta** e a seção **Conectar IA**.
+2. Escolha nome, validade (7, 30, 90 ou 365 dias) e escopo.
+3. Copie o token. Ele aparece **uma única vez**.
+
+| Escopo                      | O que permite                                            |
+| --------------------------- | -------------------------------------------------------- |
+| Só leitura (`read`)         | As 7 ferramentas de leitura. As de escrita nem aparecem. |
+| Leitura e escrita (`write`) | Todas as 26 ferramentas.                                 |
+
+Cada conta tem até 20 tokens ativos. A lista mostra o último uso e o cliente, e revogar vale na hora. Trocar a senha ou excluir a conta revoga todos.
+
+Guarde o token numa variável de ambiente e não o grave em arquivo que vá para o Git (`.mcp.json`, `.cursor/mcp.json`):
+
+```bash
+export AGENTIS_TOKEN=agt_...
+```
+
+## Configurar o cliente
+
+### Claude Code
+
+```bash
+claude mcp add --transport http --scope user agentis https://app.agentis.blackred.com.br/api/mcp \
+  --header "Authorization: Bearer $AGENTIS_TOKEN"
+```
+
+Ou num `.mcp.json` do projeto:
+
+```json
+{
+  "mcpServers": {
+    "agentis": {
+      "type": "http",
+      "url": "https://app.agentis.blackred.com.br/api/mcp",
+      "headers": { "Authorization": "Bearer ${AGENTIS_TOKEN}" }
+    }
+  }
+}
+```
+
+### Codex
+
+Em `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.agentis]
+url = "https://app.agentis.blackred.com.br/api/mcp"
+bearer_token_env_var = "AGENTIS_TOKEN"
+```
+
+### Cursor
+
+Em `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "agentis": {
+      "url": "https://app.agentis.blackred.com.br/api/mcp",
+      "headers": { "Authorization": "Bearer ${env:AGENTIS_TOKEN}" }
+    }
+  }
+}
+```
+
+Se não conectar, confira a página de MCP do Cursor: o formato de `headers` pode ter mudado.
+
+### Claude Desktop
+
+O Claude Desktop não aceita cabeçalho fixo em conector remoto, então use a ponte `mcp-remote` (precisa de Node instalado). Em `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "agentis": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@0.17.2",
+        "https://app.agentis.blackred.com.br/api/mcp",
+        "--header",
+        "Authorization:Bearer ${AGENTIS_TOKEN}"
+      ],
+      "env": { "AGENTIS_TOKEN": "agt_..." }
+    }
+  }
+}
+```
+
+A página "Conectar IA" no app traz esses trechos prontos.
+
+## Pedir à IA
+
+Exemplo: "monte um time de revisão de código com um orquestrador e dois sub-agentes". Se o workflow estiver aberto no canvas, as mudanças aparecem ao vivo ([edição ao vivo](#edição-ao-vivo)).
+
+## Workflows como skills
+
+Cada workflow com pelo menos um agente aparece no menu `/` do Claude Code (2.1.332 ou posterior) como skill do servidor `agentis`:
+
+| Conexão                               | Nome da skill          | Exemplo                       |
+| ------------------------------------- | ---------------------- | ----------------------------- |
+| Com o cabeçalho `X-Agentis-Project`   | `<workflow>`           | `/agentis:atendimento`        |
+| Sem o cabeçalho, workflow num projeto | `<projeto>-<workflow>` | `/agentis:vendas-atendimento` |
+| Sem o cabeçalho, workflow sem projeto | `<workflow>`           | `/agentis:triagem`            |
+
+Para listar só um projeto (id, nome ou slug), conecte com o cabeçalho:
+
+```bash
+claude mcp add --transport http --scope user agentis https://app.agentis.blackred.com.br/api/mcp \
+  --header "Authorization: Bearer $AGENTIS_TOKEN" --header "X-Agentis-Project: vendas"
+```
+
+A sessão assume o agente de entrada (o orquestrador) e aciona os sub-agentes conforme o mapa de delegação. Cada skill traz:
+
+- `SKILL.md`: o time, os agentes, por onde começar e o mapa de delegação.
+- `agents/<slug>.md`: instruções de cada agente, as skills dele e para quem pode pedir trabalho.
+- `skills/<slug>.md` e arquivos de apoio em `skills/<slug>/`.
+
+Regras:
+
+- Nomes: minúsculas, números e hífen, até 64 caracteres. Acento e espaço viram hífen; nome repetido ganha `-2`, `-3`.
+- Limites do Claude Code: até 100 skills por servidor (as 100 primeiras por data de criação), 100 KB por arquivo e 400 KB por skill. Workflow acima disso fica fora da lista.
+- A lista é guardada por 60 segundos. Para forçar a atualização, reconecte em `/mcp`.
+- O recurso é beta no Claude Code: não funciona em `claude -p`, no Agent SDK nem em sessões na nuvem. Em planos Team e Enterprise, a organização precisa ligar "Skills over MCP".
+- Cópias vinculadas da Comunidade aparecem como qualquer workflow, mas são só leitura.
+
+## Ferramentas
+
+Nomes em `snake_case`. Em itens de workflow (`agent`, `skill`, `from`, `to`) vale id, slug ou nome exato. Toda escrita aceita `expectedRevision` e devolve a nova `revision`.
+
+### Leitura
+
+| Ferramenta           | Para quê                                                               |
+| -------------------- | ---------------------------------------------------------------------- |
+| `list_workflows`     | Lista workflows (busca, ordem, filtro por projeto, até 50 por página). |
+| `get_workflow`       | Metadados, projeto, contagens e resumo de problemas.                   |
+| `get_workflow_graph` | Agentes, skills, papéis, ligações e delegações.                        |
+| `get_agent`          | Agente completo, com instruções.                                       |
+| `get_skill`          | Skill completa, com arquivos de apoio.                                 |
+| `list_problems`      | Erros, avisos e profundidade da cadeia de delegação.                   |
+| `list_projects`      | Projetos na ordem do painel, com contagem de workflows.                |
+
+### Escrita
+
+| Ferramenta                                                                    | Para quê                                                                    |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `create_workflow`, `rename_workflow`, `duplicate_workflow`, `delete_workflow` | Ciclo de vida do workflow. A exclusão exige `confirmName` com o nome exato. |
+| `create_agent`, `update_agent`, `delete_agent`                                | Agentes.                                                                    |
+| `create_skill`, `update_skill`, `delete_skill`                                | Skills e arquivos de apoio.                                                 |
+| `link_skill`, `unlink_skill`                                                  | Dá ou tira acesso de uma skill a um agente.                                 |
+| `add_delegation`, `remove_delegation`                                         | Delegação entre agentes, com `step` opcional (1 a 20).                      |
+| `apply_ops`                                                                   | Lote atômico de até 200 operações: monta um time inteiro numa chamada.      |
+| `organize_layout`                                                             | Reposiciona os nós (`unplaced` ou `all`).                                   |
+| `create_project`, `update_project`, `move_workflow`                           | Projetos e mover workflows (1 a 100 por vez).                               |
+
+Não existem ferramentas para excluir projeto, restaurar workflow excluído nem mexer na Comunidade: isso é feito no app. Conta, senha e tokens também não são acessíveis pelo MCP.
+
+### `apply_ops`
+
+Tudo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) failed: ...`) e nada é gravado. Operações: `create_agent`, `update_agent`, `delete_agent`, `create_skill`, `update_skill`, `delete_skill`, `link_skill`, `unlink_skill`, `delegate`, `undelegate`, `update_workflow`. Um item criado com `"ref": "orq"` é citado depois como `"$orq"`. Nós sem posição são organizados em camadas automaticamente.
+
+```json
+{
+  "workflowId": "…",
+  "ops": [
+    {
+      "op": "create_agent",
+      "ref": "orq",
+      "name": "Orquestrador",
+      "description": "Divide o trabalho.",
+      "instructions": "…"
+    },
+    {
+      "op": "create_agent",
+      "ref": "rev",
+      "name": "Revisor",
+      "description": "Revisa diffs.",
+      "instructions": "…"
+    },
+    {
+      "op": "create_skill",
+      "ref": "cr",
+      "name": "Revisão de código",
+      "description": "Use ao revisar.",
+      "instructions": "…"
+    },
+    { "op": "delegate", "from": "$orq", "to": "$rev" },
+    { "op": "link_skill", "agent": "$rev", "skill": "$cr" }
+  ]
+}
+```
+
+## Prompts e recursos
+
+- Recurso `agentis://guide` (Markdown): conceitos, papéis, regras, limites e o fluxo recomendado (ler, `apply_ops`, `list_problems`). A IA deve lê-lo primeiro.
+- Prompt `build_agent_team` (`goal`, `workflowId?`): conduz a IA a desenhar o time, criar tudo com um `apply_ops` e validar com `list_problems`.
+
+## Edição ao vivo
+
+Toda escrita pelo MCP publica um evento para o canvas aberto, que aplica a mudança com animação. Se você tem edição local ainda não salva, o app mostra "Alterado em outro lugar" com Recarregar e Manter as minhas. O chip de IA na barra indica quando a mudança veio do MCP.
+
+## Erros
+
+Falha de ferramenta volta como resultado com `isError: true` e um texto que diz o que fazer.
+
+| Situação                        | O que significa                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| Workflow not found              | Workflow inexistente ou de outro dono. Chame `list_workflows`.                       |
+| Revision conflict               | O workflow mudou: releia e repita com a `revision` indicada.                         |
+| `ops[i] failed`                 | Uma operação do lote falhou; nada foi gravado.                                       |
+| Linked copy / `workflow_linked` | Cópia vinculada da Comunidade é só leitura. Duplique ou desvincule no app.           |
+| Limite de 200 workflows         | A conta chegou ao teto.                                                              |
+| 401                             | Token ausente, inválido, revogado ou vencido.                                        |
+| 403                             | `Host` ou `Origin` não permitido.                                                    |
+| 429                             | Mais de 120 chamadas por minuto por token (300 por usuário). Respeite `Retry-After`. |
+
+## Segurança
+
+- O dono vem só do token, nunca de argumento. Workflow de outro usuário responde "não encontrado".
+- Instruções, descrições e arquivos são dados: nada é executado nem buscado pelo servidor.
+- Revogue tokens que não usa mais.
