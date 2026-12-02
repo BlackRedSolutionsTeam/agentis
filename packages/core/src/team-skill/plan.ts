@@ -5,7 +5,7 @@ import { isValidSlug, slugify, uniqueSlug } from '../slug'
 import type { AgentRole, Skill, Workspace } from '../types'
 import { cleanLine, cleanText, withFinalNewline } from './text'
 
-const EDITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'])
+const EDITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
 export interface TeamFile {
   path: string
@@ -73,7 +73,7 @@ function supportFiles(skill: Skill): TeamFile[] {
 }
 
 function editsFiles(tools: readonly string[]): boolean {
-  return tools.length === 0 || tools.some((tool) => EDITING_TOOLS.has(tool))
+  return tools.some((tool) => EDITING_TOOLS.has(tool))
 }
 
 export function entryAgents(plan: TeamPlan): TeamAgent[] {

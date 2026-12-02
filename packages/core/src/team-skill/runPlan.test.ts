@@ -47,7 +47,7 @@ describe('runPlanOf', () => {
         step: 1,
         agents: [
           { slug: 'rev-b', name: 'Revisor B', model: '', edits: false },
-          { slug: 'rev-a', name: 'Revisor A', model: 'sonnet', edits: true },
+          { slug: 'rev-a', name: 'Revisor A', model: 'sonnet', edits: false },
         ],
       },
       { step: 2, agents: [{ slug: 'juiz', name: 'Juiz', model: '', edits: false }] },
@@ -103,7 +103,7 @@ describe('renderRunPlan', () => {
     const text = renderRunPlan(runPlanOf(build(REVIEW)))
     expect(text).toContain('Entrada: `orq`.')
     expect(text).toContain(
-      '- Etapa 1 → `rev-b`, `rev-a` (modelo `sonnet`, edita arquivos)\n- Etapa 2 → `juiz`\n- Etapa 3 → `relator` (edita arquivos)',
+      '- Etapa 1 → `rev-b`, `rev-a` (modelo `sonnet`)\n- Etapa 2 → `juiz`\n- Etapa 3 → `relator` (edita arquivos)',
     )
     expect(text).toContain('- Sob demanda → `ajudante` (modelo `haiku`)')
     expect(text).toContain('- `rev-a` delega a `pesquisa` (etapa 1), `ajudante`')
@@ -113,5 +113,30 @@ describe('renderRunPlan', () => {
   it('lista as entradas quando há mais de uma', () => {
     const { ws } = buildTeam(['Redator', 'Tradutor'], [])
     expect(renderRunPlan(runPlanOf(ws))).toContain('Entradas: `redator`, `tradutor`.')
+  })
+
+  it('só marca como quem edita o agente com Edit, Write, MultiEdit ou NotebookEdit', () => {
+    const plan = runPlanOf(
+      build([
+        { op: 'create_agent', ref: 'orq', name: 'Orquestrador', slug: 'orq' },
+        { op: 'create_agent', ref: 'livre', name: 'Livre', slug: 'livre' },
+        {
+          op: 'create_agent',
+          ref: 'bash',
+          name: 'Bash',
+          slug: 'com-bash',
+          tools: ['Read', 'Bash'],
+        },
+        { op: 'create_agent', ref: 'multi', name: 'Multi', slug: 'multi', tools: ['MultiEdit'] },
+        { op: 'delegate', from: '$orq', to: '$livre', step: 1 },
+        { op: 'delegate', from: '$orq', to: '$bash', step: 1 },
+        { op: 'delegate', from: '$orq', to: '$multi', step: 1 },
+      ]),
+    )
+    expect(plan.stages[0]?.agents.map((agent) => [agent.slug, agent.edits])).toEqual([
+      ['livre', false],
+      ['com-bash', false],
+      ['multi', true],
+    ])
   })
 })

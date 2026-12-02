@@ -30,7 +30,7 @@ function staged(extra: unknown[] = []): Workspace {
     { op: 'create_agent', ref: 'orq', name: 'Orquestrador', slug: 'orq' },
     { op: 'create_agent', ref: 'a', name: 'Revisor A', slug: 'rev-a', tools: ['Read'] },
     { op: 'create_agent', ref: 'b', name: 'Revisor B', slug: 'rev-b', tools: ['Read'] },
-    { op: 'create_agent', ref: 'rel', name: 'Relator', slug: 'relator' },
+    { op: 'create_agent', ref: 'rel', name: 'Relator', slug: 'relator', tools: ['Write'] },
     { op: 'delegate', from: '$orq', to: '$a', step: 1 },
     { op: 'delegate', from: '$orq', to: '$b', step: 1 },
     { op: 'delegate', from: '$orq', to: '$rel', step: 2 },
@@ -134,9 +134,7 @@ describe('teamSkillFiles com plano, parâmetros e bundle', () => {
     expect(skill).toContain('## Plano de execução')
     expect(skill).toContain('- Etapa 1 → `rev-a`, `rev-b`\n- Etapa 2 → `relator` (edita arquivos)')
     expect(skill).toContain('Rode juntos os agentes da mesma etapa, no máximo 4 ao mesmo tempo.')
-    expect(skill).toContain(
-      'Os que editam arquivos (`orq`, `relator`) continuam rodando um de cada vez.',
-    )
+    expect(skill).toContain('Os que editam arquivos (`relator`) continuam rodando um de cada vez.')
   })
 
   it('manda montar o prompt do sub-agente com uma chamada get_agent_bundle', () => {
