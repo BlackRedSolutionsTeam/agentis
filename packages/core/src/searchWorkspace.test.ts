@@ -65,3 +65,39 @@ describe('searchWorkspace', () => {
     expect(match?.text.length).toBeLessThanOrEqual(242)
   })
 })
+
+describe('searchWorkspace com escopo', () => {
+  it('filtra pelo tipo do item', () => {
+    const result = searchWorkspace(team(), 'docs/', { scope: { kind: 'skill' } })
+    expect(result.matches.map((match) => [match.slug, match.field])).toEqual([['contrato', 'file']])
+    expect(result.total).toBe(1)
+  })
+
+  it('filtra pelo slug e pelo campo', () => {
+    const ws = team()
+    const byField = searchWorkspace(ws, 'docs/', {
+      scope: { slug: 'revisor', field: 'instructions' },
+    })
+    expect(byField.matches.map((match) => [match.slug, match.field, match.line])).toEqual([
+      ['revisor', 'instructions', 2],
+    ])
+    expect(searchWorkspace(ws, 'docs/', { scope: { slug: 'Revisor' } }).total).toBe(2)
+  })
+
+  it('field file só procura nos arquivos de apoio', () => {
+    const ws = team()
+    expect(searchWorkspace(ws, 'contrato', { scope: { field: 'file' } }).total).toBe(0)
+    expect(searchWorkspace(ws, 'mcp', { scope: { field: 'file' } }).matches[0]).toMatchObject({
+      path: 'references/links.md',
+      line: 3,
+    })
+  })
+
+  it('escopo sem alvo não acha nada', () => {
+    expect(searchWorkspace(team(), 'docs/', { scope: { slug: 'ninguem' } })).toEqual({
+      matches: [],
+      total: 0,
+      truncated: false,
+    })
+  })
+})

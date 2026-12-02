@@ -4,8 +4,10 @@ import type {
   LiveEdge,
   LiveEntry,
   LiveFinishStatus,
+  LiveMetrics,
   LiveRun,
 } from '../contract/live'
+import { analyzeDelegations, type DelegationAnalysis } from '../delegation'
 import { err, ok, type Result } from '../result'
 import { planTeam } from '../team-skill/plan'
 import {
@@ -36,6 +38,7 @@ export interface LiveTeamAgent {
   icon: AgentIcon
   role: AgentRole
   position?: Position | null
+  step?: number | null
 }
 
 export interface LiveTeam {
@@ -64,6 +67,14 @@ export interface LiveReport {
   task?: string | undefined
   progress?: number | undefined
   note?: string | undefined
+  metrics?: LiveReportMetrics | undefined
+}
+
+export interface LiveReportMetrics {
+  durationMs?: number | undefined
+  tokensIn?: number | undefined
+  tokensOut?: number | undefined
+  toolCalls?: number | undefined
 }
 
 export interface LiveFinish {
@@ -96,11 +107,22 @@ function normalized(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
 }
 
+function entryStep(analysis: DelegationAnalysis, agentId: string | undefined): number | null {
+  if (agentId === undefined) return null
+  for (const root of analysis.roots) {
+    const step = analysis.steps.get(root)?.get(agentId)
+    if (step !== undefined) return step
+  }
+  return null
+}
+
 export function liveTeamOf(workspace: Workspace): LiveTeam {
   const plan = planTeam(workspace)
+  const analysis = analyzeDelegations(workspace)
   const agents = plan.agents.map((planned, index) => {
     const source = workspace.agents[index]
     return {
+      step: entryStep(analysis, source?.id),
       key: planned.slug,
       name: planned.name.length > 0 ? planned.name : planned.slug,
       color: source?.color ?? 'cyan',
@@ -119,6 +141,8 @@ function idleAgent(agent: LiveTeamAgent): LiveAgent {
   return {
     ...agent,
     position: agent.position ?? null,
+    step: agent.step ?? null,
+    metrics: null,
     status: 'idle',
     task: '',
     progress: null,
@@ -242,6 +266,32 @@ function clampProgress(progress: number): number {
   return Math.min(100, Math.max(0, Math.round(progress)))
 }
 
+const METRIC_KEYS = ['durationMs', 'tokensIn', 'tokensOut', 'toolCalls'] as const
+
+function nextMetrics(
+  current: LiveMetrics | null,
+  reported: LiveReportMetrics | undefined,
+): LiveMetrics | null {
+  if (reported === undefined) return current
+  const next: LiveMetrics = current ?? {
+    durationMs: null,
+    tokensIn: null,
+    tokensOut: null,
+    toolCalls: null,
+  }
+  let changed = false
+  const merged = { ...next }
+  for (const key of METRIC_KEYS) {
+    const value = reported[key]
+    if (value === undefined || !Number.isFinite(value)) continue
+    merged[key] = Math.max(0, Math.round(value))
+    changed = true
+  }
+  return changed ? merged : current
+}
+
+const STARTS: ReadonlySet<LiveAgentStatus> = new Set(['working', 'done', 'failed'])
+
 function nextAgent(agent: LiveAgent, report: LiveReport, now: string): LiveAgent {
   const status = report.status ?? (agent.status === 'idle' ? 'working' : agent.status)
   const task = report.task === undefined ? agent.task : clip(report.task, LIVE_LIMITS.textChars)
@@ -257,9 +307,10 @@ function nextAgent(agent: LiveAgent, report: LiveReport, now: string): LiveAgent
     status,
     task,
     progress,
-    startedAt: agent.startedAt ?? (status === 'idle' ? null : now),
+    startedAt: agent.startedAt ?? (STARTS.has(status) ? now : null),
     updatedAt: now,
-    finishedAt: finished ? now : null,
+    finishedAt: finished ? (agent.finishedAt ?? now) : null,
+    metrics: nextMetrics(agent.metrics, report.metrics),
   }
 }
 

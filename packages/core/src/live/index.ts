@@ -14,8 +14,10 @@ export {
   type LiveError,
   type LiveFinish,
   type LiveReport,
+  type LiveReportMetrics,
   type LiveStamp,
   type LiveTeam,
   type LiveTeamAgent,
   type StartLiveRunInput,
 } from './liveRun'
+export { liveRunReport } from './liveReport'

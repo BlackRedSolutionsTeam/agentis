@@ -19,9 +19,16 @@ export interface SearchResult {
   truncated: boolean
 }
 
+export interface SearchScope {
+  kind?: 'agent' | 'skill'
+  slug?: string
+  field?: 'instructions' | 'description' | 'file'
+}
+
 export interface SearchOptions {
   caseSensitive?: boolean
   limit?: number
+  scope?: SearchScope
 }
 
 export const SEARCH_LIMITS = {
@@ -72,6 +79,14 @@ function* targetsOf(ws: Workspace): Generator<[Owner, Target]> {
   }
 }
 
+function inScope(owner: Owner, target: Target, scope: SearchScope | undefined): boolean {
+  if (scope === undefined) return true
+  if (scope.kind !== undefined && owner.kind !== scope.kind) return false
+  if (scope.slug !== undefined && owner.slug !== scope.slug.trim().toLowerCase()) return false
+  if (scope.field !== undefined && target.field !== scope.field) return false
+  return true
+}
+
 export function searchWorkspace(
   ws: Workspace,
   query: string,
@@ -87,6 +102,7 @@ export function searchWorkspace(
   let total = 0
   if (needle === '') return { matches, total, truncated: false }
   for (const [owner, target] of targetsOf(ws)) {
+    if (!inScope(owner, target, options.scope)) continue
     const lines = target.content.split(/\r?\n/)
     for (const [index, line] of lines.entries()) {
       const haystack = caseSensitive ? line : line.toLowerCase()
