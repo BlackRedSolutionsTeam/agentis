@@ -242,11 +242,11 @@ Tudo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) 
 
 A página **Ao vivo** do app mostra em tempo real o trabalho da IA: a constelação do time com os agentes acionados acendendo, o que cada um está fazendo, o progresso e o diário com cada passo. A IA conversa com essa sala por três ferramentas, que funcionam com token de leitura ou de escrita:
 
-| Ferramenta    | Para quê                                                                                        |
-| ------------- | ----------------------------------------------------------------------------------------------- |
-| `live_start`  | Abre a execução (`title`, `goal`, `workflowId` do time) e devolve o `runId`.                    |
-| `live_report` | Relata um agente (`agent`, `status`, `task`, `progress` de 0 a 100) ou deixa uma nota (`note`). |
-| `live_finish` | Fecha com `done`, `failed` ou `cancelled` e um resumo.                                          |
+| Ferramenta    | Para quê                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `live_start`  | Abre a execução (`title`, `goal`, `workflowId` do time) e devolve o `runId`.                                                  |
+| `live_report` | Relata um agente (`agent`, `status`, `task`, `progress` de 0 a 100), vários de uma vez (`agents`) ou deixa uma nota (`note`). |
+| `live_finish` | Fecha com `done`, `failed` ou `cancelled` e um resumo.                                                                        |
 
 Quando a execução vem de um workflow, cada agente aparece no lugar em que você o deixou no canvas, ligado aos sub-agentes por curvas. A câmera acompanha o trabalho: aproxima de quem foi acionado, abre o enquadramento quando vários agentes trabalham ao mesmo tempo e mostra o time inteiro quando ninguém está ativo ou a execução termina.
 

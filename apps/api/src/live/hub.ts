@@ -1,8 +1,9 @@
 import {
   LIVE_LIMITS,
-  applyLiveReport,
+  applyLiveReports,
   finishLiveRun,
   startLiveRun,
+  type LiveBatchChange,
   type LiveChange,
   type LiveError,
   type LiveFinish,
@@ -42,6 +43,11 @@ export interface LiveHub {
   get: (userId: string, runId: string) => LiveRun | undefined
   start: (userId: string, input: LiveStartInput) => LiveRun
   report: (userId: string, runId: string, report: LiveReport) => Result<LiveRun, LiveHubError>
+  reportMany: (
+    userId: string,
+    runId: string,
+    reports: LiveReport[],
+  ) => Result<LiveRun, LiveHubError>
   finish: (userId: string, runId: string, finish: LiveFinish) => Result<LiveRun, LiveHubError>
   clearFinished: (userId: string) => string[]
   dismiss: (userId: string, runId: string) => boolean
@@ -103,11 +109,22 @@ export function createLiveHub(options: LiveHubOptions = {}): LiveHub {
     )
   }
 
-  function publish(userId: string, change: LiveChange): LiveRun {
+  function publishBatch(userId: string, change: LiveBatchChange): LiveRun {
     store(userId, change.run)
     emit(userId, { type: 'run', data: headOf(change.run) })
-    emit(userId, { type: 'entry', data: { runId: change.run.id, entry: change.entry } })
+    for (const entry of change.entries) {
+      emit(userId, { type: 'entry', data: { runId: change.run.id, entry } })
+    }
     return change.run
+  }
+
+  function publish(userId: string, change: LiveChange): LiveRun {
+    return publishBatch(userId, { run: change.run, entries: [change.entry] })
+  }
+
+  function single(result: Result<LiveChange, LiveError>): Result<LiveBatchChange, LiveError> {
+    if (!result.ok) return result
+    return { ok: true, value: { run: result.value.run, entries: [result.value.entry] } }
   }
 
   function cancelOldestActive(userId: string): void {
@@ -141,7 +158,7 @@ export function createLiveHub(options: LiveHubOptions = {}): LiveHub {
   function update(
     userId: string,
     runId: string,
-    change: (run: LiveRun) => Result<LiveChange, LiveError>,
+    change: (run: LiveRun) => Result<LiveBatchChange, LiveError>,
   ): Result<LiveRun, LiveHubError> {
     const run = prune(userId).find((item) => item.id === runId)
     if (run === undefined) {
@@ -152,7 +169,7 @@ export function createLiveHub(options: LiveHubOptions = {}): LiveHub {
     }
     const result = change(run)
     if (!result.ok) return result
-    return { ok: true, value: publish(userId, result.value) }
+    return { ok: true, value: publishBatch(userId, result.value) }
   }
 
   return {
@@ -168,9 +185,11 @@ export function createLiveHub(options: LiveHubOptions = {}): LiveHub {
       return change.run
     },
     report: (userId, runId, report) =>
-      update(userId, runId, (run) => applyLiveReport(run, report, stamp())),
+      update(userId, runId, (run) => applyLiveReports(run, [report], stamp)),
+    reportMany: (userId, runId, reports) =>
+      update(userId, runId, (run) => applyLiveReports(run, reports, stamp)),
     finish: (userId, runId, finish) =>
-      update(userId, runId, (run) => finishLiveRun(run, finish, stamp())),
+      update(userId, runId, (run) => single(finishLiveRun(run, finish, stamp()))),
     clearFinished: (userId) => {
       const runs = prune(userId)
       const removed = runs.filter((run) => run.status !== 'running').map((run) => run.id)

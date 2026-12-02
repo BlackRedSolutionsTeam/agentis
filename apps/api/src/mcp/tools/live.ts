@@ -1,4 +1,11 @@
-import { LIVE_LIMITS, liveRunProgress, liveTeamOf, type LiveTeam } from '@agentis/core'
+import {
+  LIVE_LIMITS,
+  liveRunProgress,
+  liveTeamOf,
+  unfinishedLiveAgents,
+  type LiveReport,
+  type LiveTeam,
+} from '@agentis/core'
 import { LIVE_FINISH_STATUSES, type LiveRun } from '@agentis/core/contract'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
@@ -34,13 +41,38 @@ function runView(run: LiveRun) {
 
 function describeError(error: LiveHubError): string {
   if (error.code === 'unknown_agent') {
-    return `${error.message} Use one of these agent slugs: ${error.candidates.join(', ')}.`
+    const hint =
+      error.suggestion === null
+        ? ''
+        : ` Did you mean "${error.suggestion}"? An agent whose work you split into parts is still reported under its own slug, with progress per part.`
+    return `${error.message}${hint} Use one of these agent slugs: ${error.candidates.join(', ')}. Nothing was recorded.`
   }
   if (error.code === 'run_finished') {
     return 'This run already finished. Start a new one with live_start if there is more work.'
   }
   return error.message
 }
+
+const MAX_LISTED = 12
+
+function noteReminder(run: LiveRun): string {
+  const pending = unfinishedLiveAgents(run)
+  if (pending.length === 0) return ''
+  const listed = pending
+    .slice(0, MAX_LISTED)
+    .map((agent) => `${agent.key} (${agent.status})`)
+    .join(', ')
+  const more = pending.length > MAX_LISTED ? ` and ${pending.length - MAX_LISTED} more` : ''
+  return ` A note changes no agent on the page. Not finished yet: ${listed}${more}. When agents start or finish, report them with agents: [{ agent, status, task }] in one call.`
+}
+
+const reportItemSchema = z.object({
+  agent: z.string().trim().min(1).max(LIVE_LIMITS.agentRefChars).describe('Agent slug or name.'),
+  status: agentStatusSchema.optional(),
+  task: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
+  progress: z.number().min(0).max(100).optional(),
+  note: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
+})
 
 async function teamFor(
   context: McpContext,
@@ -108,13 +140,19 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
     {
       title: 'Report live progress',
       description:
-        'Tell the "Ao vivo" page what an agent is doing now. Send agent (slug or name) with status, task (one sentence about the current work) and progress (0-100) when known. Send note alone for a message from you that is not tied to an agent. Call it when an agent starts, changes step, waits, finishes or fails.',
+        'Tell the "Ao vivo" page what agents are doing now. For one agent send agent (slug or name) with status, task (one sentence about the current work) and progress (0-100) when known. When several agents start or finish together (a round of parallel agents), send them all in agents: [{ agent, status, task, progress }] in one call. Call it whenever an agent starts, changes step, waits, finishes or fails: only agent reports move the team on the page. A note alone is a comment from you and changes no agent, so never use it instead of reporting the agents. If you split one agent\'s work into parts, report the parts under that agent\'s own slug, with progress per part and done only after the last part.',
       inputSchema: z.object({
         runId: runIdSchema,
         agent: z.string().trim().min(1).max(LIVE_LIMITS.agentRefChars).optional(),
         status: agentStatusSchema.optional(),
         task: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
         progress: z.number().min(0).max(100).optional(),
+        agents: z
+          .array(reportItemSchema)
+          .min(1)
+          .max(LIVE_LIMITS.agentsPerRun)
+          .optional()
+          .describe('Several agents at once, applied in order. Use instead of agent.'),
         note: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
       }),
       outputSchema: runShape,
@@ -122,16 +160,34 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
     },
     (args) =>
       runTool(context, 'live_report', { access: 'read' }, () => {
-        const result = live.report(principal.userId, args.runId, {
-          agent: args.agent,
-          status: args.status,
-          task: args.task,
-          progress: args.progress,
-          note: args.note,
-        })
+        if (args.agents !== undefined && args.agent !== undefined) {
+          return Promise.resolve(
+            failure(
+              'Send agent for one agent or agents for several, not both. Nothing was recorded.',
+            ),
+          )
+        }
+        const reports: LiveReport[] =
+          args.agents === undefined
+            ? [
+                {
+                  agent: args.agent,
+                  status: args.status,
+                  task: args.task,
+                  progress: args.progress,
+                  note: args.note,
+                },
+              ]
+            : [
+                ...args.agents,
+                ...(args.note === undefined || args.note.length === 0 ? [] : [{ note: args.note }]),
+              ]
+        const result = live.reportMany(principal.userId, args.runId, reports)
         if (!result.ok) return Promise.resolve(failure(describeError(result.error)))
         const view = runView(result.value)
-        return Promise.resolve(success(`Reported. Run at ${view.progress}%.`, view))
+        const noteOnly = reports.every((report) => report.agent === undefined)
+        const reminder = noteOnly ? noteReminder(result.value) : ''
+        return Promise.resolve(success(`Reported. Run at ${view.progress}%.${reminder}`, view))
       }),
   )
 

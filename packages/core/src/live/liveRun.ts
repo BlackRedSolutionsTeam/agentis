@@ -73,13 +73,18 @@ export interface LiveFinish {
 
 export type LiveError =
   | { code: 'run_finished'; message: string }
-  | { code: 'unknown_agent'; message: string; candidates: string[] }
+  | { code: 'unknown_agent'; message: string; candidates: string[]; suggestion: string | null }
   | { code: 'agent_limit'; message: string }
   | { code: 'empty_report'; message: string }
 
 export interface LiveChange {
   run: LiveRun
   entry: LiveEntry
+}
+
+export interface LiveBatchChange {
+  run: LiveRun
+  entries: LiveEntry[]
 }
 
 function clip(text: string, max: number): string {
@@ -192,6 +197,24 @@ function adHocAgent(ref: string, run: LiveRun): LiveAgent {
   })
 }
 
+const PART_WORDS = new Set(['parte', 'part', 'lote', 'batch', 'rodada'])
+
+function meaningfulWords(text: string): string[] {
+  return normalized(text)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 3 && !/^\d+$/.test(word) && !PART_WORDS.has(word))
+}
+
+export function suggestLiveAgent(run: LiveRun, ref: string): string | null {
+  const wanted = meaningfulWords(ref)
+  if (wanted.length === 0) return null
+  const matches = run.agents.filter((agent) => {
+    const own = [...meaningfulWords(agent.key), ...meaningfulWords(agent.name)]
+    return wanted.every((word) => own.some((item) => item.startsWith(word)))
+  })
+  return matches.length === 1 ? (matches[0]?.key ?? null) : null
+}
+
 function resolveAgent(
   run: LiveRun,
   ref: string,
@@ -203,6 +226,7 @@ function resolveAgent(
       code: 'unknown_agent',
       message: `No agent "${ref}" in this team.`,
       candidates: run.agents.map((agent) => agent.key),
+      suggestion: suggestLiveAgent(run, ref),
     })
   }
   if (run.agents.length >= LIVE_LIMITS.agentsPerRun) {
@@ -288,6 +312,32 @@ export function applyLiveReport(
     text: agentEntryText(updated, report),
   }
   return ok({ run: withEntry({ ...run, agents, updatedAt: stamp.now }, entry), entry })
+}
+
+export function applyLiveReports(
+  run: LiveRun,
+  reports: LiveReport[],
+  nextStamp: () => LiveStamp,
+): Result<LiveBatchChange, LiveError> {
+  if (reports.length === 0) {
+    return err({
+      code: 'empty_report',
+      message: 'Send an agent with its status or task, or a note.',
+    })
+  }
+  let current = run
+  const entries: LiveEntry[] = []
+  for (const report of reports) {
+    const result = applyLiveReport(current, report, nextStamp())
+    if (!result.ok) return result
+    current = result.value.run
+    entries.push(result.value.entry)
+  }
+  return ok({ run: current, entries })
+}
+
+export function unfinishedLiveAgents(run: LiveRun): LiveAgent[] {
+  return run.agents.filter((agent) => agent.status !== 'done' && agent.status !== 'failed')
 }
 
 function settledStatus(status: LiveAgentStatus, finish: LiveFinishStatus): LiveAgentStatus {

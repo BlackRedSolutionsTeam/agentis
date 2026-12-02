@@ -5,7 +5,10 @@ import { buildTeam } from '../teamFixture'
 import {
   LIVE_LIMITS,
   applyLiveReport,
+  applyLiveReports,
   finishLiveRun,
+  suggestLiveAgent,
+  unfinishedLiveAgents,
   liveRunProgress,
   liveTeamOf,
   startLiveRun,
@@ -91,6 +94,75 @@ describe('sala ao vivo', () => {
     if (!result.ok && result.error.code === 'unknown_agent') {
       expect(result.error.candidates).toEqual(['lider', 'dev', 'revisor'])
     }
+  })
+
+  it('relata vários agentes de uma vez, uma entrada por agente', () => {
+    const result = applyLiveReports(
+      teamRun(),
+      [
+        { agent: 'dev', status: 'done', task: 'Tela pronta' },
+        { agent: 'revisor', status: 'working', task: 'Revisando' },
+        { note: 'Rodada 1 concluída' },
+      ],
+      stamp,
+    )
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.run.agents.map((agent) => agent.status)).toEqual([
+      'idle',
+      'done',
+      'working',
+    ])
+    expect(result.value.entries.map((entry) => [entry.kind, entry.agent])).toEqual([
+      ['agent', 'dev'],
+      ['agent', 'revisor'],
+      ['note', null],
+    ])
+    expect(unfinishedLiveAgents(result.value.run).map((agent) => agent.key)).toEqual([
+      'lider',
+      'revisor',
+    ])
+  })
+
+  it('lote com agente desconhecido não grava nada', () => {
+    const result = applyLiveReports(
+      teamRun(),
+      [{ agent: 'dev', status: 'done' }, { agent: 'designer' }],
+      stamp,
+    )
+    expect(result.ok).toBe(false)
+    expect(applyLiveReports(teamRun(), [], stamp).ok).toBe(false)
+  })
+
+  it('sugere o agente quando o nome enviado é uma parte dele', () => {
+    const { ws } = buildTeam(
+      ['Orquestrador', 'Revisor de estilo e nomes', 'Revisor de dados'],
+      [
+        [0, 1],
+        [0, 2],
+      ],
+    )
+    const run = startLiveRun(
+      {
+        id: 'r3',
+        title: 'Revisão',
+        goal: '',
+        workflowId: ws.id,
+        clientName: 'Claude Code',
+        demo: false,
+        team: liveTeamOf(ws),
+      },
+      stamp(),
+    ).run
+    const estilo = run.agents[1]?.key ?? ''
+    expect(suggestLiveAgent(run, 'estilo-1')).toBe(estilo)
+    expect(suggestLiveAgent(run, 'Estilo parte 2')).toBe(estilo)
+    expect(suggestLiveAgent(run, 'revisor')).toBeNull()
+    expect(suggestLiveAgent(run, 'csharp-1')).toBeNull()
+    const result = applyLiveReport(run, { agent: 'estilo-1', status: 'done' }, stamp())
+    expect(!result.ok && result.error.code === 'unknown_agent' && result.error.suggestion).toBe(
+      estilo,
+    )
   })
 
   it('sem workflow, cria o agente na hora com cor própria', () => {

@@ -141,6 +141,34 @@ describe('sala ao vivo', () => {
     expect(unknown.isError).toBe(true)
     expect(unknown.text).toContain('lider, operario')
 
+    const noted = await tool(client, 'live_report', { runId, note: 'Etapa 1 concluída' })
+    expect(noted.isError).toBe(false)
+    expect(noted.text).toContain('A note changes no agent')
+    expect(noted.text).toContain('operario (working)')
+
+    const both = await tool(client, 'live_report', {
+      runId,
+      agent: 'lider',
+      agents: [{ agent: 'operario', status: 'done' }],
+    })
+    expect(both.isError).toBe(true)
+
+    const batch = await tool(client, 'live_report', {
+      runId,
+      agents: [
+        { agent: 'lider', status: 'working', task: 'Juntando os achados' },
+        { agent: 'operario', status: 'done' },
+      ],
+    })
+    expect(batch.isError).toBe(false)
+    expect(batch.text).not.toContain('A note changes no agent')
+    expect(batch.data).toMatchObject({
+      agents: [
+        { key: 'lider', status: 'working' },
+        { key: 'operario', status: 'done' },
+      ],
+    })
+
     const finished = await tool(client, 'live_finish', {
       runId,
       status: 'done',
@@ -158,6 +186,9 @@ describe('sala ao vivo', () => {
     })
     expect(run?.entries.map((entry) => entry.kind)).toEqual([
       'run_started',
+      'agent',
+      'note',
+      'agent',
       'agent',
       'run_finished',
     ])
