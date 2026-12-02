@@ -1,20 +1,17 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Hourglass, Sparkles, X } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { LiveAgent, LiveRun } from '@/shared/api/contract'
 import { SPRING } from '@/shared/motion'
 import { AGENT_COLOR_HEX, AGENT_ICON_COMPONENT } from '@/shared/ui/agentVisuals'
 import { cn } from '@/shared/ui/cn'
-import { ProgressRing, Typewriter } from './LiveBits'
-import { speakerOf } from './liveState'
+import { ProgressRing } from './LiveBits'
 import { STAGE_H, STAGE_W, percentOf, stageLayout, type StagePoint } from './stageLayout'
 
 interface LiveStageProps {
   run: LiveRun
   reduced: boolean
 }
-
-const BUBBLE_MAX = 90
 
 function isBusy(agent: LiveAgent | undefined): boolean {
   return agent?.status === 'working' || agent?.status === 'waiting'
@@ -60,49 +57,50 @@ interface NodeProps {
   agent: LiveAgent
   point: StagePoint
   big: boolean
-  speaking: boolean
   reduced: boolean
 }
 
-function StageNode({ agent, point, big, speaking, reduced }: NodeProps) {
+function StageNode({ agent, point, big, reduced }: NodeProps) {
+  const [hovered, setHovered] = useState(false)
   const color = AGENT_COLOR_HEX[agent.color]
   const Icon = AGENT_ICON_COMPONENT[agent.icon]
   const size = big ? 76 : 60
   const busy = isBusy(agent)
   const position = percentOf(point)
-  const bubble =
-    agent.task.length > BUBBLE_MAX ? `${agent.task.slice(0, BUBBLE_MAX - 1)}…` : agent.task
 
   return (
     <motion.div
-      className="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+      className={cn(
+        'absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center',
+        hovered ? 'z-40' : 'z-20',
+      )}
       style={{ ...position, ['--live-color' as string]: color }}
+      onPointerEnter={() => {
+        setHovered(true)
+      }}
+      onPointerLeave={() => {
+        setHovered(false)
+      }}
       initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
       animate={{ opacity: 1, scale: 1, left: position.left, top: position.top }}
       transition={SPRING.node}
     >
       <AnimatePresence>
-        {speaking && bubble.length > 0 && (
+        {hovered && agent.task.length > 0 && (
           <motion.div
-            key={bubble}
+            key="bubble"
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
+            exit={{ opacity: 0, y: 4, transition: { duration: 0.12 } }}
             transition={SPRING.snappy}
-            className={cn(
-              'bg-surface-2/95 text-text absolute w-max max-w-[220px] rounded-xl border px-3 py-2 text-[11.5px] leading-snug shadow-[0_12px_32px_-12px_rgb(0_0_0/0.8)] backdrop-blur',
-              big ? 'top-[10px] left-[calc(50%+56px)]' : 'bottom-[calc(100%+10px)]',
-            )}
+            role="tooltip"
+            id={`live-tip-${agent.key}`}
+            className="bg-surface-2/95 text-text pointer-events-none absolute bottom-[calc(100%+10px)] w-max max-w-[240px] rounded-xl border px-3 py-2 text-[11.5px] leading-snug shadow-[0_12px_32px_-12px_rgb(0_0_0/0.8)] backdrop-blur"
             style={{ borderColor: `${color}66`, boxShadow: `0 0 24px -10px ${color}` }}
           >
-            <Typewriter key={bubble} text={bubble} reduced={reduced} />
+            {agent.task}
             <span
-              className={cn(
-                'bg-surface-2 absolute size-2.5 rotate-45',
-                big
-                  ? 'top-3 -left-[5px] border-b border-l'
-                  : '-bottom-[5px] left-1/2 -translate-x-1/2 border-r border-b',
-              )}
+              className="bg-surface-2 absolute -bottom-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 border-r border-b"
               style={{ borderColor: `${color}66` }}
               aria-hidden="true"
             />
@@ -112,10 +110,19 @@ function StageNode({ agent, point, big, speaking, reduced }: NodeProps) {
 
       <div
         className={cn(
-          'relative grid place-items-center',
+          'relative grid place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
           agent.status === 'failed' && 'live-shake',
         )}
         style={{ width: size, height: size }}
+        tabIndex={agent.task.length > 0 ? 0 : -1}
+        aria-label={agent.task.length > 0 ? `${agent.name}: ${agent.task}` : agent.name}
+        aria-describedby={hovered && agent.task.length > 0 ? `live-tip-${agent.key}` : undefined}
+        onFocus={() => {
+          setHovered(true)
+        }}
+        onBlur={() => {
+          setHovered(false)
+        }}
       >
         {agent.status === 'working' && (
           <>
@@ -230,7 +237,6 @@ function CoreNode({ point, label, active }: { point: StagePoint; label: string; 
 export function LiveStage({ run, reduced }: LiveStageProps) {
   const layout = useMemo(() => stageLayout(run.agents, run.edges), [run.agents, run.edges])
   const byKey = useMemo(() => new Map(run.agents.map((agent) => [agent.key, agent])), [run.agents])
-  const speaker = speakerOf(run)
   const running = run.status === 'running'
   const centerKey = layout.core === null ? [...layout.nodes.keys()][0] : undefined
 
@@ -347,7 +353,6 @@ export function LiveStage({ run, reduced }: LiveStageProps) {
             agent={agent}
             point={point}
             big={agent.key === centerKey}
-            speaking={speaker === agent.key}
             reduced={reduced}
           />
         )

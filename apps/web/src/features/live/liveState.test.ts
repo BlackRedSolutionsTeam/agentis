@@ -5,7 +5,7 @@ import {
   type LiveEntry,
   type LiveRun,
 } from '@/shared/api/contract'
-import { formatElapsed, liveReducer, pickRun, speakerOf } from './liveState'
+import { formatElapsed, liveReducer, pickRun } from './liveState'
 import { STAGE_H, STAGE_W, stageLayout } from './stageLayout'
 
 function agent(key: string, status: LiveAgent['status'] = 'idle'): LiveAgent {
@@ -81,19 +81,6 @@ describe('estado da sala ao vivo', () => {
     expect(pickRun(runs, null)?.id).toBe('ativa')
     expect(pickRun(runs, 'nova')?.id).toBe('nova')
     expect(pickRun([], null)).toBeUndefined()
-  })
-
-  it('quem fala é o último agente com texto que ainda trabalha', () => {
-    const base = run('a', '2026-12-02T10:00:00Z', {
-      agents: [agent('dev', 'working'), agent('qa', 'done')],
-      entries: [entry('1', { kind: 'agent', agent: 'dev', text: 'codando' })],
-    })
-    expect(speakerOf(base)).toBe('dev')
-    const later = {
-      ...base,
-      entries: [...base.entries, entry('2', { kind: 'agent', agent: 'qa', text: 'ok' })],
-    }
-    expect(speakerOf(later)).toBeNull()
   })
 
   it('formata o tempo decorrido', () => {

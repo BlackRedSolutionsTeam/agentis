@@ -44,17 +44,6 @@ export function pickRun(runs: LiveRun[], selected: string | null): LiveRun | und
   )
 }
 
-export function speakerOf(run: LiveRun): string | null {
-  for (let index = run.entries.length - 1; index >= 0; index -= 1) {
-    const entry = run.entries[index]
-    if (entry?.kind === 'agent' && entry.agent !== null && entry.text.length > 0) {
-      const agent = run.agents.find((item) => item.key === entry.agent)
-      return agent?.status === 'working' || agent?.status === 'waiting' ? entry.agent : null
-    }
-  }
-  return null
-}
-
 export function formatElapsed(fromIso: string, toMs: number): string {
   const seconds = Math.max(0, Math.floor((toMs - Date.parse(fromIso)) / 1000))
   const hours = Math.floor(seconds / 3600)
