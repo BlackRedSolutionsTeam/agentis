@@ -1,4 +1,4 @@
-import { getBezierPath, Position, useStore } from '@xyflow/react'
+import { getBezierPath, Position, useViewportStore } from '@xyflow/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { CornerDownRight, Network, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
@@ -55,7 +55,7 @@ export function ConnectDropMenu() {
 
 function DropMenuBody({ menu }: { menu: DropMenuState }) {
   const reduced = useEffectsLevel() === 'reduced'
-  const zoom = useStore((state) => state.transform[2])
+  const zoom = useViewportStore((state) => state.transform[2])
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
   const options = OPTIONS[menu.origin]
