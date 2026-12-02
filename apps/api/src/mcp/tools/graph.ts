@@ -1,4 +1,4 @@
-import { analyzeDelegations, type Workspace } from '@agentis/core'
+import { SEARCH_LIMITS, analyzeDelegations, searchWorkspace, type Workspace } from '@agentis/core'
 import { resolveItem, type RefKind } from '@agentis/core/commands'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
@@ -229,6 +229,57 @@ export function registerGraphTools(server: McpServer, context: McpContext): void
           fileContents,
         })
       }),
+  )
+
+  server.registerTool(
+    'search_workflow',
+    {
+      title: 'Search workflow',
+      description: `Find every line of a workflow that contains a text: agent and skill names, slugs, descriptions, instructions and skill supporting files. One call instead of reading each agent and skill. Each match has kind, slug, field (name, slug, description, instructions or file), path (for files), line (1-based) and the line text. Case-insensitive unless caseSensitive is true; the text is matched within a single line. Up to ${SEARCH_LIMITS.maxMatches} matches (default ${SEARCH_LIMITS.defaultMatches}); "total" counts all of them. Follow with update_agent or update_skill "edits" to change the lines. Example: {"workflowId":"...","text":"docs/"}.`,
+      inputSchema: z.object({
+        workflowId: workflowIdSchema,
+        text: z.string().min(1).max(SEARCH_LIMITS.query),
+        caseSensitive: z.boolean().optional(),
+        limit: z.number().int().min(1).max(SEARCH_LIMITS.maxMatches).optional(),
+      }),
+      outputSchema: z.object({
+        revision: z.number(),
+        total: z.number(),
+        truncated: z.boolean(),
+        matches: z.array(
+          z.object({
+            kind: z.enum(['agent', 'skill']),
+            id: z.string(),
+            slug: z.string(),
+            name: z.string(),
+            field: z.enum(['name', 'slug', 'description', 'instructions', 'file']),
+            path: z.string().optional(),
+            line: z.number(),
+            text: z.string(),
+          }),
+        ),
+      }),
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    (args) =>
+      runTool(
+        context,
+        'search_workflow',
+        { access: 'read', workflowId: args.workflowId },
+        async () => {
+          const snapshot = await workflows.read(principal.userId, args.workflowId)
+          const result = searchWorkspace(snapshot.workspace, args.text, {
+            ...(args.caseSensitive === undefined ? {} : { caseSensitive: args.caseSensitive }),
+            ...(args.limit === undefined ? {} : { limit: args.limit }),
+          })
+          const items = new Set(result.matches.map((match) => match.id)).size
+          const summary =
+            result.total === 0
+              ? `No line contains "${args.text}".`
+              : `${result.total} lines in ${items} items contain "${args.text}"${result.truncated ? `; showing ${result.matches.length}` : ''}.`
+          return success(summary, { revision: snapshot.revision, ...result })
+        },
+      ),
   )
 
   server.registerTool(

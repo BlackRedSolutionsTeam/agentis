@@ -41,6 +41,12 @@ A chain counts agents from the orchestrator down. list_problems warns when the l
 2. get_workflow_graph to read what exists and its revision.
 3. apply_ops to create or change many things in one call (agents, skills, links, delegations). Leave "position" out and let autoLayout arrange the layers orchestrator -> sub-agents -> skills.
 4. list_problems; fix errors (missing description or instructions) with update_agent / update_skill or another apply_ops.
+
+## Finding and changing text
+
+- search_workflow returns every line that contains a text (agents, skills, supporting files) in one call. Use it instead of reading each agent and skill.
+- To change part of a long text, pass "edits" to update_agent / update_skill (or their apply_ops ops): [{"oldText": "...", "newText": "..."}]. oldText must occur exactly once; "field" picks description instead of instructions and, in a skill, "path" picks a supporting file. Do not resend the whole instructions for a small change.
+- For a large supporting file that is on disk, call create_file_upload and run the returned curl command (HTTP PUT with the raw file). The link works once, for a few minutes.
 5. Tell the user what you built. Do not delete workflows, agents or skills unless the user asked.
 
 ## Writing good agents

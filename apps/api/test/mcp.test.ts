@@ -125,6 +125,7 @@ const READ_TOOLS = [
   'get_agent',
   'get_skill',
   'list_problems',
+  'search_workflow',
   'list_projects',
   'live_start',
   'live_report',
@@ -148,6 +149,7 @@ const WRITE_TOOLS = [
   'remove_delegation',
   'apply_ops',
   'organize_layout',
+  'create_file_upload',
   'create_project',
   'update_project',
   'move_workflow',
@@ -549,6 +551,178 @@ describe('montar um time com apply_ops', () => {
   })
 })
 
+const skillFilesSchema = z.looseObject({
+  skills: z.array(
+    z.looseObject({
+      slug: z.string(),
+      instructions: z.string(),
+      files: z.array(z.looseObject({ path: z.string(), content: z.string() })),
+    }),
+  ),
+  agents: z.array(z.looseObject({ slug: z.string(), instructions: z.string() })),
+})
+
+async function storedTeam(id: string) {
+  return skillFilesSchema.parse((await restDocument(user, id)).document)
+}
+
+async function teamWithDocs(client: Client): Promise<string> {
+  const created = await createWorkflow(t, user)
+  await callOk(client, 'apply_ops', {
+    workflowId: created.id,
+    ops: [
+      {
+        op: 'create_agent',
+        name: 'Revisor',
+        description: 'Revisa.',
+        instructions: 'Leia docs/api.md.\nDepois revise.',
+      },
+      {
+        op: 'create_skill',
+        name: 'Contrato',
+        description: 'Contrato.',
+        instructions: 'Passo 1\nVer docs/mcp.md',
+        files: [{ path: 'references/links.md', content: 'a\nb' }],
+      },
+    ],
+  })
+  return created.id
+}
+
+async function putUpload(url: string, body: string | Uint8Array): Promise<Response> {
+  return await t.app.fetch(new Request(url, { method: 'PUT', body }))
+}
+
+const uploadReplySchema = z.object({
+  uploadUrl: z.string(),
+  command: z.string(),
+  replaces: z.boolean(),
+})
+
+const uploadDoneSchema = z.object({
+  workflowId: z.string(),
+  skillId: z.string(),
+  path: z.string(),
+  chars: z.number(),
+  revision: z.number(),
+})
+
+describe('busca, edições parciais e envio de arquivo', () => {
+  it('search_workflow devolve as linhas que citam o texto', async () => {
+    const client = await writer()
+    const id = await teamWithDocs(client)
+    const found = await callOk(client, 'search_workflow', { workflowId: id, text: 'docs/' })
+    expect(found.total).toBe(2)
+    expect(
+      listOf(found, 'matches').map((match) => [match.slug, match.field, match.line, match.text]),
+    ).toEqual([
+      ['revisor', 'instructions', 1, 'Leia docs/api.md.'],
+      ['contrato', 'instructions', 2, 'Ver docs/mcp.md'],
+    ])
+    const reader = await connect((await createToken(user, 'read')).token)
+    expect((await callOk(reader, 'search_workflow', { workflowId: id, text: 'nada' })).total).toBe(
+      0,
+    )
+  })
+
+  it('update_agent e update_skill trocam só o trecho e recusam trecho repetido', async () => {
+    const client = await writer()
+    const id = await teamWithDocs(client)
+    await callOk(client, 'update_agent', {
+      workflowId: id,
+      agent: 'revisor',
+      edits: [{ oldText: 'docs/api.md', newText: 'docs/contrato.md' }],
+    })
+    await callOk(client, 'update_skill', {
+      workflowId: id,
+      skill: 'contrato',
+      edits: [
+        { oldText: 'docs/mcp.md', newText: 'docs/servidor.md' },
+        { path: 'references/links.md', oldText: 'b', newText: 'c' },
+      ],
+    })
+    const team = await storedTeam(id)
+    expect(team.agents[0]?.instructions).toBe('Leia docs/contrato.md.\nDepois revise.')
+    expect(team.skills[0]?.instructions).toBe('Passo 1\nVer docs/servidor.md')
+    expect(team.skills[0]?.files[0]?.content).toBe('a\nc')
+
+    const ambiguous = await call(client, 'update_agent', {
+      workflowId: id,
+      agent: 'revisor',
+      edits: [{ oldText: 'e', newText: 'x' }],
+    })
+    expect(ambiguous.isError).toBe(true)
+    expect(ambiguous.text).toContain('edits[0]')
+    expect(ambiguous.text).toContain('Nothing was changed')
+  })
+
+  it('create_file_upload dá um link de uso único que grava o arquivo pelo PUT', async () => {
+    const client = await writer()
+    const id = await teamWithDocs(client)
+    const reply = uploadReplySchema.parse(
+      await callOk(client, 'create_file_upload', {
+        workflowId: id,
+        skill: 'contrato',
+        path: 'references/grande.md',
+      }),
+    )
+    expect(reply.replaces).toBe(false)
+    expect(reply.command).toContain('--data-binary @')
+    expect(reply.uploadUrl.startsWith('http://localhost:3000/api/uploads/agu_')).toBe(true)
+
+    const notText = await putUpload(reply.uploadUrl, new Uint8Array([0xff, 0xfe, 0xfd]))
+    expect(notText.status).toBe(422)
+
+    const content = `# Grande\n${'linha\n'.repeat(20_000)}`
+    const done = await putUpload(reply.uploadUrl, content)
+    expect(done.status).toBe(200)
+    const body = uploadDoneSchema.parse(await done.json())
+    expect(body).toMatchObject({
+      workflowId: id,
+      path: 'references/grande.md',
+      chars: content.length,
+    })
+    const team = await storedTeam(id)
+    expect(
+      team.skills[0]?.files.find((file) => file.path === 'references/grande.md')?.content,
+    ).toBe(content)
+
+    expect((await putUpload(reply.uploadUrl, 'de novo')).status).toBe(404)
+    expect((await putUpload('http://localhost:3000/api/uploads/agu_x', 'x')).status).toBe(404)
+  })
+
+  it('link de envio deixa de valer com o token revogado e não serve a outra conta', async () => {
+    const created = await createToken(user, 'write')
+    const client = await connect(created.token)
+    const id = await teamWithDocs(client)
+    const reply = uploadReplySchema.parse(
+      await callOk(client, 'create_file_upload', {
+        workflowId: id,
+        skill: 'contrato',
+        path: 'references/links.md',
+      }),
+    )
+    expect(reply.replaces).toBe(true)
+    await t.call(`/api/mcp-tokens/${created.id}`, { method: 'DELETE', cookie: user.cookie })
+    expect((await putUpload(reply.uploadUrl, 'novo')).status).toBe(404)
+    expect((await storedTeam(id)).skills[0]?.files[0]?.content).toBe('a\nb')
+
+    const other = await createUser(t, { email: 'outra@agentis.test' })
+    const intruder = await writer(other)
+    const denied = await call(intruder, 'create_file_upload', {
+      workflowId: id,
+      skill: 'contrato',
+      path: 'references/x.md',
+    })
+    expect(denied.isError).toBe(true)
+    expect(denied.text).toContain('Workflow not found')
+
+    const reader = await connect((await createToken(user, 'read')).token)
+    const tools = (await reader.listTools()).tools.map((tool) => tool.name)
+    expect(tools).not.toContain('create_file_upload')
+  })
+})
+
 describe('gestão de workflows pelo MCP', () => {
   it('cria, lista, renomeia, duplica e exclui', async () => {
     const client = await writer()
@@ -762,6 +936,8 @@ describe('segurança', () => {
       workflows: t.services.workflows,
       projects: t.services.projects,
       live: t.services.live,
+      uploads: t.services.mcpUploads,
+      uploadBaseUrl: 'http://localhost:3000/api/uploads/',
       logger: createSilentLogger(),
     }
     let ran = false
@@ -784,6 +960,7 @@ describe('segurança', () => {
       ['get_agent', { agent: 'x' }],
       ['get_skill', { skill: 'x' }],
       ['list_problems', {}],
+      ['search_workflow', { text: 'x' }],
       ['rename_workflow', { name: 'Roubado' }],
       ['duplicate_workflow', {}],
       ['delete_workflow', { confirmName: 'Novo workflow' }],
@@ -799,6 +976,7 @@ describe('segurança', () => {
       ['remove_delegation', { from: 'x', to: 'y' }],
       ['apply_ops', { ops: [{ op: 'create_agent', name: 'Intruso' }] }],
       ['organize_layout', {}],
+      ['create_file_upload', { skill: 'x', path: 'x.md' }],
       ['live_start', { title: 'Intrusa' }],
     ]
     const covered = new Set(tools.map(([name]) => name))

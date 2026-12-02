@@ -152,6 +152,7 @@ Nomes em `snake_case`. Em itens de workflow (`agent`, `skill`, `from`, `to`) val
 | `get_agent`          | Agente completo, com instruções.                                       |
 | `get_skill`          | Skill completa, com arquivos de apoio.                                 |
 | `list_problems`      | Erros, avisos e profundidade da cadeia de delegação.                   |
+| `search_workflow`    | Linhas de agentes e skills (e arquivos de apoio) que citam um texto.   |
 | `list_projects`      | Projetos na ordem do painel, com contagem de workflows.                |
 
 ### Escrita
@@ -159,8 +160,9 @@ Nomes em `snake_case`. Em itens de workflow (`agent`, `skill`, `from`, `to`) val
 | Ferramenta                                                                    | Para quê                                                                    |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `create_workflow`, `rename_workflow`, `duplicate_workflow`, `delete_workflow` | Ciclo de vida do workflow. A exclusão exige `confirmName` com o nome exato. |
-| `create_agent`, `update_agent`, `delete_agent`                                | Agentes.                                                                    |
-| `create_skill`, `update_skill`, `delete_skill`                                | Skills e arquivos de apoio.                                                 |
+| `create_agent`, `update_agent`, `delete_agent`                                | Agentes. `update_agent` troca trechos com `edits`.                          |
+| `create_skill`, `update_skill`, `delete_skill`                                | Skills e arquivos de apoio. `update_skill` troca trechos com `edits`.       |
+| `create_file_upload`                                                          | Link de uso único para enviar um arquivo de apoio do disco com `PUT`.       |
 | `link_skill`, `unlink_skill`                                                  | Dá ou tira acesso de uma skill a um agente.                                 |
 | `add_delegation`, `remove_delegation`                                         | Delegação entre agentes, com `step` opcional (1 a 20).                      |
 | `apply_ops`                                                                   | Lote atômico de até 200 operações: monta um time inteiro numa chamada.      |
@@ -168,6 +170,33 @@ Nomes em `snake_case`. Em itens de workflow (`agent`, `skill`, `from`, `to`) val
 | `create_project`, `update_project`, `move_workflow`                           | Projetos e mover workflows (1 a 100 por vez).                               |
 
 Não existem ferramentas para excluir projeto, restaurar workflow excluído nem mexer na Comunidade: isso é feito no app. Conta, senha e tokens também não são acessíveis pelo MCP.
+
+### Buscar e trocar trechos
+
+`search_workflow` devolve, numa chamada, cada linha que cita um texto: agente ou skill, campo (`name`, `slug`, `description`, `instructions` ou `file`), caminho do arquivo e número da linha. Não diferencia maiúsculas, a menos que `caseSensitive` seja `true`.
+
+Para mudar uma linha sem reenviar a instrução inteira, `update_agent` e `update_skill` aceitam `edits`: cada item `{ oldText, newText }` troca um trecho que precisa aparecer uma única vez. O alvo padrão é `instructions`; `field: "description"` muda a descrição e, na skill, `path` muda um arquivo de apoio. As edições rodam em ordem e são tudo ou nada.
+
+```json
+{
+  "workflowId": "...",
+  "skill": "contrato",
+  "edits": [
+    { "oldText": "docs/api.md", "newText": "docs/contrato.md" },
+    { "path": "references/links.md", "oldText": "GET /a", "newText": "GET /b" }
+  ]
+}
+```
+
+### Enviar arquivo grande do disco
+
+`create_file_upload` (`workflowId`, `skill`, `path`) devolve um link e o comando pronto. A IA envia o arquivo direto do disco, sem passar o conteúdo pela conversa:
+
+```bash
+curl -sS --fail-with-body -X PUT --data-binary @references/api.md 'https://agentis.blackred.com.br/api/uploads/agu_...'
+```
+
+O link vale uma vez, por 15 minutos, e só enquanto o token que o criou estiver ativo. O arquivo precisa ser texto UTF-8 de até 200 mil caracteres; se o caminho já existe, o conteúdo é trocado. A resposta traz a nova `revision`.
 
 ### `apply_ops`
 
@@ -219,6 +248,8 @@ A página **Ao vivo** do app mostra em tempo real o trabalho da IA: a constelaç
 | `live_report` | Relata um agente (`agent`, `status`, `task`, `progress` de 0 a 100) ou deixa uma nota (`note`). |
 | `live_finish` | Fecha com `done`, `failed` ou `cancelled` e um resumo.                                          |
 
+Quando a execução vem de um workflow, cada agente aparece no lugar em que você o deixou no canvas, ligado aos sub-agentes por curvas. A câmera acompanha o trabalho: aproxima de quem foi acionado, abre o enquadramento quando vários agentes trabalham ao mesmo tempo e mostra o time inteiro quando ninguém está ativo ou a execução termina.
+
 Você não precisa pedir: a skill `/agentis:<workflow>` já orienta a IA a narrar o trabalho. Em outros pedidos, diga "acompanhe na sala Ao vivo". Para ver como fica sem rodar nada, use **Ver uma simulação** na própria página. As execuções ficam só na memória do servidor e somem depois de 24 h sem atividade.
 
 ## Edição ao vivo
@@ -243,5 +274,5 @@ Falha de ferramenta volta como resultado com `isError: true` e um texto que diz 
 ## Segurança
 
 - O dono vem só do token, nunca de argumento. Workflow de outro usuário responde "não encontrado".
-- Instruções, descrições e arquivos são dados: nada é executado nem buscado pelo servidor.
+- Instruções, descrições e arquivos são dados: nada é executado nem buscado pelo servidor. O envio de arquivo é sempre a IA mandando para o Agentis; o servidor não baixa nada de URL.
 - Revogue tokens que não usa mais.

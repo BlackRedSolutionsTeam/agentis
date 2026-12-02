@@ -114,15 +114,16 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 
 ### Leitura (escopo `read`)
 
-| Ferramenta           | Entrada                                                                              | Saída                                                                                                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_workflows`     | `query?`, `sort?`, `order?`, `limit?` ≤ 50, `offset?`, `projectId?` (id ou `"none"`) | `{ items: [{ id, name, description, counts, revision, updatedAt, lastEditSource, project: { id, name } \| null, community }], total }`                                                                    |
-| `get_workflow`       | `workflowId`                                                                         | Metadados, `project`, `community`, contagens e resumo de problemas                                                                                                                                        |
-| `get_workflow_graph` | `workflowId`, `include?: ["instructions","positions"]`                               | `{ name, revision, agents: [{ id, slug, name, role, description, model, color, icon, tools, skills, delegatesTo, delegateSteps?, calledBy }], skills: [{ id, slug, name, description, files, usedBy }] }` |
-| `get_agent`          | `workflowId`, `agent`                                                                | Agente completo, com instruções                                                                                                                                                                           |
-| `get_skill`          | `workflowId`, `skill`                                                                | Skill completa; arquivos de apoio com conteúdo até cerca de 100 mil caracteres                                                                                                                            |
-| `list_problems`      | `workflowId`                                                                         | `{ errors, warnings, issues, omitted, revision, delegationDepth: { maxChain, longestChain, cycles } }`                                                                                                    |
-| `list_projects`      |                                                                                      | `{ items: [{ id, name, color, workflowCount }], unassignedCount }` na ordem do painel                                                                                                                     |
+| Ferramenta           | Entrada                                                                              | Saída                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_workflows`     | `query?`, `sort?`, `order?`, `limit?` ≤ 50, `offset?`, `projectId?` (id ou `"none"`) | `{ items: [{ id, name, description, counts, revision, updatedAt, lastEditSource, project: { id, name } \| null, community }], total }`                                                                                       |
+| `get_workflow`       | `workflowId`                                                                         | Metadados, `project`, `community`, contagens e resumo de problemas                                                                                                                                                           |
+| `get_workflow_graph` | `workflowId`, `include?: ["instructions","positions"]`                               | `{ name, revision, agents: [{ id, slug, name, role, description, model, color, icon, tools, skills, delegatesTo, delegateSteps?, calledBy }], skills: [{ id, slug, name, description, files, usedBy }] }`                    |
+| `get_agent`          | `workflowId`, `agent`                                                                | Agente completo, com instruções                                                                                                                                                                                              |
+| `get_skill`          | `workflowId`, `skill`                                                                | Skill completa; arquivos de apoio com conteúdo até cerca de 100 mil caracteres                                                                                                                                               |
+| `search_workflow`    | `workflowId`, `text` (1 a 200), `caseSensitive?`, `limit?` ≤ 500 (padrão 100)        | `{ revision, total, truncated, matches: [{ kind, id, slug, name, field, path?, line, text }] }`; `field` é `name`, `slug`, `description`, `instructions` ou `file`; `text` é a linha (até 240 caracteres em volta do trecho) |
+| `list_problems`      | `workflowId`                                                                         | `{ errors, warnings, issues, omitted, revision, delegationDepth: { maxChain, longestChain, cycles } }`                                                                                                                       |
+| `list_projects`      |                                                                                      | `{ items: [{ id, name, color, workflowCount }], unassignedCount }` na ordem do painel                                                                                                                                        |
 
 `community` segue o `WorkflowSummary` da API: `null`, `{ kind: "source", listingId, shared }` ou `{ kind: "copy", listingId, following }`. Não há ferramentas de comunidade (compartilhar, importar e desvincular são pela tela). `lastEditSource` também pode ser `community`.
 
@@ -130,27 +131,40 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 
 ### Escrita (escopo `write`)
 
-| Ferramenta                                     | Entrada                                                                             | Saída                                                              |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `create_workflow`                              | `name`, `description?`, `projectId?`                                                | `{ workflow }`                                                     |
-| `rename_workflow`                              | `workflowId`, `name?`, `description?`, `expectedRevision?`                          | `{ workflow }`                                                     |
-| `duplicate_workflow`                           | `workflowId`, `name?`, `projectId?`                                                 | `{ workflow }`                                                     |
-| `delete_workflow`                              | `workflowId`, `confirmName` (nome exato)                                            | `{ deleted, restorableUntil }`                                     |
-| `create_agent`, `update_agent`, `delete_agent` | campos do agente; `agent` + `set`; `agent`                                          | `{ agent?, revision, notes }`                                      |
-| `create_skill`, `update_skill`, `delete_skill` | campos da skill + `files?`; `skill` + `set?`/`upsertFiles?`/`removeFiles?`; `skill` | `{ skill?, revision, notes }`                                      |
-| `link_skill`, `unlink_skill`                   | `workflowId`, `agent`, `skill`                                                      | `{ revision, notes }`                                              |
-| `add_delegation`, `remove_delegation`          | `workflowId`, `from`, `to`, `step?` (só add: 1 a 20 ou `null`)                      | `{ revision, notes, warnings }`                                    |
-| `apply_ops`                                    | `workflowId`, `ops[]` ≤ 200, `expectedRevision?`, `autoLayout?` (padrão `true`)     | `{ revision, applied, created, notes, counts, problems, laidOut }` |
-| `organize_layout`                              | `workflowId`, `scope?: "unplaced" \| "all"`                                         | `{ revision, moved }`                                              |
-| `create_project`                               | `name`, `color?`                                                                    | `{ project }`                                                      |
-| `update_project`                               | `projectId`, `name?`, `color?`, `after?` (id ou `null` = primeiro)                  | `{ project }`                                                      |
-| `move_workflow`                                | `workflowIds[]` (1 a 100), `projectId` ou `null` (sem projeto)                      | `{ moved }`                                                        |
+| Ferramenta                                     | Entrada                                                                                      | Saída                                                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `create_workflow`                              | `name`, `description?`, `projectId?`                                                         | `{ workflow }`                                                                                    |
+| `rename_workflow`                              | `workflowId`, `name?`, `description?`, `expectedRevision?`                                   | `{ workflow }`                                                                                    |
+| `duplicate_workflow`                           | `workflowId`, `name?`, `projectId?`                                                          | `{ workflow }`                                                                                    |
+| `delete_workflow`                              | `workflowId`, `confirmName` (nome exato)                                                     | `{ deleted, restorableUntil }`                                                                    |
+| `create_agent`, `update_agent`, `delete_agent` | campos do agente; `agent` + `set?`/`edits?`; `agent`                                         | `{ agent?, revision, notes }`                                                                     |
+| `create_skill`, `update_skill`, `delete_skill` | campos da skill + `files?`; `skill` + `set?`/`upsertFiles?`/`removeFiles?`/`edits?`; `skill` | `{ skill?, revision, notes }`                                                                     |
+| `create_file_upload`                           | `workflowId`, `skill`, `path`                                                                | `{ uploadUrl, method: "PUT", command, expiresAt, maxChars, skill: { id, slug }, path, replaces }` |
+| `link_skill`, `unlink_skill`                   | `workflowId`, `agent`, `skill`                                                               | `{ revision, notes }`                                                                             |
+| `add_delegation`, `remove_delegation`          | `workflowId`, `from`, `to`, `step?` (só add: 1 a 20 ou `null`)                               | `{ revision, notes, warnings }`                                                                   |
+| `apply_ops`                                    | `workflowId`, `ops[]` ≤ 200, `expectedRevision?`, `autoLayout?` (padrão `true`)              | `{ revision, applied, created, notes, counts, problems, laidOut }`                                |
+| `organize_layout`                              | `workflowId`, `scope?: "unplaced" \| "all"`                                                  | `{ revision, moved }`                                                                             |
+| `create_project`                               | `name`, `color?`                                                                             | `{ project }`                                                                                     |
+| `update_project`                               | `projectId`, `name?`, `color?`, `after?` (id ou `null` = primeiro)                           | `{ project }`                                                                                     |
+| `move_workflow`                                | `workflowIds[]` (1 a 100), `projectId` ou `null` (sem projeto)                               | `{ moved }`                                                                                       |
 
 `update_workflow` (operação do `apply_ops`) aceita `set.exportOptions` parcial; só `maxDepth` (2 a 10, padrão 5) tem efeito, no aviso `delegation-cut`. Valor fora da faixa é erro.
 
 Projetos (RN-43 a RN-47): `create_workflow` e `duplicate_workflow` aceitam `projectId` (duplicar sem ele mantém o projeto do original). `move_workflow` é tudo ou nada e não muda `revision`, `updatedAt` nem o documento. Não há ferramenta para excluir projeto: isso fica com a pessoa, no app. Antes de criar um workflow, se o usuário citar um cliente ou tema, o guia manda listar os projetos (`list_projects`) e perguntar ou usar o projeto.
 
 `delete_workflow` marca o workflow como excluído; o app o restaura em até 1 hora (não há restauração pelo MCP). Repetir uma ligação ou delegação que já existe é um no-op com nota; auto-delegação é recusada; ciclo é permitido e volta em `warnings`.
+
+### Edições parciais (`edits`)
+
+`update_agent` e `update_skill` (ferramentas e operações do `apply_ops`) aceitam `edits` (até 50): `{ oldText, newText, field? }` no agente e `{ oldText, newText, field?, path? }` na skill. `field` é `instructions` (padrão) ou `description`; `path` aponta um arquivo de apoio da skill e vale no lugar de `field`. `oldText` precisa aparecer exatamente uma vez no alvo, senão a operação falha com `edit-not-found` ou `edit-ambiguous` (`edits[i]: "oldText" occurs 2 times ...`) e nada é gravado. As edições rodam em ordem, depois de `set` (e, na skill, de `removeFiles` e `upsertFiles`). Regra pura em `packages/core/src/commands/textEdits.ts`.
+
+### Busca (`search_workflow`)
+
+Procura o texto linha a linha (não atravessa quebra de linha) em nome, slug, descrição e instruções de agentes e skills e nos arquivos de apoio. Sem distinção de maiúsculas por padrão. `total` conta todas as linhas; `truncated` diz se o `limit` cortou. Regra pura em `packages/core/src/searchWorkspace.ts`.
+
+### Envio de arquivo do disco (`create_file_upload`)
+
+A ferramenta confere workflow (dono, cópia vinculada), skill, caminho e o limite de 20 arquivos, grava um bilhete em `mcp_uploads` e devolve `uploadUrl` (`<MCP_PUBLIC_URL sem /mcp>/uploads/agu_...`) e o comando `curl` pronto. A IA roda o `PUT` com o arquivo cru no corpo (`PUT /api/uploads/:secret`, ver `docs/api.md`). O bilhete vale uma vez, por 15 minutos, só com o token de escrita que o criou ainda ativo, e no máximo 50 abertos por token. A gravação passa por `applyOps` (`update_skill` com `upsertFiles`) em `mutateWorkflow`, com `source: "mcp"`, então aparece ao vivo no canvas. Não há `fromUrl`: o servidor nunca baixa conteúdo de URL (SSRF).
 
 ### `apply_ops`: um fluxo inteiro numa chamada
 
@@ -221,6 +235,7 @@ A página **Ao vivo** do app (`/app/ao-vivo`) mostra em tempo real o trabalho qu
 | `live_finish` | `runId`, `status` (`done`, `failed`, `cancelled`), `summary?`                                                                 | o mesmo formato                                                |
 
 - Com `workflowId`, a execução já nasce com o time do workflow (slugs, cores, ícones, papéis e delegações) e `live_report` só aceita agentes desse time (erro com os slugs válidos). Sem `workflowId`, cada agente relatado entra na hora.
+- Cada agente da execução leva `position` (a posição do nó no canvas, `null` em agente que entrou na hora). Com todas as posições, a página monta o palco no desenho do usuário (escala 0,55, centro do card) e move a câmera para enquadrar os agentes `working` ou `waiting`; sem nenhum ativo, enquadra o time todo. Faltando alguma posição, usa colunas por profundidade de delegação. Código em `apps/web/src/features/live/stageLayout.ts` (`worldLayout`, `cameraFor`).
 - O `SKILL.md` de cada workflow (`/agentis:<nome>`) traz a seção "Painel ao vivo", que pede à IA para abrir, relatar e concluir a execução com o `workflowId` do time. Se as ferramentas não existirem ou falharem, a IA segue o trabalho sem elas.
 - Regras e limites em RN-54. Código: `packages/core/src/live` (regras puras), `apps/api/src/live` (hub em memória, demonstração, rotas e SSE), `apps/api/src/mcp/tools/live.ts` e `apps/web/src/features/live`.
 

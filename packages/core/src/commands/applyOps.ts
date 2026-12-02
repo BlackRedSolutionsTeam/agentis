@@ -1,5 +1,12 @@
 import type { DomainError, DomainErrorCode } from '../errors'
-import { MAX_OPS_PER_BATCH, type Op, type SkillFileInput } from './opSchema'
+import {
+  MAX_OPS_PER_BATCH,
+  type AgentEditInput,
+  type Op,
+  type SkillEditInput,
+  type SkillFileInput,
+} from './opSchema'
+import { replaceOnce } from './textEdits'
 import {
   addAgent,
   addSkill,
@@ -152,16 +159,49 @@ function createAgent(state: State, op: Extract<Op, { op: 'create_agent' }>): Fai
   return null
 }
 
+function editFailure(index: number, message: string, code: string): Failure {
+  return { code, message: `edits[${index}]: ${message}`, field: `edits.${index}` }
+}
+
+function applyAgentEdits(
+  ws: Workspace,
+  agentId: Id,
+  edits: readonly AgentEditInput[],
+): Result<Workspace, Failure> {
+  let next = ws
+  for (const [index, edit] of edits.entries()) {
+    const agent = next.agents.find((item) => item.id === agentId)
+    if (agent === undefined) return err(editFailure(index, 'Agent not found.', 'not-found'))
+    const field = edit.field ?? 'instructions'
+    const replaced = replaceOnce(agent[field], edit, `the agent ${field}`)
+    if (!replaced.ok) return err(editFailure(index, replaced.error.message, replaced.error.code))
+    const updated = updateAgent(next, agentId, { [field]: replaced.value })
+    if (!updated.ok) {
+      const failure = failFromDomain(updated.error)
+      return err(editFailure(index, failure.message, failure.code))
+    }
+    next = updated.value
+  }
+  return ok(next)
+}
+
 function updateAgentOp(state: State, op: Extract<Op, { op: 'update_agent' }>): Failure | null {
   const resolved = agentRef(state, op.agent)
   if (!resolved.ok) return refProblem(resolved)
-  const patch: AgentPatch = op.set
-  if (!hasValues(patch)) {
-    return { code: 'empty-update', message: 'The "set" object has no fields to change.' }
+  const patch: AgentPatch = op.set ?? {}
+  const edits = op.edits ?? []
+  if (!hasValues(patch) && edits.length === 0) {
+    return { code: 'empty-update', message: 'Nothing to change: pass "set" or "edits".' }
   }
-  const updated = updateAgent(state.ws, resolved.item.id, patch)
-  if (!updated.ok) return failFromDomain(updated.error)
-  state.ws = updated.value
+  let next = state.ws
+  if (hasValues(patch)) {
+    const updated = updateAgent(next, resolved.item.id, patch)
+    if (!updated.ok) return failFromDomain(updated.error)
+    next = updated.value
+  }
+  const edited = applyAgentEdits(next, resolved.item.id, edits)
+  if (!edited.ok) return edited.error
+  state.ws = edited.value
   if (patch.position !== undefined) state.autoPlace.delete(resolved.item.id)
   return null
 }
@@ -249,15 +289,71 @@ function removeFilesByPath(
   return ok(next)
 }
 
+function editSkillTarget(
+  ws: Workspace,
+  skillId: Id,
+  edit: SkillEditInput,
+  index: number,
+): Result<Workspace, Failure> {
+  const skill = ws.skills.find((item) => item.id === skillId)
+  if (skill === undefined) return err(editFailure(index, 'Skill not found.', 'not-found'))
+  if (edit.path !== undefined) {
+    const wanted = edit.path.toLowerCase()
+    const file = skill.files.find((item) => item.path.toLowerCase() === wanted)
+    if (file === undefined) {
+      return err({
+        ...editFailure(
+          index,
+          `The skill has no supporting file at "${edit.path}".`,
+          'file-not-found',
+        ),
+        candidates: skill.files.map((item) => item.path),
+      })
+    }
+    const replaced = replaceOnce(file.content, edit, `"${file.path}"`)
+    if (!replaced.ok) return err(editFailure(index, replaced.error.message, replaced.error.code))
+    const updated = updateSkillFile(ws, skillId, file.id, { content: replaced.value })
+    if (!updated.ok) {
+      const failure = failFromDomain(updated.error)
+      return err(editFailure(index, failure.message, failure.code))
+    }
+    return ok(updated.value)
+  }
+  const field = edit.field ?? 'instructions'
+  const replaced = replaceOnce(skill[field], edit, `the skill ${field}`)
+  if (!replaced.ok) return err(editFailure(index, replaced.error.message, replaced.error.code))
+  const updated = updateSkill(ws, skillId, { [field]: replaced.value })
+  if (!updated.ok) {
+    const failure = failFromDomain(updated.error)
+    return err(editFailure(index, failure.message, failure.code))
+  }
+  return ok(updated.value)
+}
+
+function applySkillEdits(
+  ws: Workspace,
+  skillId: Id,
+  edits: readonly SkillEditInput[],
+): Result<Workspace, Failure> {
+  let next = ws
+  for (const [index, edit] of edits.entries()) {
+    const edited = editSkillTarget(next, skillId, edit, index)
+    if (!edited.ok) return edited
+    next = edited.value
+  }
+  return ok(next)
+}
+
 function updateSkillOp(state: State, op: Extract<Op, { op: 'update_skill' }>): Failure | null {
   const resolved = skillRef(state, op.skill)
   if (!resolved.ok) return refProblem(resolved)
   const patch: SkillPatch = op.set ?? {}
+  const edits = op.edits ?? []
   const hasFileChanges = (op.upsertFiles?.length ?? 0) + (op.removeFiles?.length ?? 0) > 0
-  if (!hasValues(patch) && !hasFileChanges) {
+  if (!hasValues(patch) && !hasFileChanges && edits.length === 0) {
     return {
       code: 'empty-update',
-      message: 'Nothing to change: pass "set", "upsertFiles" or "removeFiles".',
+      message: 'Nothing to change: pass "set", "upsertFiles", "removeFiles" or "edits".',
     }
   }
   const skillId = resolved.item.id
@@ -271,7 +367,9 @@ function updateSkillOp(state: State, op: Extract<Op, { op: 'update_skill' }>): F
   }
   const withFiles = applyFiles(next, skillId, op.upsertFiles ?? [])
   if (!withFiles.ok) return failFromDomain(withFiles.error)
-  state.ws = withFiles.value
+  const edited = applySkillEdits(withFiles.value, skillId, edits)
+  if (!edited.ok) return edited.error
+  state.ws = edited.value
   if (patch.position !== undefined) state.autoPlace.delete(skillId)
   return null
 }

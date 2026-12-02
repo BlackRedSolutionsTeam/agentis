@@ -1,10 +1,13 @@
 import {
+  MAX_EDITS_PER_OP,
   MAX_OPS_PER_BATCH,
+  agentEditSchema,
   agentPatchSchema,
   delegationStepSchema,
   opSchema,
   organizeAll,
   placeNodes,
+  skillEditSchema,
   skillFileSchema,
   skillPatchSchema,
   unplacedNodeIds,
@@ -81,11 +84,12 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     {
       title: 'Update agent',
       description:
-        'Change fields of an agent. "agent" is the id, slug or exact name. "set" holds only the fields to change (name, slug, description, instructions, model, color, icon, tools, position). Example: {"workflowId":"...","agent":"reviewer","set":{"model":"opus","tools":["Read","Grep"]}}.',
+        'Change fields of an agent. "agent" is the id, slug or exact name. "set" holds only the fields to change (name, slug, description, instructions, model, color, icon, tools, position). To change part of a long text, use "edits" instead of resending it: each {oldText, newText, field?} replaces oldText, which must occur exactly once, in "instructions" (default) or "description"; edits run in order after "set", all or nothing. Example: {"workflowId":"...","agent":"reviewer","set":{"model":"opus"},"edits":[{"oldText":"docs/api.md","newText":"docs/contract.md"}]}.',
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         agent: REF,
-        set: agentPatchSchema,
+        set: agentPatchSchema.optional(),
+        edits: z.array(agentEditSchema).max(MAX_EDITS_PER_OP).optional(),
         expectedRevision: expectedRevisionSchema,
       }),
       outputSchema: revisionOnly,
@@ -97,7 +101,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
         'update_agent',
         { access: 'write', workflowId: args.workflowId },
         async () => {
-          const op: Op = { op: 'update_agent', agent: args.agent, set: args.set }
+          const op: Op = { op: 'update_agent', agent: args.agent, set: args.set, edits: args.edits }
           const outcome = await mutateWithOps(context, {
             workflowId: args.workflowId,
             expectedRevision: args.expectedRevision,
@@ -183,13 +187,14 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     {
       title: 'Update skill',
       description:
-        'Change a skill. "set" holds fields to change (name, slug, description, instructions, position). "upsertFiles" adds supporting files or overwrites the ones with the same path; "removeFiles" lists paths to delete. Example: {"workflowId":"...","skill":"code-review","upsertFiles":[{"path":"references/api.md","content":"..."}],"removeFiles":["old.md"]}.',
+        'Change a skill. "set" holds fields to change (name, slug, description, instructions, position). "upsertFiles" adds supporting files or overwrites the ones with the same path; "removeFiles" lists paths to delete. To change part of a long text, use "edits": each {oldText, newText, field?, path?} replaces oldText, which must occur exactly once, in "instructions" (the SKILL.md body, default), "description" or the supporting file at "path"; edits run in order after the other changes, all or nothing. For a large file on disk, use create_file_upload instead of "upsertFiles". Example: {"workflowId":"...","skill":"code-review","edits":[{"oldText":"Step 2","newText":"Step 2\\nStep 3"},{"path":"references/api.md","oldText":"GET /a","newText":"GET /b"}],"removeFiles":["old.md"]}.',
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         skill: REF,
         set: skillPatchSchema.optional(),
         upsertFiles: z.array(skillFileSchema).max(20).optional(),
         removeFiles: z.array(z.string()).max(20).optional(),
+        edits: z.array(skillEditSchema).max(MAX_EDITS_PER_OP).optional(),
         expectedRevision: expectedRevisionSchema,
       }),
       outputSchema: revisionOnly,
@@ -207,6 +212,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
             set: args.set,
             upsertFiles: args.upsertFiles,
             removeFiles: args.removeFiles,
+            edits: args.edits,
           }
           const outcome = await mutateWithOps(context, {
             workflowId: args.workflowId,

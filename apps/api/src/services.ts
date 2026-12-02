@@ -6,6 +6,7 @@ import { createLiveHub, type LiveHub } from './live/hub'
 import type { Logger } from './logger'
 import type { Mailer } from './mail/mailer'
 import { createMcpTokenService, type McpTokenService } from './mcp-tokens/service'
+import { createMcpUploadService, type McpUploadService } from './mcp-uploads/service'
 import { createProjectService, type ProjectService } from './projects/service'
 import {
   allowAllRateLimiter,
@@ -42,6 +43,7 @@ export interface Services {
   projects: ProjectService
   community: CommunityService
   mcpTokens: McpTokenService
+  mcpUploads: McpUploadService
 }
 
 export function createServices(deps: AppDeps): Services {
@@ -64,5 +66,6 @@ export function createServices(deps: AppDeps): Services {
     projects: createProjectService({ db: deps.db }),
     community: createCommunityService({ db: deps.db, workflows }),
     mcpTokens: createMcpTokenService(deps.db),
+    mcpUploads: createMcpUploadService({ db: deps.db, workflows }),
   }
 }

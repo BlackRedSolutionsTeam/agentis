@@ -203,7 +203,7 @@ Execuções narradas pela IA (ferramentas MCP `live_*`, ver `docs/mcp.md`) e lid
 
 ### `GET /api/live`
 
-`200 { runs: LiveRun[] }`, da mais nova para a mais antiga. `LiveRun`: `id`, `title`, `goal`, `workflowId`, `clientName`, `demo`, `status` (`running`, `done`, `failed`, `cancelled`), `summary`, `startedAt`, `updatedAt`, `finishedAt`, `agents[]` (`key`, `name`, `color`, `icon`, `role`, `status`, `task`, `progress`, `startedAt`, `updatedAt`, `finishedAt`), `edges[]` (`from`, `to`) e `entries[]` (`id`, `at`, `kind`: `run_started`, `agent`, `note` ou `run_finished`, `agent`, `status`, `text`).
+`200 { runs: LiveRun[] }`, da mais nova para a mais antiga. `LiveRun`: `id`, `title`, `goal`, `workflowId`, `clientName`, `demo`, `status` (`running`, `done`, `failed`, `cancelled`), `summary`, `startedAt`, `updatedAt`, `finishedAt`, `agents[]` (`key`, `name`, `color`, `icon`, `role`, `status`, `task`, `progress`, `startedAt`, `updatedAt`, `finishedAt`, `position`: `{ x, y }` do canvas ou `null`), `edges[]` (`from`, `to`) e `entries[]` (`id`, `at`, `kind`: `run_started`, `agent`, `note` ou `run_finished`, `agent`, `status`, `text`).
 
 ### `GET /api/live/events` (SSE)
 
@@ -302,6 +302,15 @@ Formato: `agt_` + 43 caracteres base64url (32 bytes aleatórios). Uso: `Authoriz
 - O usuário vem sempre de `c.var.mcp.userId`, nunca de argumento de ferramenta.
 - Escrita de workflow pelo MCP usa `services.workflows.mutateWorkflow(userId, id, expectedRevision, fn, { source: 'mcp', clientName })`, que roda numa transação com `select ... for update`, confere a revisão, valida o documento inteiro, atualiza contagens e miniatura e publica o evento SSE depois do commit. `fn` recebe o `Workspace` e devolve `Result<Workspace, E>` (as funções puras do `packages/core`).
 
+### Envio de arquivo pelo MCP
+
+`PUT /api/uploads/:secret` recebe o arquivo cru no corpo (qualquer `Content-Type`), sem sessão, sem `Bearer` e sem conferir `Origin`: o segredo `agu_` + 43 caracteres base64url, criado pela ferramenta `create_file_upload`, é a credencial. No banco fica só o `sha256`. O log de requisições grava o caminho como `/api/uploads/:secret`.
+
+- Corpo até 800 KB (413), texto UTF-8 não vazio de até 200 mil caracteres (422 `validation_failed`, sem gastar o link).
+- O link é marcado como usado num `UPDATE ... RETURNING` atômico, só se não venceu (15 min), não foi usado e o token MCP que o criou continua ativo e com escopo `write`. Fora disso: 404 `not_found`.
+- Grava como `update_skill` com `upsertFiles` em `mutateWorkflow` (`source: "mcp"`, `clientName` do `User-Agent`), sem `expectedRevision`. Skill apagada ou limite do documento: 422 `validation_failed`; cópia vinculada: 409 `workflow_linked`.
+- 200 `{ "workflowId", "skillId", "path", "chars", "revision" }`, com `Cache-Control: no-store`.
+
 ## Limites de uso
 
 | Alvo                                                              | Chave           | Limite                                                                      |
@@ -321,6 +330,7 @@ Formato: `agt_` + 43 caracteres base64url (32 bytes aleatórios). Uso: `Authoriz
 | `POST /api/projects` e `POST /api/projects/:id/restore` (somados) | usuário         | 60 por hora                                                                 |
 | `POST /api/community/:listingId/import`                           | usuário         | 30 por hora                                                                 |
 | MCP                                                               | token / usuário | 120 / 300 por minuto                                                        |
+| `PUT /api/uploads/:secret`                                        | IP              | 60 por minuto; 50 links abertos por token                                   |
 
 Renomear, reordenar e excluir projeto e mover workflow entram só no limite geral da API logada; o lote de `POST /api/workflows/move` (até 100 ids) conta como um pedido. Os limites de projetos são travas contra abuso, não limites de produto.
 
@@ -359,8 +369,9 @@ Seed: usuário `demo@agentis.test` com senha `agentis-demo` (e-mail já verifica
 - `projects`: `id uuid` (uuidv7), `owner_id` com cascade, `name`, `name_key` (nome sem acento e em minúsculas, para a unicidade), `color`, `position double precision`, `created_at`, `updated_at`, `deleted_at`. Índice único parcial `(owner_id, name_key)` e índice `(owner_id, position)`, ambos com `deleted_at is null`.
 - `workflows.project_id`: `uuid` nulo com FK para `projects.id` `on delete set null` e índice parcial `(owner_id, project_id)`. O banco não garante que projeto e workflow são do mesmo dono; o serviço confere em toda escrita.
 - `mcp_tokens`: `token_hash` único, `token_prefix`, `scope`, `expires_at`, `last_used_at`, `last_used_client`, `revoked_at`, com cascade no usuário.
+- `mcp_uploads`: bilhetes de envio de arquivo pelo MCP (`user_id`, `token_id` e `workflow_id` com cascade, `skill_id`, `path`, `secret_hash` único, `expires_at`, `used_at`). Vencidos são apagados quando o usuário cria outro.
 - `rate_limits`: contador por chave e janela (upsert atômico).
-- Migrations: `apps/api/drizzle/0000_initial.sql` e `0001_projects.sql` (tabela `projects` e coluna `workflows.project_id`).
+- Migrations: `apps/api/drizzle/0000_initial.sql`, `0001_projects.sql` (tabela `projects` e coluna `workflows.project_id`), `0002_community.sql` e `0003_mcp_uploads.sql`.
 
 ## Decisões que divergem dos planos
 

@@ -6,6 +6,7 @@ import type { Logger } from '../logger'
 import { allowedMcpHosts, allowedWebOrigins, type Env } from '../env'
 import { mcpBearerAuth } from '../mcp-tokens/bearer'
 import type { McpTokenService } from '../mcp-tokens/service'
+import type { McpUploadService } from '../mcp-uploads/service'
 import { sizeLimit } from '../security/guards'
 import type { ProjectService } from '../projects/service'
 import type { RateLimiter } from '../security/rateLimit'
@@ -22,6 +23,7 @@ export interface McpRouteDeps {
   logger: Logger
   limiter: RateLimiter
   mcpTokens: McpTokenService
+  mcpUploads: McpUploadService
   workflows: WorkflowService
   projects: ProjectService
   live: LiveHub
@@ -51,6 +53,8 @@ export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
       workflows: deps.workflows,
       projects: deps.projects,
       live: deps.live,
+      uploads: deps.mcpUploads,
+      uploadBaseUrl: new URL('uploads/', deps.env.MCP_PUBLIC_URL.replace(/\/+$/, '')).href,
       logger: deps.logger,
     }
     const handler = createMcpHandler(() => createAgentisMcpServer(mcpContext), {
