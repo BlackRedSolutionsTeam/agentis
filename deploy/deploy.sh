@@ -10,6 +10,12 @@ NGINX_ENABLED="${AGENTIS_NGINX_ENABLED:-/etc/nginx/sites-enabled}"
 ROOT="$(git rev-parse --show-toplevel)"
 
 cd "$ROOT"
+for vhost in app.agentis.blackred.com.br agentis.blackred.com.br; do
+  if ! ssh "$HOST" "sudo test -f /etc/letsencrypt/live/$vhost/fullchain.pem"; then
+    echo "Falta o certificado de $vhost no servidor: crie o DNS e rode 'sudo certbot certonly --webroot -w /var/www/html -d $vhost'" >&2
+    exit 1
+  fi
+done
 npm run build -w @agentis/web
 npm run build -w @agentis/site
 
