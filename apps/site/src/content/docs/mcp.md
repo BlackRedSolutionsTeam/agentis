@@ -250,6 +250,10 @@ A página **Ao vivo** do app mostra em tempo real o trabalho da IA: a constelaç
 
 Quando a execução vem de um workflow, cada agente aparece no lugar em que você o deixou no canvas, ligado aos sub-agentes por curvas. A câmera acompanha o trabalho: aproxima de quem foi acionado, abre o enquadramento quando vários agentes trabalham ao mesmo tempo e mostra o time inteiro quando ninguém está ativo ou a execução termina.
 
+### Linha do tempo
+
+Quando a execução termina (concluída, com falha ou cancelada), a página mostra abaixo dos cartões a seção **Linha do tempo**: uma barra por agente no eixo de tempo da execução, agrupadas por etapa do orquestrador, com o total de cada etapa. Cada barra traz início, fim, duração e, em faixa listrada, quanto o agente esperou a etapa anterior terminar. O **caminho crítico** (o agente mais demorado de cada etapa, em sequência) fica destacado em amarelo, com a soma dos tempos no topo. Quando a IA informa `metrics` (`durationMs`, `tokensIn`, `tokensOut`, `toolCalls`) ao relatar um agente, a seção mostra tokens e chamadas de ferramenta por agente e o total da execução. Agente sem horário de início ou de fim aparece como "sem tempo registrado". Cada barra tem rótulo para leitor de tela e recebe foco pelo teclado; no celular o eixo mostra menos marcas.
+
 Você não precisa pedir: a skill `/agentis:<workflow>` já orienta a IA a narrar o trabalho. Em outros pedidos, diga "acompanhe na sala Ao vivo". Para ver como fica sem rodar nada, use **Ver uma simulação** na própria página. As execuções ficam só na memória do servidor e somem depois de 24 h sem atividade.
 
 ## Edição ao vivo
