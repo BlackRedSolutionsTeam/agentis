@@ -6,11 +6,46 @@ type DemoStep = { at: number; report: LiveReport } | { at: number; finish: LiveF
 
 export const DEMO_TEAM: LiveTeam = {
   agents: [
-    { key: 'maestro', name: 'Maestro', color: 'cyan', icon: 'compass', role: 'orchestrator' },
-    { key: 'pesquisa', name: 'Pesquisa', color: 'blue', icon: 'search', role: 'subagent' },
-    { key: 'redacao', name: 'Redação', color: 'pink', icon: 'pen-tool', role: 'subagent' },
-    { key: 'dev', name: 'Dev Front', color: 'green', icon: 'code', role: 'subagent' },
-    { key: 'revisor', name: 'Revisor', color: 'yellow', icon: 'shield-check', role: 'subagent' },
+    {
+      key: 'maestro',
+      name: 'Maestro',
+      color: 'cyan',
+      icon: 'compass',
+      role: 'orchestrator',
+      position: { x: 0, y: 330 },
+    },
+    {
+      key: 'pesquisa',
+      name: 'Pesquisa',
+      color: 'blue',
+      icon: 'search',
+      role: 'subagent',
+      position: { x: 480, y: 0 },
+    },
+    {
+      key: 'redacao',
+      name: 'Redação',
+      color: 'pink',
+      icon: 'pen-tool',
+      role: 'subagent',
+      position: { x: 480, y: 220 },
+    },
+    {
+      key: 'dev',
+      name: 'Dev Front',
+      color: 'green',
+      icon: 'code',
+      role: 'subagent',
+      position: { x: 480, y: 440 },
+    },
+    {
+      key: 'revisor',
+      name: 'Revisor',
+      color: 'yellow',
+      icon: 'shield-check',
+      role: 'subagent',
+      position: { x: 960, y: 660 },
+    },
   ],
   edges: [
     { from: 'maestro', to: 'pesquisa' },

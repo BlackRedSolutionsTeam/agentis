@@ -25,6 +25,7 @@ export const liveAgentSchema = z.object({
   startedAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
+  position: z.object({ x: z.number(), y: z.number() }).nullable(),
 })
 
 export const liveEdgeSchema = z.object({ from: z.string(), to: z.string() })

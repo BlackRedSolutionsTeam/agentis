@@ -13,6 +13,7 @@ import {
   type AgentColor,
   type AgentIcon,
   type AgentRole,
+  type Position,
   type Workspace,
 } from '../types'
 
@@ -34,6 +35,7 @@ export interface LiveTeamAgent {
   color: AgentColor
   icon: AgentIcon
   role: AgentRole
+  position?: Position | null
 }
 
 export interface LiveTeam {
@@ -99,6 +101,7 @@ export function liveTeamOf(workspace: Workspace): LiveTeam {
       color: source?.color ?? 'cyan',
       icon: source?.icon ?? 'bot',
       role: planned.role,
+      position: source === undefined ? null : { x: source.position.x, y: source.position.y },
     }
   })
   const edges = plan.agents.flatMap((planned) =>
@@ -110,6 +113,7 @@ export function liveTeamOf(workspace: Workspace): LiveTeam {
 function idleAgent(agent: LiveTeamAgent): LiveAgent {
   return {
     ...agent,
+    position: agent.position ?? null,
     status: 'idle',
     task: '',
     progress: null,

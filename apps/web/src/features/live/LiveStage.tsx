@@ -1,12 +1,21 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Hourglass, Sparkles, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LiveAgent, LiveRun } from '@/shared/api/contract'
 import { SPRING } from '@/shared/motion'
 import { AGENT_COLOR_HEX, AGENT_ICON_COMPONENT } from '@/shared/ui/agentVisuals'
 import { cn } from '@/shared/ui/cn'
 import { ProgressRing } from './LiveBits'
-import { STAGE_H, STAGE_W, percentOf, stageLayout, type StagePoint } from './stageLayout'
+import {
+  STAGE_H,
+  STAGE_W,
+  cameraFor,
+  curveBetween,
+  worldLayout,
+  type StagePoint,
+} from './stageLayout'
+
+const CAMERA_SPRING = { type: 'spring', stiffness: 60, damping: 20, mass: 1.2 } as const
 
 interface LiveStageProps {
   run: LiveRun
@@ -28,26 +37,25 @@ function Comet({
   color: string
   delay: number
 }) {
-  const start = percentOf(from)
-  const end = percentOf(to)
+  const track = useMemo(() => curveBetween(from, to).points, [from, to])
+  const last = track.length - 1
   return (
     <motion.span
       aria-hidden="true"
       className="pointer-events-none absolute z-10 -ml-1 -mt-1 size-2 rounded-full"
       style={{ background: color, boxShadow: `0 0 12px 3px ${color}` }}
-      initial={{ left: start.left, top: start.top, opacity: 0, scale: 0.6 }}
+      initial={{ left: track[0]?.x, top: track[0]?.y, opacity: 0, scale: 0.6 }}
       animate={{
-        left: [start.left, end.left],
-        top: [start.top, end.top],
-        opacity: [0, 1, 1, 0],
-        scale: [0.6, 1.1, 1, 0.6],
+        left: track.map((point) => point.x),
+        top: track.map((point) => point.y),
+        opacity: track.map((_, index) => (index === 0 || index === last ? 0 : 1)),
+        scale: track.map((_, index) => (index === 0 || index === last ? 0.6 : 1)),
       }}
       transition={{
-        duration: 1.6,
-        ease: 'easeInOut',
+        duration: 1.8,
+        ease: 'linear',
         repeat: Infinity,
         delay,
-        times: [0, 0.15, 0.85, 1],
       }}
     />
   )
@@ -66,7 +74,7 @@ function StageNode({ agent, point, big, reduced }: NodeProps) {
   const Icon = AGENT_ICON_COMPONENT[agent.icon]
   const size = big ? 76 : 60
   const busy = isBusy(agent)
-  const position = percentOf(point)
+  const position = { left: point.x, top: point.y }
 
   return (
     <motion.div
@@ -184,19 +192,21 @@ function StageNode({ agent, point, big, reduced }: NodeProps) {
           )}
         </AnimatePresence>
       </div>
-      <span
-        className={cn(
-          'font-display mt-2.5 max-w-[140px] truncate text-center text-[12.5px] font-semibold',
-          agent.status === 'idle' ? 'text-text-3' : 'text-text',
-        )}
-      >
-        {agent.name}
-      </span>
-      {agent.progress !== null && agent.status !== 'idle' && (
-        <span className="tabular font-mono text-[10.5px]" style={{ color }}>
-          {agent.progress}%
+      <div className="pointer-events-none absolute top-full left-1/2 mt-2.5 flex w-max -translate-x-1/2 flex-col items-center">
+        <span
+          className={cn(
+            'font-display max-w-[140px] truncate text-center text-[12.5px] font-semibold',
+            agent.status === 'idle' ? 'text-text-3' : 'text-text',
+          )}
+        >
+          {agent.name}
         </span>
-      )}
+        {agent.progress !== null && agent.status !== 'idle' && (
+          <span className="tabular font-mono text-[10.5px]" style={{ color }}>
+            {agent.progress}%
+          </span>
+        )}
+      </div>
     </motion.div>
   )
 }
@@ -205,7 +215,7 @@ function CoreNode({ point, label, active }: { point: StagePoint; label: string; 
   return (
     <motion.div
       className="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-      style={percentOf(point)}
+      style={{ left: point.x, top: point.y }}
       initial={{ opacity: 0, scale: 0.5 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={SPRING.node}
@@ -227,7 +237,7 @@ function CoreNode({ point, label, active }: { point: StagePoint; label: string; 
           </div>
         </div>
       </div>
-      <span className="font-display live-text-gradient mt-2.5 text-[12.5px] font-bold">
+      <span className="font-display live-text-gradient pointer-events-none absolute top-full left-1/2 mt-2.5 w-max -translate-x-1/2 text-[12.5px] font-bold">
         {label}
       </span>
     </motion.div>
@@ -235,10 +245,35 @@ function CoreNode({ point, label, active }: { point: StagePoint; label: string; 
 }
 
 export function LiveStage({ run, reduced }: LiveStageProps) {
-  const layout = useMemo(() => stageLayout(run.agents, run.edges), [run.agents, run.edges])
+  const layout = useMemo(() => worldLayout(run.agents, run.edges), [run.agents, run.edges])
   const byKey = useMemo(() => new Map(run.agents.map((agent) => [agent.key, agent])), [run.agents])
   const running = run.status === 'running'
   const centerKey = layout.core === null ? [...layout.nodes.keys()][0] : undefined
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [viewport, setViewport] = useState({ width: STAGE_W, height: STAGE_H })
+
+  useEffect(() => {
+    const element = stageRef.current
+    if (element === null) return undefined
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry === undefined) return
+      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height })
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+
+  const focusKeys = run.agents.filter((agent) => running && isBusy(agent)).map((agent) => agent.key)
+  const focusSignature = focusKeys.join('|')
+  const camera = useMemo(() => {
+    const keys = focusSignature === '' ? [] : focusSignature.split('|')
+    const focus = keys
+      .map((key) => layout.nodes.get(key))
+      .filter((point): point is StagePoint => point !== undefined)
+    return cameraFor(focus, layout.bounds, viewport)
+  }, [focusSignature, layout, viewport])
 
   function pointOf(key: string): StagePoint | undefined {
     return key === 'core' ? (layout.core ?? undefined) : layout.nodes.get(key)
@@ -246,6 +281,7 @@ export function LiveStage({ run, reduced }: LiveStageProps) {
 
   return (
     <div
+      ref={stageRef}
       className="live-stage border-border relative w-full overflow-hidden rounded-2xl border"
       style={{ aspectRatio: `${STAGE_W} / ${STAGE_H}`, minHeight: 300 }}
       role="img"
@@ -258,105 +294,117 @@ export function LiveStage({ run, reduced }: LiveStageProps) {
       </div>
       <div className="live-grid" aria-hidden="true" />
 
-      <svg
-        className="absolute inset-0 size-full"
-        viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
+      <motion.div
+        className="absolute top-0 left-0 origin-top-left"
+        initial={false}
+        animate={{ x: camera.x, y: camera.y, scale: camera.scale }}
+        transition={reduced ? { duration: 0 } : CAMERA_SPRING}
       >
-        <defs>
+        <svg
+          className="absolute top-0 left-0 overflow-visible"
+          width={1}
+          height={1}
+          aria-hidden="true"
+        >
+          <defs>
+            {layout.links.map((link) => {
+              const target = byKey.get(link.to)
+              const from = link.fromCore
+                ? '#a78bfa'
+                : AGENT_COLOR_HEX[byKey.get(link.from)?.color ?? 'cyan']
+              const to = AGENT_COLOR_HEX[target?.color ?? 'cyan']
+              return (
+                <linearGradient
+                  key={`${link.from}-${link.to}`}
+                  id={`live-g-${run.id}-${link.from}-${link.to}`}
+                  gradientUnits="userSpaceOnUse"
+                  x1={pointOf(link.from)?.x}
+                  y1={pointOf(link.from)?.y}
+                  x2={pointOf(link.to)?.x}
+                  y2={pointOf(link.to)?.y}
+                >
+                  <stop offset="0%" stopColor={from} />
+                  <stop offset="100%" stopColor={to} />
+                </linearGradient>
+              )
+            })}
+          </defs>
           {layout.links.map((link) => {
-            const target = byKey.get(link.to)
-            const from = link.fromCore
-              ? '#a78bfa'
-              : AGENT_COLOR_HEX[byKey.get(link.from)?.color ?? 'cyan']
-            const to = AGENT_COLOR_HEX[target?.color ?? 'cyan']
+            const from = pointOf(link.from)
+            const to = pointOf(link.to)
+            if (from === undefined || to === undefined) return null
+            const active = running && isBusy(byKey.get(link.to))
+            const done = byKey.get(link.to)?.status === 'done'
+            const { d } = curveBetween(from, to)
+            const stroke = `url(#live-g-${run.id}-${link.from}-${link.to})`
             return (
-              <linearGradient
-                key={`${link.from}-${link.to}`}
-                id={`live-g-${run.id}-${link.from}-${link.to}`}
-                gradientUnits="userSpaceOnUse"
-                x1={pointOf(link.from)?.x}
-                y1={pointOf(link.from)?.y}
-                x2={pointOf(link.to)?.x}
-                y2={pointOf(link.to)?.y}
-              >
-                <stop offset="0%" stopColor={from} />
-                <stop offset="100%" stopColor={to} />
-              </linearGradient>
+              <g key={`${link.from}-${link.to}`} fill="none" strokeLinecap="round">
+                <path
+                  d={d}
+                  stroke="rgb(163 176 201 / 0.14)"
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+                <motion.path
+                  d={d}
+                  stroke={stroke}
+                  strokeWidth={7}
+                  vectorEffect="non-scaling-stroke"
+                  initial={false}
+                  animate={{ opacity: active ? 0.22 : done ? 0.08 : 0 }}
+                  transition={{ duration: 0.4 }}
+                />
+                <motion.path
+                  d={d}
+                  stroke={stroke}
+                  strokeWidth={2.5}
+                  vectorEffect="non-scaling-stroke"
+                  className={active ? 'live-dash' : undefined}
+                  initial={false}
+                  animate={{ opacity: active ? 0.95 : done ? 0.4 : 0 }}
+                  transition={{ duration: 0.4 }}
+                />
+              </g>
             )
           })}
-        </defs>
-        {layout.links.map((link) => {
-          const from = pointOf(link.from)
-          const to = pointOf(link.to)
-          if (from === undefined || to === undefined) return null
-          const active = running && isBusy(byKey.get(link.to))
-          const done = byKey.get(link.to)?.status === 'done'
-          return (
-            <g key={`${link.from}-${link.to}`}>
-              <line
-                x1={from.x}
-                y1={from.y}
-                x2={to.x}
-                y2={to.y}
-                stroke="rgb(163 176 201 / 0.14)"
-                strokeWidth={1.5}
-                vectorEffect="non-scaling-stroke"
-              />
-              <motion.line
-                x1={from.x}
-                y1={from.y}
-                x2={to.x}
-                y2={to.y}
-                stroke={`url(#live-g-${run.id}-${link.from}-${link.to})`}
-                strokeWidth={2.5}
-                vectorEffect="non-scaling-stroke"
-                className={active ? 'live-dash' : undefined}
-                initial={false}
-                animate={{ opacity: active ? 0.95 : done ? 0.4 : 0 }}
-                transition={{ duration: 0.4 }}
-              />
-            </g>
-          )
-        })}
-      </svg>
+        </svg>
 
-      {!reduced &&
-        layout.links.map((link, index) => {
-          const from = pointOf(link.from)
-          const to = pointOf(link.to)
-          const target = byKey.get(link.to)
-          if (from === undefined || to === undefined || !running || target?.status !== 'working')
-            return null
+        {!reduced &&
+          layout.links.map((link, index) => {
+            const from = pointOf(link.from)
+            const to = pointOf(link.to)
+            const target = byKey.get(link.to)
+            if (from === undefined || to === undefined || !running || target?.status !== 'working')
+              return null
+            return (
+              <Comet
+                key={`c-${link.from}-${link.to}`}
+                from={from}
+                to={to}
+                color={AGENT_COLOR_HEX[target.color]}
+                delay={(index % 4) * 0.4}
+              />
+            )
+          })}
+
+        {layout.core !== null && (
+          <CoreNode point={layout.core} label={run.clientName || 'IA'} active={running} />
+        )}
+
+        {run.agents.map((agent) => {
+          const point = layout.nodes.get(agent.key)
+          if (point === undefined) return null
           return (
-            <Comet
-              key={`c-${link.from}-${link.to}`}
-              from={from}
-              to={to}
-              color={AGENT_COLOR_HEX[target.color]}
-              delay={(index % 4) * 0.4}
+            <StageNode
+              key={agent.key}
+              agent={agent}
+              point={point}
+              big={agent.key === centerKey}
+              reduced={reduced}
             />
           )
         })}
-
-      {layout.core !== null && (
-        <CoreNode point={layout.core} label={run.clientName || 'IA'} active={running} />
-      )}
-
-      {run.agents.map((agent) => {
-        const point = layout.nodes.get(agent.key)
-        if (point === undefined) return null
-        return (
-          <StageNode
-            key={agent.key}
-            agent={agent}
-            point={point}
-            big={agent.key === centerKey}
-            reduced={reduced}
-          />
-        )
-      })}
+      </motion.div>
 
       {run.agents.length === 0 && (
         <div className="text-text-3 absolute inset-x-0 bottom-6 text-center text-[12px]">

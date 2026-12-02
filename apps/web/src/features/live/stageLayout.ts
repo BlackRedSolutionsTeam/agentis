@@ -1,3 +1,4 @@
+import { NODE_SIZE } from '@agentis/core/layout'
 import type { LiveAgent, LiveEdge } from '@/shared/api/contract'
 
 export const STAGE_W = 1000
@@ -15,30 +16,65 @@ export interface StageLayout {
 }
 
 const CENTER: StagePoint = { x: STAGE_W / 2, y: STAGE_H / 2 }
-const RADIUS_X = 320
-const RADIUS_Y = 205
+const MARGIN_X = 110
+const TOP = 70
+const BOTTOM = STAGE_H - 95
+const GAP_X = 360
+const GAP_Y = 175
+const TIGHT_GAP_Y = 80
+const STAGGER_X = 42
 
-function ring(count: number, index: number, offset: number): StagePoint {
-  const angle = -Math.PI / 2 + offset + (index / Math.max(1, count)) * Math.PI * 2
-  return {
-    x: Math.round(CENTER.x + Math.cos(angle) * RADIUS_X),
-    y: Math.round(CENTER.y + Math.sin(angle) * RADIUS_Y),
+function columnsOf(agents: LiveAgent[], edges: LiveEdge[], roots: string[]): string[][] {
+  const depth = new Map<string, number>()
+  const order: string[] = []
+  function walk(starts: string[], base: number): void {
+    const queue = starts.filter((key) => !depth.has(key))
+    for (const key of queue) depth.set(key, base)
+    while (queue.length > 0) {
+      const key = queue.shift()
+      if (key === undefined) continue
+      order.push(key)
+      const next = (depth.get(key) ?? base) + 1
+      for (const edge of edges) {
+        if (edge.from !== key || depth.has(edge.to)) continue
+        depth.set(edge.to, next)
+        queue.push(edge.to)
+      }
+    }
   }
+  walk(roots, 0)
+  for (const agent of agents) walk([agent.key], 0)
+  const columns: string[][] = []
+  for (const key of order) {
+    const index = depth.get(key) ?? 0
+    columns[index] = [...(columns[index] ?? []), key]
+  }
+  return columns.filter((column) => column.length > 0)
 }
 
-function ordered(agents: LiveAgent[], edges: LiveEdge[], roots: string[]): string[] {
-  const seen = new Set<string>()
-  const queue = [...roots]
-  const order: string[] = []
-  while (queue.length > 0) {
-    const key = queue.shift()
-    if (key === undefined || seen.has(key)) continue
-    seen.add(key)
-    order.push(key)
-    for (const edge of edges) if (edge.from === key) queue.push(edge.to)
-  }
-  for (const agent of agents) if (!seen.has(agent.key)) order.push(agent.key)
-  return order
+function columnX(index: number, count: number): number {
+  if (count <= 1) return CENTER.x
+  const span = Math.min((count - 1) * GAP_X, STAGE_W - MARGIN_X * 2)
+  return Math.round(CENTER.x - span / 2 + (index * span) / (count - 1))
+}
+
+function rowY(index: number, count: number): number {
+  const middle = (TOP + BOTTOM) / 2
+  if (count <= 1) return Math.round(middle)
+  const span = Math.min((count - 1) * GAP_Y, BOTTOM - TOP)
+  return Math.round(middle - span / 2 + (index * span) / (count - 1))
+}
+
+function place(columns: string[][], nodes: Map<string, StagePoint>, offset: number): void {
+  const count = columns.length + offset
+  columns.forEach((column, index) => {
+    const x = columnX(index + offset, count)
+    const tight = column.length > 1 && (BOTTOM - TOP) / (column.length - 1) < TIGHT_GAP_Y
+    column.forEach((key, row) => {
+      const stagger = tight ? (row % 2 === 0 ? -STAGGER_X : STAGGER_X) : 0
+      nodes.set(key, { x: x + stagger, y: rowY(row, column.length) })
+    })
+  })
 }
 
 export function stageLayout(agents: LiveAgent[], edges: LiveEdge[]): StageLayout {
@@ -47,12 +83,10 @@ export function stageLayout(agents: LiveAgent[], edges: LiveEdge[]): StageLayout
   const targets = new Set(valid.map((edge) => edge.to))
   const roots = agents.filter((agent) => !targets.has(agent.key)).map((agent) => agent.key)
   const nodes = new Map<string, StagePoint>()
+  const columns = columnsOf(agents, valid, roots)
 
-  const [onlyRoot] = roots
-  if (roots.length === 1 && onlyRoot !== undefined && agents.length > 1) {
-    nodes.set(onlyRoot, CENTER)
-    const others = ordered(agents, valid, roots).filter((key) => key !== onlyRoot)
-    others.forEach((key, index) => nodes.set(key, ring(others.length, index, 0)))
+  if (roots.length === 1 && agents.length > 1) {
+    place(columns, nodes, 0)
     return {
       core: null,
       nodes,
@@ -60,11 +94,9 @@ export function stageLayout(agents: LiveAgent[], edges: LiveEdge[]): StageLayout
     }
   }
 
-  const order = ordered(agents, valid, roots)
-  const offset = order.length === 2 ? Math.PI / 2 : 0
-  order.forEach((key, index) => nodes.set(key, ring(order.length, index, offset)))
+  place(columns, nodes, 1)
   return {
-    core: CENTER,
+    core: { x: columnX(0, columns.length + 1), y: rowY(0, 1) },
     nodes,
     links: [
       ...roots.map((key) => ({ from: 'core', to: key, fromCore: true })),
@@ -77,5 +109,135 @@ export function percentOf(point: StagePoint): { left: string; top: string } {
   return {
     left: `${((point.x / STAGE_W) * 100).toFixed(3)}%`,
     top: `${((point.y / STAGE_H) * 100).toFixed(3)}%`,
+  }
+}
+
+export interface StageCurve {
+  d: string
+  points: StagePoint[]
+}
+
+const CURVE_PULL = 0.55
+const CURVE_SAMPLES = 24
+
+function bezier(a: number, b: number, c: number, d: number, t: number): number {
+  const u = 1 - t
+  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
+}
+
+export function curveBetween(from: StagePoint, to: StagePoint): StageCurve {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const horizontal = Math.abs(dx) >= Math.abs(dy)
+  const c1 = horizontal
+    ? { x: from.x + dx * CURVE_PULL, y: from.y }
+    : { x: from.x, y: from.y + dy * CURVE_PULL }
+  const c2 = horizontal
+    ? { x: to.x - dx * CURVE_PULL, y: to.y }
+    : { x: to.x, y: to.y - dy * CURVE_PULL }
+  const points = Array.from({ length: CURVE_SAMPLES + 1 }, (_, index) => {
+    const t = index / CURVE_SAMPLES
+    return {
+      x: bezier(from.x, c1.x, c2.x, to.x, t),
+      y: bezier(from.y, c1.y, c2.y, to.y, t),
+    }
+  })
+  const n = (value: number) => Math.round(value * 100) / 100
+  return {
+    d: `M ${n(from.x)} ${n(from.y)} C ${n(c1.x)} ${n(c1.y)}, ${n(c2.x)} ${n(c2.y)}, ${n(to.x)} ${n(to.y)}`,
+    points,
+  }
+}
+
+export interface WorldBounds {
+  minX: number
+  minY: number
+  maxX: number
+  maxY: number
+}
+
+export interface WorldLayout extends StageLayout {
+  bounds: WorldBounds
+  fromCanvas: boolean
+}
+
+export const CANVAS_SCALE = 0.55
+const CORE_GAP = 230
+
+function boundsOf(points: StagePoint[]): WorldBounds {
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y)
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  }
+}
+
+export function worldLayout(agents: LiveAgent[], edges: LiveEdge[]): WorldLayout {
+  const base = stageLayout(agents, edges)
+  const fromCanvas = agents.length > 0 && agents.every((agent) => agent.position !== null)
+  if (!fromCanvas) {
+    const points = [...base.nodes.values(), ...(base.core === null ? [] : [base.core])]
+    const bounds =
+      points.length === 0 ? { minX: 0, minY: 0, maxX: STAGE_W, maxY: STAGE_H } : boundsOf(points)
+    return { ...base, bounds, fromCanvas }
+  }
+  const nodes = new Map<string, StagePoint>()
+  for (const agent of agents) {
+    const position = agent.position ?? { x: 0, y: 0 }
+    nodes.set(agent.key, {
+      x: Math.round((position.x + NODE_SIZE.agent.width / 2) * CANVAS_SCALE),
+      y: Math.round((position.y + NODE_SIZE.agent.height / 2) * CANVAS_SCALE),
+    })
+  }
+  const rootPoints = base.links
+    .filter((link) => link.fromCore)
+    .map((link) => nodes.get(link.to))
+    .filter((point): point is StagePoint => point !== undefined)
+  const core =
+    base.core === null || rootPoints.length === 0
+      ? null
+      : {
+          x: Math.min(...rootPoints.map((point) => point.x)) - CORE_GAP,
+          y: Math.round(
+            rootPoints.reduce((total, point) => total + point.y, 0) / rootPoints.length,
+          ),
+        }
+  const links = core === null ? base.links.filter((link) => !link.fromCore) : base.links
+  const bounds = boundsOf([...nodes.values(), ...(core === null ? [] : [core])])
+  return { core, nodes, links, bounds, fromCanvas }
+}
+
+export interface Camera {
+  x: number
+  y: number
+  scale: number
+}
+
+export const CAMERA_LIMITS = { minScale: 0.3, maxScale: 1.25, padX: 120, padY: 110 } as const
+
+export function cameraFor(
+  focus: StagePoint[],
+  bounds: WorldBounds,
+  viewport: { width: number; height: number },
+): Camera {
+  const area = focus.length === 0 ? bounds : boundsOf(focus)
+  const width = area.maxX - area.minX + CAMERA_LIMITS.padX * 2
+  const height = area.maxY - area.minY + CAMERA_LIMITS.padY * 2
+  const scale = Math.min(
+    CAMERA_LIMITS.maxScale,
+    Math.max(
+      CAMERA_LIMITS.minScale,
+      Math.min(viewport.width / Math.max(1, width), viewport.height / Math.max(1, height)),
+    ),
+  )
+  const centerX = (area.minX + area.maxX) / 2
+  const centerY = (area.minY + area.maxY) / 2
+  return {
+    x: Math.round(viewport.width / 2 - centerX * scale),
+    y: Math.round(viewport.height / 2 - centerY * scale),
+    scale: Math.round(scale * 1000) / 1000,
   }
 }

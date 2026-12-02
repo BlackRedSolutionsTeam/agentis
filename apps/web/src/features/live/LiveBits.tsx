@@ -1,5 +1,5 @@
 import { motion, useSpring, useTransform } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { LiveAgentStatus, LiveRunStatus } from '@/shared/api/contract'
 import { SPRING } from '@/shared/motion'
 import { cn } from '@/shared/ui/cn'
@@ -79,14 +79,28 @@ export function ProgressRing({
   const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius
   const clamped = Math.min(100, Math.max(0, value))
+  const glowId = `ring-glow-${useId().replace(/:/g, '')}`
   return (
     <svg
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
-      className={cn('-rotate-90', className)}
+      overflow="visible"
+      className={cn('-rotate-90 overflow-visible', className)}
       aria-hidden="true"
     >
+      <defs>
+        <filter
+          id={glowId}
+          x={-12}
+          y={-12}
+          width={size + 24}
+          height={size + 24}
+          filterUnits="userSpaceOnUse"
+        >
+          <feDropShadow dx={0} dy={0} stdDeviation={3} floodColor={color} />
+        </filter>
+      </defs>
       <circle
         cx={size / 2}
         cy={size / 2}
@@ -107,7 +121,7 @@ export function ProgressRing({
         initial={false}
         animate={{ strokeDashoffset: circumference * (1 - clamped / 100) }}
         transition={SPRING.soft}
-        style={{ filter: `drop-shadow(0 0 6px ${color})` }}
+        filter={`url(#${glowId})`}
       />
     </svg>
   )
