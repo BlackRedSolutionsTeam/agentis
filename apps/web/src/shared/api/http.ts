@@ -8,10 +8,15 @@ export type ApiErrorCode =
   | 'workflow_limit'
   | 'storage_quota'
   | 'token_limit'
+  | 'project_name_taken'
+  | 'project_limit'
+  | 'workflow_linked'
+  | 'already_imported'
+  | 'own_listing'
+  | 'listing_empty'
   | 'document_too_large'
   | 'validation_failed'
   | 'invalid_document'
-  | 'invalid_agent_file'
   | 'document_id_mismatch'
   | 'rate_limited'
   | 'internal'
@@ -32,6 +37,7 @@ export interface ApiErrorInit {
   errors?: FieldProblem[]
   current?: unknown
   retryAfterSeconds?: number
+  workflowId?: string
 }
 
 export class ApiError extends Error {
@@ -41,6 +47,7 @@ export class ApiError extends Error {
   readonly errors: FieldProblem[]
   readonly current: unknown
   readonly retryAfterSeconds: number | null
+  readonly workflowId: string | null
 
   constructor(init: ApiErrorInit) {
     super(init.message)
@@ -51,6 +58,7 @@ export class ApiError extends Error {
     this.errors = init.errors ?? []
     this.current = init.current
     this.retryAfterSeconds = init.retryAfterSeconds ?? null
+    this.workflowId = init.workflowId ?? null
   }
 }
 
@@ -63,6 +71,7 @@ const problemSchema = z.object({
     .array(z.object({ field: z.string(), code: z.string(), message: z.string() }))
     .optional(),
   current: z.unknown().optional(),
+  workflowId: z.string().optional(),
 })
 
 const KNOWN_CODES: readonly ApiErrorCode[] = [
@@ -72,10 +81,15 @@ const KNOWN_CODES: readonly ApiErrorCode[] = [
   'workflow_limit',
   'storage_quota',
   'token_limit',
+  'project_name_taken',
+  'project_limit',
+  'workflow_linked',
+  'already_imported',
+  'own_listing',
+  'listing_empty',
   'document_too_large',
   'validation_failed',
   'invalid_document',
-  'invalid_agent_file',
   'document_id_mismatch',
   'rate_limited',
   'internal',
@@ -130,6 +144,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
     ...(parsed.errors === undefined ? {} : { errors: parsed.errors }),
     ...(parsed.current === undefined ? {} : { current: parsed.current }),
     ...(seconds === undefined ? {} : { retryAfterSeconds: seconds }),
+    ...(parsed.workflowId === undefined ? {} : { workflowId: parsed.workflowId }),
   })
 }
 

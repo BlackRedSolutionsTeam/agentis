@@ -1,3 +1,4 @@
+import { AGENT_COLORS, type AgentColor } from '@agentis/core'
 import { z } from 'zod'
 
 export const API_LIMITS = {
@@ -13,8 +14,11 @@ export const API_LIMITS = {
   thumbnailScale: 1000,
   tokenNameMax: 80,
   restoreWindowMinutes: 60,
+  projectWritesPerHour: 60,
+  moveMaxWorkflows: 100,
   jsonBodyBytes: 64 * 1024,
   documentBodyBytes: 20 * 1024 * 1024 + 64 * 1024,
+  communityImportsPerHour: 30,
 } as const
 
 export const MCP_TOKEN_EXPIRY_DAYS = [7, 30, 90, 365] as const
@@ -28,17 +32,24 @@ export const PROBLEM_CODES = [
   'workflow_limit',
   'storage_quota',
   'token_limit',
+  'project_name_taken',
+  'project_limit',
+  'workflow_linked',
+  'already_imported',
+  'own_listing',
+  'listing_empty',
   'document_too_large',
   'unsupported_media_type',
   'validation_failed',
   'invalid_document',
-  'invalid_agent_file',
   'document_id_mismatch',
   'rate_limited',
   'internal',
 ] as const
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
+
+export type EditSource = 'web' | 'mcp' | 'import' | 'community'
 
 export interface FieldProblem {
   field: string
@@ -49,7 +60,7 @@ export interface FieldProblem {
 export interface RevisionHead {
   revision: number
   updatedAt: string
-  lastEditSource: 'web' | 'mcp' | 'import'
+  lastEditSource: EditSource
 }
 
 export interface Problem {
@@ -61,6 +72,7 @@ export interface Problem {
   requestId: string
   errors?: FieldProblem[]
   current?: RevisionHead
+  workflowId?: string
 }
 
 export interface ThumbnailNodeDto {
@@ -91,8 +103,81 @@ export interface WorkflowSummary {
   revision: number
   createdAt: string
   updatedAt: string
-  lastEditSource: 'web' | 'mcp' | 'import'
+  lastEditSource: EditSource
   thumbnail: ThumbnailDto | null
+  projectId: string | null
+  community: CommunityRef | null
+}
+
+export type CommunityRef =
+  | { kind: 'source'; listingId: string; shared: boolean }
+  | { kind: 'copy'; listingId: string; following: boolean }
+
+export interface CommunityStatus {
+  listingId: string
+  shared: boolean
+  starCount: number
+  copyCount: number
+  sharedAt: string
+}
+
+export interface CommunityListing {
+  id: string
+  name: string
+  description: string
+  author: { name: string }
+  starCount: number
+  copyCount: number
+  agentCount: number
+  skillCount: number
+  thumbnail: ThumbnailDto | null
+  sharedAt: string
+  updatedAt: string
+  starredByMe: boolean
+  mine: boolean
+  myCopyId: string | null
+}
+
+export interface CommunityListingDetail extends CommunityListing {
+  agents: { name: string; description: string; role: 'orchestrator' | 'subagent' | 'agent' }[]
+  skills: { name: string; description: string }[]
+  delegationCount: number
+}
+
+export interface CommunityListingPage {
+  items: CommunityListing[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface CommunityStarResult {
+  starred: boolean
+  starCount: number
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  color: AgentColor
+  position: number
+  workflowCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProjectList {
+  items: ProjectSummary[]
+  unassignedCount: number
+}
+
+export interface ProjectDeleted {
+  movedWorkflowIds: string[]
+  restorableUntil: string
+}
+
+export interface MoveWorkflowsResult {
+  moved: number
 }
 
 export interface StorageUsage {
@@ -121,6 +206,10 @@ export const SORT_ORDERS = ['asc', 'desc'] as const
 
 const workflowName = z.string().trim().min(1).max(80)
 const revision = z.number().int().min(1)
+const projectName = z.string().trim().min(1).max(80)
+const projectColor = z.enum(AGENT_COLORS)
+
+export const PROJECT_FILTER_NONE = 'none'
 
 export const listWorkflowsQuery = z.object({
   q: z.string().trim().max(100).optional(),
@@ -133,6 +222,7 @@ export const listWorkflowsQuery = z.object({
     .max(API_LIMITS.listMaxLimit)
     .default(API_LIMITS.listDefaultLimit),
   offset: z.coerce.number().int().min(0).default(0),
+  project: z.union([z.literal(PROJECT_FILTER_NONE), z.uuid()]).optional(),
 })
 
 export type ListWorkflowsQuery = z.infer<typeof listWorkflowsQuery>
@@ -140,6 +230,7 @@ export type ListWorkflowsQuery = z.infer<typeof listWorkflowsQuery>
 export const createWorkflowBody = z.object({
   name: workflowName.optional(),
   example: z.boolean().optional(),
+  projectId: z.uuid().nullable().optional(),
 })
 
 export const saveWorkflowBody = z.object({
@@ -152,10 +243,56 @@ export const patchWorkflowBody = z
     name: workflowName.optional(),
     description: z.string().max(500).optional(),
     revision: revision.optional(),
+    projectId: z.uuid().nullable().optional(),
   })
-  .refine((body) => body.name !== undefined || body.description !== undefined, {
-    message: 'Informe name ou description.',
+  .refine(
+    (body) =>
+      body.name !== undefined || body.description !== undefined || body.projectId !== undefined,
+    { message: 'Informe name, description ou projectId.' },
+  )
+
+export const moveWorkflowsBody = z.object({
+  workflowIds: z.array(z.uuid()).min(1).max(API_LIMITS.moveMaxWorkflows),
+  projectId: z.uuid().nullable(),
+})
+
+export const createProjectBody = z.object({
+  name: projectName,
+  color: projectColor.optional(),
+})
+
+export const patchProjectBody = z
+  .object({
+    name: projectName.optional(),
+    color: projectColor.optional(),
+    after: z.uuid().nullable().optional(),
   })
+  .refine(
+    (body) => body.name !== undefined || body.color !== undefined || body.after !== undefined,
+    { message: 'Informe name, color ou after.' },
+  )
+
+export const COMMUNITY_SORTS = ['stars', 'recent'] as const
+
+export const listCommunityQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  sort: z.enum(COMMUNITY_SORTS).default('stars'),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(API_LIMITS.listMaxLimit)
+    .default(API_LIMITS.listDefaultLimit),
+  offset: z.coerce.number().int().min(0).default(0),
+})
+
+export type ListCommunityQuery = z.infer<typeof listCommunityQuery>
+
+export const shareCommunityBody = z.object({ shared: z.boolean() })
+
+export const importListingBody = z.object({ projectId: z.uuid().nullable().optional() })
+
+export const listingIdParam = z.object({ listingId: z.uuid() })
 
 export const duplicateWorkflowBody = z.object({ name: workflowName.optional() })
 
@@ -188,7 +325,7 @@ export interface McpTokenCreated {
 export interface WorkflowUpdatedEvent {
   revision: number
   updatedAt: string
-  source: 'web' | 'mcp' | 'import'
+  source: EditSource
   clientId?: string
   clientName?: string
 }
@@ -205,9 +342,4 @@ export interface SaveWorkflowResult {
   revision: number
   updatedAt: string
   summary: WorkflowSummary
-}
-
-export interface ImportWorkflowResult {
-  summary: WorkflowSummary
-  migratedFrom?: number
 }

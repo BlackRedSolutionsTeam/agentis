@@ -1,6 +1,4 @@
 import {
-  DELEGATION_CHAIN_LIMIT,
-  EXPORT_TARGET_IDS,
   analyzeDelegations,
   longestChain,
   validateWorkspace,
@@ -9,10 +7,15 @@ import {
 } from '@agentis/core'
 import { z } from 'zod'
 import type { WorkflowSummary } from '../../contract'
+import type { McpContext } from '../context'
 
 export const workflowIdSchema = z
   .uuid()
   .describe('Id of the workflow, as returned by list_workflows or create_workflow.')
+
+export const projectIdSchema = z
+  .uuid()
+  .describe('Id of the project, as returned by list_projects or create_project.')
 
 export const expectedRevisionSchema = z
   .number()
@@ -23,17 +26,24 @@ export const expectedRevisionSchema = z
     'Optional guard. If the workflow is no longer at this revision the call fails without changing anything. Use the revision returned by get_workflow_graph or by your previous write.',
   )
 
-export const targetsSchema = z
-  .array(z.enum(EXPORT_TARGET_IDS))
-  .min(1)
-  .describe('Export targets: claude-code, codex, cursor, gemini-cli.')
-
 export const countsShape = z.object({
   agents: z.number(),
   skills: z.number(),
   links: z.number(),
   delegations: z.number(),
 })
+
+export const projectRefShape = z.object({ id: z.string(), name: z.string() }).nullable()
+
+export const communityShape = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('source'), listingId: z.string(), shared: z.boolean() }),
+    z.object({ kind: z.literal('copy'), listingId: z.string(), following: z.boolean() }),
+  ])
+  .nullable()
+  .describe(
+    'Community link: null, "source" (this workflow is listed in the Agentis community) or "copy" (imported from the community; read-only while linked, following = still receiving updates).',
+  )
 
 export const workflowSummaryShape = z.object({
   id: z.string(),
@@ -42,8 +52,29 @@ export const workflowSummaryShape = z.object({
   counts: countsShape,
   revision: z.number(),
   updatedAt: z.string(),
-  lastEditSource: z.enum(['web', 'mcp', 'import']),
+  lastEditSource: z.enum(['web', 'mcp', 'import', 'community']),
+  project: projectRefShape,
+  community: communityShape,
 })
+
+export const skillExposureShape = z.object({
+  skillName: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Name of the workflow skill on this connection (/agentis:<skillName>), or null.'),
+  skillPublished: z
+    .boolean()
+    .optional()
+    .describe('Whether this connection offers the workflow as a skill right now.'),
+  skillNote: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Why the skill is not offered, or which large files were left out of it.'),
+})
+
+export const workflowListItemShape = workflowSummaryShape.extend(skillExposureShape.shape)
 
 export const issueShape = z.object({
   code: z.string(),
@@ -70,7 +101,21 @@ export type ProblemsView = z.infer<typeof problemsShape>
 
 const MAX_ISSUES = 30
 
-export function toWorkflowView(summary: WorkflowSummary) {
+export type ProjectIndex = ReadonlyMap<string, { id: string; name: string }>
+
+export async function loadProjectIndex(context: McpContext): Promise<ProjectIndex> {
+  const { items } = await context.projects.list(context.principal.userId)
+  return new Map(items.map((item) => [item.id, { id: item.id, name: item.name }]))
+}
+
+export function projectRefOf(
+  projectId: string | null,
+  index: ProjectIndex,
+): { id: string; name: string } | null {
+  return projectId === null ? null : (index.get(projectId) ?? null)
+}
+
+export function toWorkflowView(summary: WorkflowSummary, index: ProjectIndex) {
   return {
     id: summary.id,
     name: summary.name,
@@ -84,6 +129,8 @@ export function toWorkflowView(summary: WorkflowSummary) {
     revision: summary.revision,
     updatedAt: summary.updatedAt,
     lastEditSource: summary.lastEditSource,
+    project: projectRefOf(summary.projectId, index),
+    community: summary.community,
   }
 }
 
@@ -123,7 +170,7 @@ export function summarizeProblems(ws: Workspace, limit: number = MAX_ISSUES): Pr
 
 export function delegationIssues(ws: Workspace): IssueView[] {
   return validateWorkspace(ws)
-    .filter((issue) => issue.code === 'delegation-cycle' || issue.code === 'delegation-too-deep')
+    .filter((issue) => issue.code === 'delegation-cycle')
     .map((issue) => toIssueView(ws, issue))
 }
 
@@ -131,10 +178,6 @@ export const depthShape = z.object({
   maxChain: z.number(),
   longestChain: z.array(z.string()),
   cycles: z.array(z.array(z.string())),
-  byTarget: z.record(
-    z.string(),
-    z.object({ limit: z.number(), withinLimit: z.boolean(), note: z.string().optional() }),
-  ),
 })
 
 export function describeDepth(ws: Workspace): z.infer<typeof depthShape> {
@@ -147,26 +190,9 @@ export function describeDepth(ws: Workspace): z.infer<typeof depthShape> {
     [],
   )
   const maxChain = longest.length > 0 ? longest.length : ws.agents.length > 0 ? 1 : 0
-  const byTarget = Object.fromEntries(
-    EXPORT_TARGET_IDS.map((target) => {
-      const limit = DELEGATION_CHAIN_LIMIT[target]
-      const withinLimit = maxChain <= limit
-      return [
-        target,
-        withinLimit
-          ? { limit, withinLimit }
-          : {
-              limit,
-              withinLimit,
-              note: `The longest chain has ${maxChain} agents; ${target} runs ${limit} natively and the export approximates the rest. Flatten the chain to avoid the approximation.`,
-            },
-      ]
-    }),
-  )
   return {
     maxChain,
     longestChain: toSlugs(longest),
     cycles: analysis.cycles.map((cycle) => toSlugs(cycle)),
-    byTarget,
   }
 }

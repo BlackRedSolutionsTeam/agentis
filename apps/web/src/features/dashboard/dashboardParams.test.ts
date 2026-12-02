@@ -23,6 +23,8 @@ function item(partial: Partial<WorkflowSummary> & { id: string; name: string }):
     updatedAt: '2026-11-01T00:00:00.000Z',
     lastEditSource: 'web',
     thumbnail: null,
+    projectId: null,
+    community: null,
     ...partial,
   }
 }

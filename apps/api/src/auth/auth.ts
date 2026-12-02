@@ -37,6 +37,7 @@ export interface AuthDeps {
   rateLimiter: RateLimiter | null
   onPasswordChanged: (userId: string) => Promise<void>
   onUserDeleted: (userId: string) => Promise<void>
+  onUserDeleting?: (userId: string) => Promise<void>
 }
 
 function socialProviders(env: Env) {
@@ -113,6 +114,9 @@ export function createAuth(deps: AuthDeps) {
           await mailer.send(
             deleteAccountMessage(user, webLink(env, '/app/conta', token, 'excluir')),
           )
+        },
+        beforeDelete: async (user) => {
+          await deps.onUserDeleting?.(user.id)
         },
         afterDelete: async (user) => {
           await deps.onUserDeleted(user.id)

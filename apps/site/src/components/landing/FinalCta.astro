@@ -1,0 +1,93 @@
+---
+import Icon from './Icon.astro'
+import { APP_URL, SIGNUP_URL } from '../../config'
+---
+
+<section class="relative px-4 py-24 sm:px-6 sm:py-32" aria-labelledby="cta-title">
+  <div class="reveal cta mx-auto max-w-[1100px]">
+    <svg class="cta-lines" viewBox="0 0 1100 360" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M-20 300 C 260 300, 300 120, 560 120 S 860 40, 1120 60" class="cta-rail"></path>
+      <path d="M-20 300 C 260 300, 300 120, 560 120 S 860 40, 1120 60" class="cta-energy"></path>
+      <path d="M-20 340 C 300 340, 420 220, 640 220 S 940 200, 1120 160" class="cta-rail cta-rail-skill"></path>
+      <path d="M-20 340 C 300 340, 420 220, 640 220 S 940 200, 1120 160" class="cta-energy cta-energy-skill"></path>
+    </svg>
+    <div class="relative">
+      <h2 id="cta-title" class="font-display text-3xl font-semibold tracking-tight text-balance text-text sm:text-5xl">
+        Seu próximo time de agentes começa num canvas vazio.
+      </h2>
+      <p class="mx-auto mt-5 max-w-xl text-base text-pretty text-text-2 sm:text-lg">
+        Crie a conta, desenhe o orquestrador e chame o time na sua IA ainda hoje. Grátis.
+      </p>
+      <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
+        <a href={SIGNUP_URL} class="btn btn-primary">
+          Criar conta grátis
+          <Icon name="arrow" size={16} />
+        </a>
+        <a href={APP_URL} class="btn btn-ghost">Entrar no app</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .cta {
+    position: relative;
+    overflow: hidden;
+    padding: 64px 20px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 28px;
+    text-align: center;
+    background:
+      radial-gradient(ellipse 60% 70% at 50% 0%, rgb(34 211 238 / 0.16), transparent 70%),
+      radial-gradient(ellipse 50% 60% at 50% 100%, rgb(167 139 250 / 0.14), transparent 70%),
+      radial-gradient(circle, rgb(133 147 178 / 0.14) 1px, transparent 1.2px) 0 0 / 22px 22px,
+      var(--color-canvas);
+  }
+
+  @media (min-width: 640px) {
+    .cta {
+      padding: 88px 48px;
+    }
+  }
+
+  .cta-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .cta-rail,
+  .cta-energy {
+    fill: none;
+    stroke: var(--color-agent);
+    vector-effect: non-scaling-stroke;
+  }
+
+  .cta-rail {
+    stroke-width: 1.5;
+    stroke-opacity: 0.18;
+  }
+
+  .cta-energy {
+    stroke-width: 1.5;
+    stroke-opacity: 0.55;
+    stroke-dasharray: 3 11;
+    animation: cta-energy 600ms linear infinite;
+  }
+
+  .cta-rail-skill,
+  .cta-energy-skill {
+    stroke: var(--color-skill);
+  }
+
+  .cta-energy-skill {
+    animation-duration: 900ms;
+  }
+
+  @keyframes cta-energy {
+    to {
+      stroke-dashoffset: -14;
+    }
+  }
+</style>

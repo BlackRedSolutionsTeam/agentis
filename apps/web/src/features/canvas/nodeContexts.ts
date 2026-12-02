@@ -18,6 +18,7 @@ export const EMPTY_ANALYSIS: DelegationAnalysis = {
   componentOf: new Map(),
   components: [],
   componentChildren: [],
+  steps: new Map(),
 }
 
 export const CascadeContext = createContext<ReadonlyMap<Id, CascadeEntry>>(new Map())

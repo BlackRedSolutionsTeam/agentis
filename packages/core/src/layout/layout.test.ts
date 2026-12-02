@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { withExampleContent } from '../example'
 import { createWorkspace } from '../workspaceOps'
 import { buildTeam } from '../teamFixture'
+import { setDelegationStep } from '../workspaceOps'
 import { organizeLayout } from './layout'
 import { NODE_SIZE } from './placement'
 
@@ -100,5 +101,35 @@ describe('organizeLayout em camadas', () => {
       ],
     )
     expect(organizeLayout(ws)).toEqual(organizeLayout(ws))
+  })
+
+  it('ordena os sub-agentes irmãos pela etapa da delegação', () => {
+    const { ws, ids } = buildTeam(
+      ['Orq', 'Conclusão', 'Revisor A', 'Revisor B'],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ],
+    )
+    const stepOf = new Map([
+      [ids[1], 2],
+      [ids[2], 1],
+      [ids[3], 1],
+    ])
+    const staged = ws.delegations.reduce((current, delegation) => {
+      const result = setDelegationStep(
+        current,
+        delegation.id,
+        stepOf.get(delegation.toAgentId) ?? null,
+      )
+      if (!result.ok) throw new Error('falha de preparação')
+      return result.value
+    }, ws)
+    const moves = organizeLayout(staged)
+    const yOf = (id: string | undefined) =>
+      moves.find((move) => move.id === id)?.position.y ?? Number.NaN
+    expect(yOf(ids[2])).toBeLessThan(yOf(ids[1]))
+    expect(yOf(ids[3])).toBeLessThan(yOf(ids[1]))
   })
 })

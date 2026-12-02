@@ -4,10 +4,17 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import type { Logger } from '../logger'
 import type { Database } from './client'
 
-const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url))
+const MIGRATION_FOLDER_CANDIDATES = ['../../drizzle', '../drizzle']
+
+function findMigrationsFolder(): string | undefined {
+  return MIGRATION_FOLDER_CANDIDATES.map((relative) =>
+    fileURLToPath(new URL(relative, import.meta.url)),
+  ).find((folder) => existsSync(`${folder}/meta/_journal.json`))
+}
 
 export async function runMigrations(db: Database, logger: Logger): Promise<void> {
-  if (!existsSync(`${migrationsFolder}/meta/_journal.json`)) {
+  const migrationsFolder = findMigrationsFolder()
+  if (migrationsFolder === undefined) {
     logger.info('Nenhuma migration para aplicar')
     return
   }

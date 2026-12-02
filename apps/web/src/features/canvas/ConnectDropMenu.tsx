@@ -1,10 +1,9 @@
 import { getBezierPath, Position, useStore } from '@xyflow/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bot, CornerDownRight, FileText, Network, type LucideIcon } from 'lucide-react'
+import { CornerDownRight, Network, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { NODE_SIZE } from '@agentis/core/layout'
 import { DURATION, EASE, SPRING, useEffectsLevel } from '@/shared/motion'
-import { cn } from '@/shared/ui/cn'
 import { createConnected, type ConnectedKind } from './canvasActions'
 import { placeDropMenu } from './dropMenuPlacement'
 import { useCanvasUi, type DropMenuState } from './canvasUiStore'
@@ -24,12 +23,6 @@ const OPTIONS: Record<DropMenuState['origin'], readonly DropOption[]> = {
       hint: 'Cria um agente aqui e delega a ele',
       icon: CornerDownRight,
     },
-    {
-      kind: 'skill',
-      label: 'Nova skill',
-      hint: 'Cria uma skill aqui e liga ao agente',
-      icon: FileText,
-    },
   ],
   'agent-in': [
     {
@@ -37,14 +30,6 @@ const OPTIONS: Record<DropMenuState['origin'], readonly DropOption[]> = {
       label: 'Novo orquestrador',
       hint: 'Cria um agente que delega a este',
       icon: Network,
-    },
-  ],
-  skill: [
-    {
-      kind: 'agent',
-      label: 'Novo agente',
-      hint: 'Cria um agente ligado a esta skill',
-      icon: Bot,
     },
   ],
 }
@@ -84,8 +69,7 @@ function DropMenuBody({ menu }: { menu: DropMenuState }) {
   const height = options.length * ITEM_HEIGHT + FOOTER_HEIGHT + 12
   const px = menu.client.x - rootLeft
   const py = menu.client.y - rootTop
-  const activeOption = options[active] ?? options[0]
-  const ghostSize = NODE_SIZE[activeOption?.kind === 'skill' ? 'skill' : 'agent']
+  const ghostSize = NODE_SIZE.agent
   const ghostWidth = ghostSize.width * zoom
   const ghostHeight = ghostSize.height * zoom
   const toTheLeft = isLeftSide(menu.origin)
@@ -172,7 +156,7 @@ function DropMenuBody({ menu }: { menu: DropMenuState }) {
       </motion.svg>
       <motion.div
         aria-hidden="true"
-        className={cn('drop-ghost', activeOption?.kind === 'skill' && 'is-skill')}
+        className="drop-ghost"
         style={ghostStyle}
         initial={{ opacity: 0, scale: reduced ? 1 : 0.9 }}
         animate={{ opacity: 0.5, scale: 1, transition: reduced ? { duration: 0.08 } : SPRING.node }}

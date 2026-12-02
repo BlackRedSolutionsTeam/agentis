@@ -1,32 +1,18 @@
 import { useEffect, useRef } from 'react'
 import { useBlocker } from 'react-router'
-import { getFileGateway, saveAgentFile, useWorkspaceStore } from '@/features/workspace'
 import { confirm } from '@/shared/ui/confirmStore'
-import { toast } from '@/shared/ui/toastStore'
 import { isClean, resolveLeave } from './leaveGuard'
 import type { EditorSession } from './useEditorSession'
 
 type GuardedSession = Pick<EditorSession, 'saveStatus' | 'flush'>
-
-async function downloadCurrent(): Promise<boolean> {
-  const workspace = useWorkspaceStore.getState().workspace
-  if (workspace === null) return false
-  try {
-    return (await saveAgentFile(getFileGateway(), workspace)).status === 'saved'
-  } catch {
-    toast('Não foi possível baixar o arquivo.', { kind: 'error' })
-    return false
-  }
-}
 
 function askToDiscard(): ReturnType<typeof confirm> {
   return confirm({
     title: 'Sair sem salvar?',
     message:
       'As últimas alterações deste workflow não chegaram ao servidor. Se você sair agora, elas serão descartadas.',
-    details: 'Você pode baixar o .agent com tudo o que está na tela antes de sair.',
+    details: 'Volte ao editor para tentar salvar de novo.',
     confirmLabel: 'Sair e descartar',
-    extraLabel: 'Baixar .agent e sair',
     cancelLabel: 'Continuar editando',
   })
 }
@@ -56,7 +42,6 @@ export function useLeaveGuard(enabled: boolean, session: GuardedSession): void {
       status: () => sessionRef.current.saveStatus(),
       flush: () => sessionRef.current.flush(),
       ask: askToDiscard,
-      download: downloadCurrent,
     }).then((decision) => {
       if (!active) return
       const current = blockerRef.current

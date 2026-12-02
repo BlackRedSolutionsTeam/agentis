@@ -1,6 +1,7 @@
-import { ArrowLeft, CircleHelp, Download, Ellipsis, Redo2, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, CircleHelp, Ellipsis, Globe, Redo2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { UserMenu } from '@/features/account'
+import { ProjectCrumb } from '@/features/projects'
 import { useWorkspaceStore, type AutosaveSnapshot } from '@/features/workspace'
 import { Button, IconButton } from '@/shared/ui/Button'
 import { Logo } from '@/shared/ui/Logo'
@@ -15,14 +16,15 @@ import type { AiPresence } from './remoteSync'
 import { WorkflowName } from './WorkflowName'
 
 interface TopBarProps {
+  workflowId: string
   snapshot: AutosaveSnapshot
   aiPresence: AiPresence
   aiChanges: number
   onBack: () => void
-  onImport: () => void
   onRetrySave: () => void
   onResolveConflict: () => void
   onFocusNode: (id: string) => void
+  onShare: () => void
 }
 
 const MORE_ITEM =
@@ -35,7 +37,6 @@ export function TopBar(props: TopBarProps) {
   const canRedo = useWorkspaceStore((state) => state.canRedo)
   const undo = useWorkspaceStore((state) => state.undo)
   const redo = useWorkspaceStore((state) => state.redo)
-  const openExportDialog = useAppStore((state) => state.openExportDialog)
   const setShortcutsOpen = useAppStore((state) => state.setShortcutsOpen)
   const [moreOpen, setMoreOpen] = useState(false)
 
@@ -60,6 +61,7 @@ export function TopBar(props: TopBarProps) {
       </Button>
       <span className="bg-border h-5 w-px" aria-hidden="true" />
       {desktop && <Logo size={20} />}
+      <ProjectCrumb workflowId={props.workflowId} />
       <WorkflowName />
       <CloudSaveIndicator
         snapshot={props.snapshot}
@@ -86,6 +88,12 @@ export function TopBar(props: TopBarProps) {
           />
         </>
       )}
+      <IconButton
+        label="Compartilhar na comunidade…"
+        icon={<Globe size={16} aria-hidden="true" />}
+        onClick={props.onShare}
+        className="pointer-coarse:size-11"
+      />
       <ProblemsMenu onFocusNode={props.onFocusNode} />
       {desktop && (
         <>
@@ -98,22 +106,7 @@ export function TopBar(props: TopBarProps) {
               setShortcutsOpen(true)
             }}
           />
-          <Button variant="ghost" onClick={props.onImport}>
-            <Upload size={14} aria-hidden="true" />
-            Importar
-          </Button>
         </>
-      )}
-      {tablet && (
-        <Button
-          variant="accent"
-          onClick={() => {
-            openExportDialog()
-          }}
-        >
-          <Download size={14} aria-hidden="true" />
-          Exportar
-        </Button>
       )}
       {(!desktop || !tablet) && (
         <Popover
@@ -154,22 +147,8 @@ export function TopBar(props: TopBarProps) {
                   <Redo2 size={15} aria-hidden="true" />
                   Refazer
                 </button>
-                <button
-                  type="button"
-                  className={MORE_ITEM}
-                  onClick={inMore(() => {
-                    openExportDialog()
-                  })}
-                >
-                  <Download size={15} aria-hidden="true" />
-                  Exportar
-                </button>
               </>
             )}
-            <button type="button" className={MORE_ITEM} onClick={inMore(props.onImport)}>
-              <Upload size={15} aria-hidden="true" />
-              Importar (substituir)
-            </button>
             <button
               type="button"
               className={MORE_ITEM}

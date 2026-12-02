@@ -7,7 +7,7 @@ interface InspectorHeaderProps {
   name: string
   accent: string
   avatar: ReactNode
-  onDelete: () => void
+  onDelete?: () => void
   onClose: () => void
   badge?: ReactNode
 }
@@ -49,12 +49,14 @@ export function InspectorHeader({
         </div>
         <h2 className="font-display truncate text-[17px] leading-tight font-semibold">{name}</h2>
       </div>
-      <IconButton
-        label={kind === 'agent' ? 'Excluir agente' : 'Excluir skill'}
-        shortcut="⌫"
-        icon={<Trash2 size={16} aria-hidden="true" />}
-        onClick={onDelete}
-      />
+      {onDelete !== undefined && (
+        <IconButton
+          label={kind === 'agent' ? 'Excluir agente' : 'Excluir skill'}
+          shortcut="⌫"
+          icon={<Trash2 size={16} aria-hidden="true" />}
+          onClick={onDelete}
+        />
+      )}
       <IconButton
         label="Fechar painel"
         shortcut="Esc"

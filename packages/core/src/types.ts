@@ -38,9 +38,6 @@ export const AGENT_ICONS = [
 ] as const
 export type AgentIcon = (typeof AGENT_ICONS)[number]
 
-export const EXPORT_TARGET_IDS = ['claude-code', 'codex', 'cursor', 'gemini-cli'] as const
-export type ExportTargetId = (typeof EXPORT_TARGET_IDS)[number]
-
 export type Id = string
 
 export interface Position {
@@ -98,7 +95,27 @@ export interface Delegation {
   id: Id
   fromAgentId: Id
   toAgentId: Id
+  step?: number
   createdAt: string
+}
+
+export type DelegationMode = 'central' | 'sessions'
+
+export interface ExportOptions {
+  delegationMode: DelegationMode
+  board: boolean
+  maxDepth: number
+  sessionTimeoutMinutes: number
+  allowedCommands: string[]
+  codexSandboxNetwork: boolean
+  maxConcurrency: number
+}
+
+export interface WorkflowInput {
+  name: string
+  description: string
+  required: boolean
+  example: string
 }
 
 export type AgentRole = 'orchestrator' | 'subagent' | 'agent'
@@ -111,6 +128,8 @@ export interface Workspace {
   skills: Skill[]
   links: Link[]
   delegations: Delegation[]
+  exportOptions: ExportOptions
+  inputs: WorkflowInput[]
   viewport: Viewport
   createdAt: string
   updatedAt: string
@@ -137,8 +156,12 @@ export type IssueCode =
   | 'slug-duplicated'
   | 'limit-exceeded'
   | 'delegation-cycle'
-  | 'delegation-too-deep'
+  | 'delegation-cut'
   | 'workspace-empty'
+  | 'nested-delegation'
+  | 'fan-in-conclusion'
+  | 'large-reference'
+  | 'heavy-agent-prompt'
 
 export interface IssueTarget {
   kind: 'agent' | 'skill' | 'workspace'

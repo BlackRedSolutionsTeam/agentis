@@ -1,4 +1,4 @@
-import { Copy, Download, Ellipsis, FolderOpen, Pencil, Trash2 } from 'lucide-react'
+import { Copy, Ellipsis, FolderInput, FolderOpen, Globe, Pencil, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/shared/ui/cn'
 import { Popover } from '@/shared/ui/Popover'
@@ -7,19 +7,29 @@ export interface WorkflowMenuHandlers {
   onOpen: () => void
   onRename: () => void
   onDuplicate: () => void
-  onExport: () => void
+  onMove: () => void
+  onShare: () => void
   onDelete: () => void
 }
 
 interface WorkflowMenuProps extends WorkflowMenuHandlers {
   name: string
   readOnly?: boolean
+  linked?: boolean
 }
+
+const OFFLINE_REASON = 'Sem conexão: indisponível agora'
+const LINKED_REASON = 'Cópia da comunidade: desvincule para renomear'
 
 const ITEM =
   'flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors duration-(--dur-fast) ease-(--ease) hover:bg-surface-3 focus-visible:bg-surface-3 pointer-coarse:h-11 disabled:opacity-50'
 
-export function WorkflowMenu({ name, readOnly = false, ...handlers }: WorkflowMenuProps) {
+export function WorkflowMenu({
+  name,
+  readOnly = false,
+  linked = false,
+  ...handlers
+}: WorkflowMenuProps) {
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -51,13 +61,14 @@ export function WorkflowMenu({ name, readOnly = false, ...handlers }: WorkflowMe
     action: () => void,
     extra?: string,
     disabled = false,
+    reason = OFFLINE_REASON,
   ): ReactNode {
     return (
       <button
         type="button"
         role="menuitem"
         disabled={disabled}
-        title={disabled ? 'Sem conexão: indisponível agora' : undefined}
+        title={disabled ? reason : undefined}
         onClick={() => {
           run(action)
         }}
@@ -78,7 +89,7 @@ export function WorkflowMenu({ name, readOnly = false, ...handlers }: WorkflowMe
       }}
       align="end"
       panelLabel={`Ações de ${name}`}
-      className="w-52"
+      className="w-60"
       trigger={
         <button
           ref={triggerRef}
@@ -102,7 +113,8 @@ export function WorkflowMenu({ name, readOnly = false, ...handlers }: WorkflowMe
           'Renomear',
           handlers.onRename,
           undefined,
-          readOnly,
+          readOnly || linked,
+          readOnly ? OFFLINE_REASON : LINKED_REASON,
         )}
         {entry(
           <Copy size={15} aria-hidden="true" />,
@@ -111,7 +123,20 @@ export function WorkflowMenu({ name, readOnly = false, ...handlers }: WorkflowMe
           undefined,
           readOnly,
         )}
-        {entry(<Download size={15} aria-hidden="true" />, 'Exportar…', handlers.onExport)}
+        {entry(
+          <FolderInput size={15} aria-hidden="true" />,
+          'Mover para projeto…',
+          handlers.onMove,
+          undefined,
+          readOnly,
+        )}
+        {entry(
+          <Globe size={15} aria-hidden="true" />,
+          'Compartilhar na comunidade…',
+          handlers.onShare,
+          undefined,
+          readOnly,
+        )}
         <div className="bg-border my-1 h-px" role="separator" />
         {entry(
           <Trash2 size={15} aria-hidden="true" />,

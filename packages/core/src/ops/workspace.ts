@@ -1,8 +1,14 @@
 import { domainError, type DomainError } from '../errors'
 import { normalizeName } from '../fieldRules'
+import {
+  DEFAULT_EXPORT_OPTIONS,
+  mergeExportOptions,
+  type ExportOptionsPatch,
+} from '../exportOptions'
 import { LIMITS } from '../limits'
 import { err, ok, type Result } from '../result'
-import type { Id, Position, Viewport, Workspace } from '../types'
+import type { Id, Position, Viewport, WorkflowInput, Workspace } from '../types'
+import { normalizeWorkflowInputs } from '../workflowInputs'
 import { systemContext, type OpContext } from './context'
 
 export interface WorkspacePatch {
@@ -32,6 +38,8 @@ export function createWorkspace(
     skills: [],
     links: [],
     delegations: [],
+    exportOptions: { ...DEFAULT_EXPORT_OPTIONS, allowedCommands: [] },
+    inputs: [],
     viewport: EMPTY_VIEWPORT,
     createdAt: now,
     updatedAt: now,
@@ -63,6 +71,26 @@ export function updateWorkspace(
     next.description = description
   }
   return ok({ ...next, updatedAt: ctx.now() })
+}
+
+export function setExportOptions(
+  ws: Workspace,
+  patch: ExportOptionsPatch,
+  ctx: OpContext = systemContext,
+): Result<Workspace, DomainError> {
+  const merged = mergeExportOptions(ws.exportOptions, patch)
+  if (!merged.ok) return merged
+  return ok({ ...ws, exportOptions: merged.value, updatedAt: ctx.now() })
+}
+
+export function setWorkflowInputs(
+  ws: Workspace,
+  inputs: readonly WorkflowInput[],
+  ctx: OpContext = systemContext,
+): Result<Workspace, DomainError> {
+  const normalized = normalizeWorkflowInputs(inputs)
+  if (!normalized.ok) return normalized
+  return ok({ ...ws, inputs: normalized.value, updatedAt: ctx.now() })
 }
 
 export function moveNodes(
@@ -141,6 +169,8 @@ export function duplicateWorkspace(
     })),
     links,
     delegations,
+    inputs: ws.inputs.map((input) => ({ ...input })),
+    exportOptions: { ...ws.exportOptions, allowedCommands: [...ws.exportOptions.allowedCommands] },
     createdAt: now,
     updatedAt: now,
   })

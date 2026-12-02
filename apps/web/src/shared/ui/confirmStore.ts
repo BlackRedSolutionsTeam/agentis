@@ -1,13 +1,12 @@
 import { create } from 'zustand'
 
-export type ConfirmResult = 'confirm' | 'extra' | 'cancel'
+export type ConfirmResult = 'confirm' | 'cancel'
 
 export interface ConfirmOptions {
   title: string
   message: string
   details?: string
   confirmLabel: string
-  extraLabel?: string
   cancelLabel?: string
   hideCancel?: boolean
   tone?: 'danger' | 'neutral'

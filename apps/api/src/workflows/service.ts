@@ -13,10 +13,12 @@ import {
 import type { AgentFileError } from '@agentis/core/agent-file'
 import type { Database } from '../db/client'
 import type { LastEditSource } from '../db/schema'
+import { syncCopies } from '../community/repository'
 import {
   API_LIMITS,
-  type ImportWorkflowResult,
+  type CommunityRef,
   type ListWorkflowsQuery,
+  type MoveWorkflowsResult,
   type RevisionHead,
   type SaveWorkflowResult,
   type WorkflowDetail,
@@ -24,11 +26,15 @@ import {
   type WorkflowSummary,
 } from '../contract'
 import { ProblemError, notFound } from '../http/problem'
-import { checkAgentFileText, checkWorkspaceDocument } from './documentCodec'
+import { findActiveProject, purgeDeletedProjects } from '../projects/repository'
+import { requireOwnProject } from '../projects/service'
+import { checkWorkspaceDocument } from './documentCodec'
 import type { WorkflowEvents } from './events'
 import {
   clearDeleted,
   countActive,
+  countOwnedActive,
+  findManyOwned,
   findOwned,
   findRestorable,
   insertWorkflow,
@@ -36,27 +42,90 @@ import {
   lockOwner,
   markDeleted,
   purgeDeleted,
+  setProject,
   sumActiveBytes,
   updateWorkflow,
   type WorkflowChanges,
   type Transaction,
+  type WorkflowRecord,
   type WorkflowRow,
 } from './repository'
+import {
+  REVISIONS_KEPT,
+  findRevision,
+  listRevisions,
+  recordRevisions,
+  type RevisionEntry,
+  type RevisionMeta,
+} from './revisions'
 import { buildThumbnail, workspaceCounts } from './summary'
 
 export interface EditMeta {
   source: LastEditSource
   clientId?: string
   clientName?: string
+  summary?: string
+}
+
+const DEFAULT_SUMMARIES: Record<LastEditSource, string> = {
+  web: 'Edição no app',
+  mcp: 'Edição pelo MCP',
+  import: 'Importação',
+  community: 'Atualização do original da comunidade',
+}
+
+const CREATED_SUMMARIES: Record<LastEditSource, string> = {
+  web: 'Criado no app',
+  mcp: 'Criado pelo MCP',
+  import: 'Importado',
+  community: 'Importado da comunidade',
+}
+
+export function revisionMetaOf(meta: EditMeta): RevisionMeta {
+  return {
+    source: meta.source,
+    clientName: meta.clientName ?? null,
+    summary: meta.summary ?? DEFAULT_SUMMARIES[meta.source],
+  }
+}
+
+export class RevisionNotKeptError extends Error {
+  readonly revision: number
+  readonly current: number
+
+  constructor(revision: number, current: number) {
+    super(`Revisão ${revision} não está guardada.`)
+    this.name = 'RevisionNotKeptError'
+    this.revision = revision
+    this.current = current
+  }
 }
 
 export const WEB_EDIT: EditMeta = { source: 'web' }
+
+export interface ProjectOption {
+  projectId?: string | null | undefined
+  summary?: string | undefined
+}
+
+interface ProjectTarget {
+  id: string | null
+  strict: boolean
+}
+
+const NO_PROJECT: ProjectTarget = { id: null, strict: true }
+
+function targetOf(option: ProjectOption): ProjectTarget {
+  return { id: option.projectId ?? null, strict: true }
+}
 
 export interface WorkflowSnapshot {
   workspace: Workspace
   revision: number
   updatedAt: string
   lastEditSource: LastEditSource
+  projectId: string | null
+  community: CommunityRef | null
 }
 
 export type MutateOutcome<E> =
@@ -80,6 +149,23 @@ function headOf(row: WorkflowRow): RevisionHead {
   }
 }
 
+export function communityOf(row: WorkflowRow): CommunityRef | null {
+  if (row.sourceListingId !== null) {
+    return { kind: 'copy', listingId: row.sourceListingId, following: row.following }
+  }
+  if (row.ownListingId !== null) {
+    return { kind: 'source', listingId: row.ownListingId, shared: row.ownListingShared === true }
+  }
+  return null
+}
+
+export function linkedProblem(): ProblemError {
+  return new ProblemError(
+    'workflow_linked',
+    'Esta é uma cópia da comunidade e só recebe as atualizações do autor. Desvincule para editar.',
+  )
+}
+
 export function toSummary(row: WorkflowRow): WorkflowSummary {
   return {
     id: row.id,
@@ -94,6 +180,8 @@ export function toSummary(row: WorkflowRow): WorkflowSummary {
     updatedAt: row.updatedAt.toISOString(),
     lastEditSource: row.lastEditSource,
     thumbnail: row.thumbnail,
+    projectId: row.projectId,
+    community: communityOf(row),
   }
 }
 
@@ -115,13 +203,17 @@ function changesFor(computed: Computed, meta: EditMeta): WorkflowChanges {
   }
 }
 
-function assertSize(sizeBytes: number): void {
+export function assertSize(sizeBytes: number): void {
   if (sizeBytes > LIMITS.agentFileBytes) {
     throw new ProblemError('document_too_large', 'O workflow passou do tamanho máximo de 20 MB.')
   }
 }
 
-async function assertQuota(tx: Transaction, userId: string, addedBytes: number): Promise<void> {
+export async function assertQuota(
+  tx: Transaction,
+  userId: string,
+  addedBytes: number,
+): Promise<void> {
   if (addedBytes <= 0) return
   const used = await sumActiveBytes(tx, userId)
   if (used + addedBytes > API_LIMITS.storageBytesPerUser) {
@@ -132,11 +224,23 @@ async function assertQuota(tx: Transaction, userId: string, addedBytes: number):
   }
 }
 
+export async function assertBelowWorkflowLimit(tx: Transaction, userId: string): Promise<void> {
+  if ((await countActive(tx, userId)) >= API_LIMITS.workflowsPerUser) {
+    throw new ProblemError(
+      'workflow_limit',
+      `Você atingiu o limite de ${API_LIMITS.workflowsPerUser} workflows. Exclua algum para criar outro.`,
+    )
+  }
+}
+
 function formatMegabytes(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
 
-function loadWorkspace(row: WorkflowRow): { workspace: Workspace; migratedFrom?: number } {
+export function loadWorkspace(row: WorkflowRecord): {
+  workspace: Workspace
+  migratedFrom?: number
+} {
   const check = checkWorkspaceDocument(row.document, row.documentVersion)
   if (!check.ok) throw new Error(`Documento gravado inválido no workflow ${row.id}.`)
   return {
@@ -154,6 +258,27 @@ function domainProblem(error: DomainError): ProblemError {
 export function createWorkflowService(deps: { db: Database; events: WorkflowEvents }) {
   const { db, events } = deps
 
+  async function pull(userId: string, id?: string): Promise<void> {
+    const synced = await syncCopies(db, userId, id)
+    for (const copy of synced) {
+      events.publish(copy.id, {
+        type: 'updated',
+        data: {
+          revision: copy.revision,
+          updatedAt: copy.updatedAt.toISOString(),
+          source: 'community',
+        },
+      })
+    }
+  }
+
+  async function findPulled(userId: string, id: string): Promise<WorkflowRow> {
+    await pull(userId, id)
+    const row = await findOwned(db, userId, id)
+    if (row === undefined) throw notFound('Workflow não encontrado.')
+    return row
+  }
+
   async function lockedUpdate<E>(
     userId: string,
     id: string,
@@ -165,6 +290,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       await lockOwner(tx, userId)
       const row = await findOwned(tx, userId, id, { lock: true })
       if (row === undefined) throw notFound('Workflow não encontrado.')
+      if (row.sourceListingId !== null) throw linkedProblem()
       if (expectedRevision !== undefined && row.revision !== expectedRevision) {
         throw new ProblemError(
           'revision_conflict',
@@ -177,6 +303,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       assertSize(result.computed.sizeBytes)
       await assertQuota(tx, userId, result.computed.sizeBytes - row.sizeBytes)
       const updated = await updateWorkflow(tx, userId, id, changesFor(result.computed, meta))
+      await recordRevisions(tx, [id], revisionMetaOf(meta))
       return { ok: true as const, row: updated, workspace: result.computed.workspace }
     })
     if (outcome.ok) {
@@ -209,23 +336,31 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
     return { workspace: check.workspace, sizeBytes: check.sizeBytes }
   }
 
+  async function projectIdFor(
+    tx: Transaction,
+    userId: string,
+    target: ProjectTarget,
+  ): Promise<string | null> {
+    if (target.id === null) return null
+    if (target.strict) return (await requireOwnProject(tx, userId, target.id)).id
+    return (await findActiveProject(tx, userId, target.id))?.id ?? null
+  }
+
   async function createRow(
     userId: string,
     valid: ValidWorkspace,
     source: LastEditSource,
+    target: ProjectTarget = NO_PROJECT,
+    summary: string = CREATED_SUMMARIES[source],
   ): Promise<WorkflowRow> {
     assertSize(valid.sizeBytes)
     const { workspace } = valid
     return db.transaction(async (tx) => {
       await lockOwner(tx, userId)
-      if ((await countActive(tx, userId)) >= API_LIMITS.workflowsPerUser) {
-        throw new ProblemError(
-          'workflow_limit',
-          `Você atingiu o limite de ${API_LIMITS.workflowsPerUser} workflows. Exclua algum para criar outro.`,
-        )
-      }
+      const projectId = await projectIdFor(tx, userId, target)
+      await assertBelowWorkflowLimit(tx, userId)
       await assertQuota(tx, userId, valid.sizeBytes)
-      return insertWorkflow(tx, {
+      const row = await insertWorkflow(tx, {
         id: workspace.id,
         ownerId: userId,
         documentVersion: CURRENT_AGENT_FILE_VERSION,
@@ -233,10 +368,13 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
         sizeBytes: valid.sizeBytes,
         thumbnail: buildThumbnail(workspace),
         lastEditSource: source,
+        projectId,
         name: workspace.name,
         description: workspace.description,
         ...workspaceCounts(workspace),
       })
+      await recordRevisions(tx, [row.id], { source, clientName: null, summary })
+      return row
     })
   }
 
@@ -273,29 +411,58 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
     return { ok: true, summary: toSummary(result.row), workspace: result.workspace }
   }
 
+  async function move(
+    userId: string,
+    workflowIds: readonly string[],
+    projectId: string | null,
+  ): Promise<MoveWorkflowsResult> {
+    const ids = [...new Set(workflowIds)]
+    return db.transaction(async (tx) => {
+      await lockOwner(tx, userId)
+      if (projectId !== null) await requireOwnProject(tx, userId, projectId)
+      if ((await countOwnedActive(tx, userId, ids)) !== ids.length) {
+        throw notFound('Workflow não encontrado.')
+      }
+      return { moved: await setProject(tx, userId, ids, projectId) }
+    })
+  }
+
   return {
     mutateWorkflow,
+    move,
+    pull,
 
     async createFromWorkspace(
       userId: string,
       workspace: Workspace,
       source: LastEditSource = 'web',
+      options: ProjectOption = {},
     ): Promise<WorkflowSummary> {
-      return toSummary(await createRow(userId, validated({ ...workspace, id: newId() }), source))
+      return toSummary(
+        await createRow(
+          userId,
+          validated({ ...workspace, id: newId() }),
+          source,
+          targetOf(options),
+          options.summary,
+        ),
+      )
     },
 
     async read(userId: string, id: string): Promise<WorkflowSnapshot> {
-      const row = await findOwned(db, userId, id)
-      if (row === undefined) throw notFound('Workflow não encontrado.')
+      const row = await findPulled(userId, id)
       return {
         workspace: loadWorkspace(row).workspace,
         revision: row.revision,
         updatedAt: row.updatedAt.toISOString(),
         lastEditSource: row.lastEditSource,
+        projectId: row.projectId,
+        community: communityOf(row),
       }
     },
 
     async list(userId: string, query: ListWorkflowsQuery): Promise<WorkflowList> {
+      await pull(userId)
       const { rows, total } = await listOwned(db, userId, query)
       return {
         usage: {
@@ -311,12 +478,16 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
 
     async create(
       userId: string,
-      input: { name?: string | undefined; example?: boolean | undefined },
+      input: {
+        name?: string | undefined
+        example?: boolean | undefined
+        projectId?: string | null | undefined
+      },
     ): Promise<WorkflowDetail> {
       const name = input.name ?? (input.example === true ? EXAMPLE_NAME : DEFAULT_NAME)
       const base = domainOrThrow(createWorkspace(name))
       const workspace = input.example === true ? withExampleContent(base) : base
-      const row = await createRow(userId, validated(workspace), 'web')
+      const row = await createRow(userId, validated(workspace), 'web', targetOf(input))
       return {
         id: row.id,
         revision: row.revision,
@@ -326,8 +497,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
     },
 
     async get(userId: string, id: string): Promise<WorkflowDetail> {
-      const row = await findOwned(db, userId, id)
-      if (row === undefined) throw notFound('Workflow não encontrado.')
+      const row = await findPulled(userId, id)
       const base = { id: row.id, revision: row.revision, updatedAt: row.updatedAt.toISOString() }
       if (row.documentVersion === CURRENT_AGENT_FILE_VERSION)
         return { ...base, document: row.document }
@@ -339,10 +509,44 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       }
     },
 
+    async readMany(userId: string, ids: readonly string[]): Promise<Map<string, Workspace>> {
+      const rows = await findManyOwned(db, userId, ids)
+      return new Map(rows.map((row) => [row.id, loadWorkspace(row).workspace]))
+    },
+
+    async revisions(
+      userId: string,
+      id: string,
+      limit: number,
+    ): Promise<{ revision: number; items: RevisionEntry[] }> {
+      const row = await findPulled(userId, id)
+      return { revision: row.revision, items: await listRevisions(db, userId, id, limit) }
+    },
+
+    async readRevision(
+      userId: string,
+      id: string,
+      revision: number,
+    ): Promise<{ workspace: Workspace; entry: RevisionEntry; current: number }> {
+      const row = await findPulled(userId, id)
+      const stored = await findRevision(db, userId, id, revision)
+      if (stored === undefined) throw new RevisionNotKeptError(revision, row.revision)
+      const check = checkWorkspaceDocument(stored.document, stored.documentVersion)
+      if (!check.ok) throw new Error(`Revisão ${revision} inválida no workflow ${id}.`)
+      const entry: RevisionEntry = {
+        revision: stored.revision,
+        createdAt: stored.createdAt,
+        source: stored.source,
+        clientName: stored.clientName,
+        summary: stored.summary,
+      }
+      return { workspace: { ...check.workspace, id }, entry, current: row.revision }
+    },
+
+    revisionsKept: REVISIONS_KEPT,
+
     async head(userId: string, id: string): Promise<RevisionHead> {
-      const row = await findOwned(db, userId, id)
-      if (row === undefined) throw notFound('Workflow não encontrado.')
-      return headOf(row)
+      return headOf(await findPulled(userId, id))
     },
 
     async save(
@@ -386,9 +590,21 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
         name?: string | undefined
         description?: string | undefined
         revision?: number | undefined
+        projectId?: string | null | undefined
       },
       meta: EditMeta,
     ): Promise<WorkflowSummary> {
+      const { projectId } = input
+      if (input.name === undefined && input.description === undefined) {
+        if (projectId === undefined) throw new ProblemError('validation_failed', 'Nada a alterar.')
+        await move(userId, [id], projectId)
+        const row = await findOwned(db, userId, id)
+        if (row === undefined) throw notFound('Workflow não encontrado.')
+        return toSummary(row)
+      }
+      if (projectId !== undefined && projectId !== null) {
+        await requireOwnProject(db, userId, projectId)
+      }
       const outcome = await mutateWorkflow(
         userId,
         id,
@@ -401,7 +617,9 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
         meta,
       )
       if (!outcome.ok) throw domainProblem(outcome.error)
-      return outcome.summary
+      if (projectId === undefined) return outcome.summary
+      await move(userId, [id], projectId)
+      return { ...outcome.summary, projectId }
     },
 
     async duplicate(
@@ -409,12 +627,22 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       id: string,
       name: string | undefined,
       source: LastEditSource = 'web',
+      options: ProjectOption = {},
     ): Promise<WorkflowSummary> {
-      const row = await findOwned(db, userId, id)
-      if (row === undefined) throw notFound('Workflow não encontrado.')
+      const row = await findPulled(userId, id)
       const copyName = name ?? `${row.name.slice(0, LIMITS.name - 8).trimEnd()} (cópia)`
       const copy = domainOrThrow(duplicateWorkspace(loadWorkspace(row).workspace, copyName))
-      return toSummary(await createRow(userId, validated(copy), source))
+      const target: ProjectTarget =
+        options.projectId === undefined ? { id: row.projectId, strict: false } : targetOf(options)
+      return toSummary(
+        await createRow(
+          userId,
+          validated(copy),
+          source,
+          target,
+          options.summary ?? `Cópia de "${row.name}"`,
+        ),
+      )
     },
 
     async remove(userId: string, id: string): Promise<void> {
@@ -431,38 +659,15 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
         if (row === undefined) {
           throw notFound('Este workflow não pode mais ser restaurado.')
         }
-        if ((await countActive(tx, userId)) >= API_LIMITS.workflowsPerUser) {
-          throw new ProblemError(
-            'workflow_limit',
-            `Você atingiu o limite de ${API_LIMITS.workflowsPerUser} workflows.`,
-          )
-        }
+        await assertBelowWorkflowLimit(tx, userId)
         await assertQuota(tx, userId, row.sizeBytes)
         return toSummary(await clearDeleted(tx, userId, id))
       })
     },
 
-    async importFile(userId: string, text: string): Promise<ImportWorkflowResult> {
-      const check = checkAgentFileText(text)
-      if (!check.ok) {
-        throw new ProblemError('invalid_agent_file', 'O arquivo .agent não pôde ser importado.', {
-          errors: documentProblems(check.errors, 'file'),
-        })
-      }
-      const imported = { ...check.workspace, id: newId() }
-      const row = await createRow(
-        userId,
-        { workspace: imported, sizeBytes: check.sizeBytes },
-        'import',
-      )
-      return {
-        summary: toSummary(row),
-        ...(check.migratedFrom === undefined ? {} : { migratedFrom: check.migratedFrom }),
-      }
-    },
-
-    purgeExpired(): Promise<void> {
-      return purgeDeleted(db, API_LIMITS.restoreWindowMinutes)
+    async purgeExpired(): Promise<void> {
+      await purgeDeleted(db, API_LIMITS.restoreWindowMinutes)
+      await purgeDeletedProjects(db, API_LIMITS.restoreWindowMinutes)
     },
   }
 }

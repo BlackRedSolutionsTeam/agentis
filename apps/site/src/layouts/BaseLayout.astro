@@ -1,0 +1,68 @@
+---
+import '@fontsource-variable/inter'
+import '@fontsource-variable/space-grotesk'
+import '@fontsource-variable/jetbrains-mono'
+import '../styles/global.css'
+import Header from '../components/Header.astro'
+import Footer from '../components/Footer.astro'
+import { SITE_DESCRIPTION, SITE_NAME } from '../config'
+
+interface Props {
+  title?: string
+  description?: string
+}
+
+const { title, description = SITE_DESCRIPTION } = Astro.props
+const fullTitle = title ? `${title} · ${SITE_NAME}` : `${SITE_NAME} · Times de agentes de IA num canvas`
+const canonical = new URL(Astro.url.pathname, Astro.site)
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#06080f" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonical} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+  </head>
+  <body class="min-h-dvh">
+    <a
+      href="#conteudo"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-surface-2 focus:px-3 focus:py-2"
+      >Pular para o conteúdo</a
+    >
+    <Header />
+    <main id="conteudo" class="pt-(--header-h)">
+      <slot />
+    </main>
+    <Footer />
+    <script>
+      const items = document.querySelectorAll<HTMLElement>('.reveal')
+      if (!('IntersectionObserver' in window)) items.forEach((el) => el.classList.add('is-visible'))
+      else {
+        const io = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue
+              entry.target.classList.add('is-visible')
+              io.unobserve(entry.target)
+            }
+          },
+          { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
+        )
+        items.forEach((el) => io.observe(el))
+      }
+    </script>
+  </body>
+</html>

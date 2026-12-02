@@ -84,6 +84,14 @@ interface NodeShellProps {
   handles: readonly HandleSpec[]
   lonely: boolean
   role?: AgentRole
+  skillState?: SkillState
+}
+
+export type SkillState = 'uses' | 'dim' | 'candidate' | 'over' | 'has'
+
+const SKILL_LABEL: Partial<Record<SkillState, string>> = {
+  over: 'Soltar para dar acesso',
+  has: 'Já tem acesso',
 }
 
 export const NodeShell = memo(function NodeShell({
@@ -96,6 +104,7 @@ export const NodeShell = memo(function NodeShell({
   handles,
   lonely,
   role: agentRole,
+  skillState,
 }: NodeShellProps) {
   const reduced = useEffectsLevel() === 'reduced'
   const fresh = useCanvasUi((state) => state.freshNodeIds.has(id))
@@ -128,7 +137,7 @@ export const NodeShell = memo(function NodeShell({
       }
 
   const style = { '--accent': accent } as CSSProperties
-  const label = hint.label
+  const label = hint.label ?? (skillState === undefined ? null : (SKILL_LABEL[skillState] ?? null))
 
   return (
     <motion.div
@@ -146,6 +155,7 @@ export const NodeShell = memo(function NodeShell({
         data-role={agentRole}
         data-warn={hint.warn ? '' : undefined}
         data-flavor={hint.delegation ? 'delegation' : undefined}
+        data-skill={skillState}
         className={cn(
           'node',
           selected && 'is-selected',

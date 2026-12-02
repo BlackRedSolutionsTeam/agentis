@@ -1,0 +1,28 @@
+FROM node:26-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY packages/core/package.json packages/core/
+RUN npm ci --workspace @agentis/api --include-workspace-root=false
+COPY tsconfig.base.json tsconfig.json ./
+COPY packages packages
+COPY apps/api apps/api
+RUN npm run build -w @agentis/api
+
+FROM node:26-bookworm-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY packages/core/package.json packages/core/
+RUN npm ci --omit=dev --workspace @agentis/api --include-workspace-root=false
+
+FROM node:26-bookworm-slim
+ENV NODE_ENV=production
+WORKDIR /app/apps/api
+COPY --from=deps /app/node_modules /app/node_modules
+COPY --from=build /app/apps/api/dist ./dist
+COPY --from=build /app/apps/api/drizzle ./drizzle
+COPY apps/api/package.json ./
+USER node
+EXPOSE 3000
+CMD ["sh", "-c", "node dist/db/migrate.mjs && node dist/index.mjs"]

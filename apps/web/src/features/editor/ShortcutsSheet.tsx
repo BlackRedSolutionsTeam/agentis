@@ -6,9 +6,6 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     title: 'Geral',
     items: [
       ['⌘S', 'Salvar agora'],
-      ['⌘E', 'Exportar .zip ou .agent'],
-      ['⇧⌘S', 'Salvar um arquivo .agent'],
-      ['⌘O', 'Importar .agent'],
       ['⌘Z / ⇧⌘Z', 'Desfazer e refazer'],
       ['⌘\\', 'Mostrar ou ocultar o painel'],
       ['⌘/ ou ?', 'Esta folha de atalhos'],

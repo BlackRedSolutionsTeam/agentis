@@ -35,7 +35,7 @@ export function createBrowserStorage(store: Storage = window.localStorage): Stor
         const error = isQuotaError(cause)
           ? new StorageError(
               'storage-cheio',
-              'O armazenamento do navegador está cheio. Exporte um .agent e apague workspaces.',
+              'O armazenamento do navegador está cheio. Libere espaço e tente de novo.',
               { cause },
             )
           : new StorageError('storage-falhou', 'Não foi possível gravar os dados.', { cause })

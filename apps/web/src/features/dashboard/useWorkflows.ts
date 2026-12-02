@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { API_PAGE_SIZE, fetchAllWorkflows } from './fetchAll'
 import { errorMessage } from '@/shared/api/http'
 import { queryKeys } from '@/shared/api/queryKeys'
-import type { ImportResult } from '@/shared/api/contract'
 import {
   patchWorkflowList,
   replaceWorkflowItem,
   WORKFLOW_LIST_KEY,
 } from '@/shared/api/workflowCache'
+import { API_PAGE_SIZE, workflowListQuery } from '@/shared/api/workflowList'
 import { workflowsApi } from '@/shared/api/workflowsApi'
 import { toast } from '@/shared/ui/toastStore'
 import { UNDO_WINDOW_MS } from '@/shared/motion'
@@ -15,15 +14,20 @@ import { UNDO_WINDOW_MS } from '@/shared/motion'
 export { API_PAGE_SIZE }
 
 export function useWorkflowList() {
-  return useQuery({ queryKey: WORKFLOW_LIST_KEY, queryFn: () => fetchAllWorkflows(workflowsApi) })
+  return useQuery(workflowListQuery)
 }
 
 export function useWorkflowActions() {
   const client = useQueryClient()
 
   const create = useMutation({
-    mutationFn: (input: { name?: string; example?: boolean }) => workflowsApi.create(input),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.workflows }),
+    mutationFn: (input: { name?: string; example?: boolean; projectId?: string | null }) =>
+      workflowsApi.create(input),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.workflows }),
+        client.invalidateQueries({ queryKey: queryKeys.projects }),
+      ]),
   })
 
   const rename = useMutation({
@@ -48,6 +52,7 @@ export function useWorkflowActions() {
       workflowsApi.duplicate(input.id, input.name),
     onSuccess: (summary) => {
       patchWorkflowList(client, (items) => replaceWorkflowItem(items, summary))
+      void client.invalidateQueries({ queryKey: queryKeys.projects })
     },
     onError: (cause) => {
       toast(errorMessage(cause, 'Não foi possível duplicar.'), { kind: 'error' })
@@ -58,6 +63,7 @@ export function useWorkflowActions() {
     mutationFn: (id: string) => workflowsApi.restore(id),
     onSuccess: (summary) => {
       patchWorkflowList(client, (items) => replaceWorkflowItem(items, summary))
+      void client.invalidateQueries({ queryKey: queryKeys.projects })
     },
     onError: (cause) => {
       toast(errorMessage(cause, 'Não foi possível desfazer a exclusão.'), { kind: 'error' })
@@ -86,15 +92,9 @@ export function useWorkflowActions() {
         },
       })
       if (removed === undefined) void client.invalidateQueries({ queryKey: queryKeys.workflows })
+      void client.invalidateQueries({ queryKey: queryKeys.projects })
     },
   })
 
-  const importFile = useMutation({
-    mutationFn: (text: string): Promise<ImportResult> => workflowsApi.importAgentFile(text),
-    onSuccess: (result) => {
-      patchWorkflowList(client, (items) => replaceWorkflowItem(items, result.summary))
-    },
-  })
-
-  return { create, rename, duplicate, remove, restore, importFile }
+  return { create, rename, duplicate, remove, restore }
 }

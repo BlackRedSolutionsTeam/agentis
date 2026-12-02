@@ -1,13 +1,16 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { CanvasView, useCanvasCommands } from '@/features/canvas'
-import { DropOverlay, ImportDialog } from '@/features/import'
+import { LinkedCopyBar, ShareDialogHost, useCommunityUi } from '@/features/community'
+import { ProjectDialogs } from '@/features/projects'
+import { SkillLibrary } from '@/features/skills'
 import { useWorkspaceStore } from '@/features/workspace'
 import type { WorkflowSummary } from '@/shared/api/contract'
 import { queryKeys } from '@/shared/api/queryKeys'
+import { workflowListQuery } from '@/shared/api/workflowList'
 import { DURATION, EASE, SPRING, useEffectsLevel, variants } from '@/shared/motion'
 import { BootScreen } from '@/shared/ui/BootScreen'
 import { GraphThumb } from '@/shared/ui/GraphThumb'
@@ -17,14 +20,9 @@ import { ConflictBar } from './ConflictBar'
 import { InspectorHost } from './InspectorHost'
 import { ShortcutsSheet } from './ShortcutsSheet'
 import { TopBar } from './TopBar'
-import { useEditorImport } from './useEditorImport'
 import { useEditorSession } from './useEditorSession'
 import { useHotkeys } from './useHotkeys'
 import { useLeaveGuard } from './useLeaveGuard'
-
-const ExportDialog = lazy(() =>
-  import('@/features/export').then((module) => ({ default: module.ExportDialog })),
-)
 
 export function EditorPage() {
   const { id } = useParams()
@@ -100,7 +98,7 @@ function EditorShell({ workflowId }: { workflowId: string }) {
       initial={fromDashboard ? false : 'hidden'}
       animate="visible"
       exit="exit"
-      className="bg-canvas text-text relative h-full overflow-hidden"
+      className="bg-canvas text-text relative h-full overflow-clip"
     >
       <motion.div
         layoutId={reduced ? undefined : `wf-${workflowId}`}
@@ -123,6 +121,7 @@ function EditorShell({ workflowId }: { workflowId: string }) {
       </motion.div>
       {session.phase === 'ready' ? (
         <ReadyEditor
+          routeWorkflowId={workflowId}
           session={session}
           onBack={back}
           focusToken={focusToken}
@@ -155,31 +154,35 @@ function EditorShell({ workflowId }: { workflowId: string }) {
 }
 
 interface ReadyProps {
+  routeWorkflowId: string
   session: ReturnType<typeof useEditorSession>
   onBack: () => void
   focusToken: number
   onResolveRequest: () => void
 }
 
-function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyProps) {
+function ReadyEditor({
+  routeWorkflowId,
+  session,
+  onBack,
+  focusToken,
+  onResolveRequest,
+}: ReadyProps) {
   const commands = useCanvasCommands()
   const workflowId = useWorkspaceStore((state) => state.workspace?.id ?? null)
   const nodeIds = useWorkspaceStore((state) => state.selection.nodeIds)
-  const workspaceName = useWorkspaceStore((state) => state.workspace?.name ?? '')
-  const exportOpen = useAppStore((state) => state.exportDialogOpen)
-  const [exportMounted, setExportMounted] = useState(false)
-  if (exportOpen && !exportMounted) setExportMounted(true)
-  const exportMode = useAppStore((state) => state.exportMode)
-  const closeExport = useAppStore((state) => state.closeExportDialog)
   const shortcutsOpen = useAppStore((state) => state.shortcutsOpen)
   const setShortcutsOpen = useAppStore((state) => state.setShortcutsOpen)
-  const editorImport = useEditorImport(session.bumpEpoch)
+  const agentCount = useWorkspaceStore((state) => state.workspace?.agents.length ?? 0)
+  const openShare = useCommunityUi((state) => state.openShare)
+  const workflows = useQuery(workflowListQuery)
+  const community = workflows.data?.find((item) => item.id === routeWorkflowId)?.community
 
   useHotkeys({
     commands,
     flush: session.flush,
-    importFile: editorImport.importFromDialog,
     back: onBack,
+    readOnly: session.readOnly,
   })
 
   useEffect(() => {
@@ -198,32 +201,26 @@ function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyPro
         animate={{ opacity: 1, transition: { duration: 0.15, delay: 0.1, ease: EASE.standard } }}
         className="absolute inset-0"
       >
-        {workflowId !== null && (
-          <CanvasView
-            key={`${workflowId}:${session.epoch}`}
-            onImport={() => {
-              void editorImport.importFromDialog()
-            }}
-          />
-        )}
+        {workflowId !== null && <CanvasView key={workflowId} />}
       </motion.div>
       <motion.div
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0, transition: { duration: DURATION.base, ease: EASE.standard } }}
       >
         <TopBar
+          workflowId={routeWorkflowId}
           snapshot={session.saveSnapshot}
           aiPresence={session.aiPresence}
           aiChanges={session.aiChanges}
           onBack={onBack}
-          onImport={() => {
-            void editorImport.importFromDialog()
-          }}
           onRetrySave={() => {
             void session.flush()
           }}
           onResolveConflict={onResolveRequest}
           onFocusNode={focusNode}
+          onShare={() => {
+            openShare(routeWorkflowId)
+          }}
         />
       </motion.div>
       <AnimatePresence>
@@ -237,35 +234,26 @@ function ReadyEditor({ session, onBack, focusToken, onResolveRequest }: ReadyPro
           />
         )}
       </AnimatePresence>
-      <InspectorHost onFocusNode={focusNode} />
-      {exportMounted && (
-        <Suspense fallback={null}>
-          <ExportDialog
-            open={exportOpen}
-            initialMode={exportMode}
-            onClose={closeExport}
-            onFocusNode={focusNode}
+      <AnimatePresence>
+        {session.readOnly && (
+          <LinkedCopyBar
+            key="linked"
+            workflowId={routeWorkflowId}
+            following={community?.kind === 'copy' ? community.following : true}
+            onDetached={session.retry}
           />
-        </Suspense>
-      )}
-      <ImportDialog
-        pending={editorImport.pendingImport}
-        currentName={workspaceName}
-        modes={['replace']}
-        onConfirm={editorImport.confirmImport}
-        onCancel={editorImport.dismissImport}
-      />
+        )}
+      </AnimatePresence>
+      <SkillLibrary />
+      <InspectorHost onFocusNode={focusNode} />
       <ShortcutsSheet
         open={shortcutsOpen}
         onClose={() => {
           setShortcutsOpen(false)
         }}
       />
-      <DropOverlay
-        onAgentFile={(text, byteLength) => {
-          void editorImport.importFromText(text, byteLength)
-        }}
-      />
+      <ProjectDialogs />
+      <ShareDialogHost agentCount={agentCount} />
     </>
   )
 }

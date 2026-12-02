@@ -3,20 +3,14 @@ import type { SaveStatus } from '@/features/workspace'
 import type { ConfirmResult } from '@/shared/ui/confirmStore'
 import { isClean, resolveLeave } from './leaveGuard'
 
-function deps(options: {
-  before: SaveStatus
-  after?: SaveStatus
-  answer?: ConfirmResult
-  downloaded?: boolean
-}) {
+function deps(options: { before: SaveStatus; after?: SaveStatus; answer?: ConfirmResult }) {
   let status = options.before
   const flush = vi.fn(() => {
     status = options.after ?? options.before
     return Promise.resolve()
   })
   const ask = vi.fn(() => Promise.resolve(options.answer ?? 'cancel'))
-  const download = vi.fn(() => Promise.resolve(options.downloaded ?? true))
-  return { status: () => status, flush, ask, download }
+  return { status: () => status, flush, ask }
 }
 
 describe('resolveLeave', () => {
@@ -43,14 +37,6 @@ describe('resolveLeave', () => {
   it('com conflito pergunta e só descarta se a pessoa confirmar', async () => {
     expect(await resolveLeave(deps({ before: 'conflict', answer: 'confirm' }))).toBe('leave')
     expect(await resolveLeave(deps({ before: 'conflict', answer: 'cancel' }))).toBe('stay')
-  })
-
-  it('baixar o .agent antes de sair; se o download for cancelado, fica', async () => {
-    const saved = deps({ before: 'error', answer: 'extra', downloaded: true })
-    expect(await resolveLeave(saved)).toBe('leave')
-    expect(saved.download).toHaveBeenCalledTimes(1)
-    const cancelled = deps({ before: 'error', answer: 'extra', downloaded: false })
-    expect(await resolveLeave(cancelled)).toBe('stay')
   })
 
   it('só idle e saved são estados limpos', () => {

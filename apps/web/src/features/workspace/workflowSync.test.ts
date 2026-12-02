@@ -61,6 +61,8 @@ describe('createWorkflowSync', () => {
       updatedAt: 'b',
       lastEditSource: 'web' as const,
       thumbnail: null,
+      projectId: null,
+      community: null,
     }
     const save = vi.fn(() => Promise.resolve({ revision: 4, updatedAt: 'x', summary }))
     const onSaved = vi.fn()

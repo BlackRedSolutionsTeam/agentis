@@ -1,10 +1,5 @@
-import {
-  analyzeDelegations,
-  EXPORT_TARGET_LABEL,
-  longestChain,
-  targetsExceeded,
-  type DelegationAnalysis,
-} from './delegation'
+import { analyzeDelegations, longestChain, type DelegationAnalysis } from './delegation'
+import { normalizeExportOptions } from './exportOptions'
 import { LIMITS } from './limits'
 import { agentsOfSkill, skillsOfAgent } from './ops/queries'
 import type { Agent, Issue, Skill, Workspace } from './types'
@@ -50,7 +45,20 @@ function issuesOfAgent(ws: Workspace, agent: Agent, duplicated: Set<string>): Is
       target: { ...target, field: 'slug' },
     })
   }
-  const skillCount = skillsOfAgent(ws, agent.id).length
+  const skills = skillsOfAgent(ws, agent.id)
+  const skillCount = skills.length
+  const promptChars = skills.reduce(
+    (total, skill) => total + skill.instructions.length,
+    agent.instructions.length,
+  )
+  if (promptChars > LIMITS.heavyAgentPromptChars) {
+    issues.push({
+      code: 'heavy-agent-prompt',
+      severity: 'warning',
+      message: `O agente "${agent.name}" soma ${promptChars} caracteres entre as instruções dele e as das skills ligadas; acima de ${LIMITS.heavyAgentPromptChars} o sub-agente começa com pouco contexto livre. Enxugue as instruções, mova trechos para arquivos de apoio ou divida o agente.`,
+      target,
+    })
+  }
   if (skillCount > LIMITS.skillsPerAgentWarning) {
     issues.push({
       code: 'agent-too-many-skills',
@@ -98,7 +106,19 @@ function issuesOfSkill(ws: Workspace, skill: Skill, duplicated: Set<string>): Is
       target: { ...target, field: 'instructions' },
     })
   }
-  if (agentsOfSkill(ws, skill.id).length === 0) {
+  const agentCount = agentsOfSkill(ws, skill.id).length
+  if (agentCount >= LIMITS.largeReferenceAgents) {
+    for (const file of skill.files) {
+      if (file.content.length <= LIMITS.largeReferenceChars) continue
+      issues.push({
+        code: 'large-reference',
+        severity: 'warning',
+        message: `O arquivo "${file.path}" da skill "${skill.name}" tem ${file.content.length} caracteres e vai para ${agentCount} agentes. Divida por seção em arquivos menores para cada agente ler só a parte que usa.`,
+        target: { ...target, field: `file:${file.path}` },
+      })
+    }
+  }
+  if (agentCount === 0) {
     issues.push({
       code: 'skill-orphan',
       severity: 'warning',
@@ -109,44 +129,79 @@ function issuesOfSkill(ws: Workspace, skill: Skill, duplicated: Set<string>): Is
   return issues
 }
 
-function joinNames(names: readonly string[]): string {
-  const last = names.at(-1)
-  if (last === undefined || names.length === 1) return last ?? ''
-  return `${names.slice(0, -1).join(', ')} e ${last}`
-}
-
-function chainLabel(names: readonly string[]): string {
-  if (names.length <= 6) return names.join(' → ')
-  return [...names.slice(0, 3), '…', ...names.slice(-2)].join(' → ')
-}
-
-function targetsLabel(chain: number): string {
-  const labels = targetsExceeded(chain).map((target) => `do ${EXPORT_TARGET_LABEL[target]}`)
-  return joinNames(labels)
-}
-
 function issuesOfDelegation(ws: Workspace, analysis: DelegationAnalysis): Issue[] {
   const nameOf = new Map(ws.agents.map((agent) => [agent.id, agent.name]))
   const names = (ids: readonly string[]): string[] => ids.map((id) => nameOf.get(id) ?? '')
   const cycles = analysis.cycles.map((members): Issue => ({
     code: 'delegation-cycle',
     severity: 'warning',
-    message: `${joinNames(names(members))} delegam entre si em ciclo. Escreva nas instruções quando parar.`,
+    message: `Ciclo: ${[...names(members), names(members)[0] ?? ''].join(' → ')}. Tudo bem: cada agente pode atuar até 2 vezes na cadeia. Diga nas instruções quando parar.`,
     target: { kind: 'agent', id: members[0] ?? '' },
   }))
-  const deep = analysis.roots.flatMap((root): Issue[] => {
-    const chain = longestChain(analysis, root)
-    if (targetsExceeded(chain.length).length === 0) return []
+  return [
+    ...cycles,
+    ...issuesOfDepth(ws, analysis, names),
+    ...issuesOfNesting(ws, analysis),
+    ...issuesOfFanIn(ws, analysis, names),
+  ]
+}
+
+function issuesOfNesting(ws: Workspace, analysis: DelegationAnalysis): Issue[] {
+  if (normalizeExportOptions(ws.exportOptions).delegationMode === 'sessions') return []
+  return ws.agents
+    .filter(
+      (agent) =>
+        analysis.roles.get(agent.id) === 'subagent' &&
+        (analysis.delegates.get(agent.id)?.length ?? 0) > 0,
+    )
+    .map((agent): Issue => ({
+      code: 'nested-delegation',
+      severity: 'warning',
+      message: `${agent.name}: No Claude Code sub-agentes não disparam outros agentes; mova a delegação para o orquestrador com \`step\`.`,
+      target: { kind: 'agent', id: agent.id },
+    }))
+}
+
+function issuesOfFanIn(
+  ws: Workspace,
+  analysis: DelegationAnalysis,
+  names: (ids: readonly string[]) => string[],
+): Issue[] {
+  return ws.agents.flatMap((agent): Issue[] => {
+    const callers = (analysis.callers.get(agent.id) ?? []).filter(
+      (caller) => analysis.roles.get(caller) === 'subagent',
+    )
+    if (callers.length < LIMITS.fanInCallersWarning) return []
     return [
       {
-        code: 'delegation-too-deep',
+        code: 'fan-in-conclusion',
         severity: 'warning',
-        message: `A cadeia ${chainLabel(names(chain))} tem ${chain.length} agentes; passa do limite ${targetsLabel(chain.length)}. Na exportação, os níveis extras viram aproximação.`,
-        target: { kind: 'agent', id: root },
+        message: `O agente "${agent.name}" é chamado por ${callers.length} sub-agentes (${names(callers).join(', ')}). Troque por uma etapa do orquestrador: ele delega a "${agent.name}" com \`step\` maior que o dos outros, depois que todos terminarem.`,
+        target: { kind: 'agent', id: agent.id },
       },
     ]
   })
-  return [...cycles, ...deep]
+}
+
+function issuesOfDepth(
+  ws: Workspace,
+  analysis: DelegationAnalysis,
+  names: (ids: readonly string[]) => string[],
+): Issue[] {
+  const { maxDepth } = normalizeExportOptions(ws.exportOptions)
+  return analysis.roots.flatMap((root): Issue[] => {
+    const chain = longestChain(analysis, root)
+    const refused = chain[maxDepth]
+    if (refused === undefined) return []
+    return [
+      {
+        code: 'delegation-cut',
+        severity: 'warning',
+        message: `Esta cadeia tem ${chain.length} agentes, mas o máximo é ${maxDepth}: o pedido ao ${names([refused])[0] ?? ''} não será feito. Aumente a profundidade ou encurte a cadeia.`,
+        target: { kind: 'agent', id: refused },
+      },
+    ]
+  })
 }
 
 function issuesOfLimits(ws: Workspace): Issue[] {
@@ -176,7 +231,7 @@ export function validateWorkspace(ws: Workspace): Issue[] {
           {
             code: 'workspace-empty',
             severity: 'error',
-            message: 'Crie pelo menos um agente para exportar.',
+            message: 'Crie pelo menos um agente.',
             target: { kind: 'workspace', id: ws.id },
           },
         ]

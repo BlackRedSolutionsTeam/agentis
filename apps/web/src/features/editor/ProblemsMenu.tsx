@@ -59,7 +59,7 @@ export function ProblemsMenu({ onFocusNode }: ProblemsMenuProps) {
       }
     >
       <p className="text-text-3 px-2 pt-1 pb-1.5 text-xs">
-        {errors} {errors === 1 ? 'erro' : 'erros'} bloqueiam o .zip · {warnings}{' '}
+        {errors} {errors === 1 ? 'erro' : 'erros'} · {warnings}{' '}
         {warnings === 1 ? 'aviso' : 'avisos'}
       </p>
       <ul className="max-h-72 overflow-auto">

@@ -14,6 +14,7 @@ import type { EditSource, RemoteEvent } from '@/shared/api/contract'
 import { errorMessage, getClientId, isApiError } from '@/shared/api/http'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { cacheSavedWorkflow } from '@/shared/api/workflowCache'
+import { workflowListQuery } from '@/shared/api/workflowList'
 import { workflowsApi } from '@/shared/api/workflowsApi'
 import { toast } from '@/shared/ui/toastStore'
 import { applyRemoteWorkspace } from './applyRemote'
@@ -47,8 +48,7 @@ export interface EditorSession {
   previewConflict: () => Promise<string>
   aiPresence: AiPresence
   aiChanges: number
-  epoch: number
-  bumpEpoch: () => void
+  readOnly: boolean
 }
 
 const NO_SNAPSHOT: AutosaveSnapshot = { status: 'idle', error: null, savedAt: null }
@@ -63,29 +63,51 @@ export function useEditorSession(workflowId: string): EditorSession {
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [sync, setSync] = useState<WorkflowSync | null>(null)
-  const [epoch, setEpoch] = useState(0)
   const [remoteConflict, setRemoteConflict] = useState<ConflictState | null>(null)
   const [aiLastAt, setAiLastAt] = useState<number | null>(null)
   const [aiChanges, setAiChanges] = useState(0)
   const [now, setNow] = useState(() => Date.now())
+  const [readOnly, setReadOnly] = useState(false)
 
   const queryClient = useQueryClient()
-  const { snapshot, flush, cancel, resume, status } = useAutosave(sync, () => {
+  const { snapshot, flush, cancel, resume, status } = useAutosave(readOnly ? null : sync, () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.workflows })
   })
+  const onLinked = useCallback(() => {
+    cancel()
+    toast(
+      'Este workflow virou uma cópia da comunidade e só recebe as atualizações do autor. Desvincule para editar.',
+      { kind: 'error' },
+    )
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workflows })
+    setPhase('loading')
+    setAttempt((value) => value + 1)
+  }, [cancel, queryClient])
+  const onLinkedRef = useRef(onLinked)
   const snapshotRef = useRef(snapshot)
   const syncRef = useRef(sync)
   const aiBurstRef = useRef<{ at: number; count: number }>({ at: 0, count: 0 })
   useEffect(() => {
     snapshotRef.current = snapshot
     syncRef.current = sync
+    onLinkedRef.current = onLinked
   })
 
   useEffect(() => {
     let cancelled = false
+    const linkedAwareApi = {
+      save: (id: string, revision: number, document: unknown, keepalive?: boolean) =>
+        workflowsApi.save(id, revision, document, keepalive).catch((cause: unknown) => {
+          if (isApiError(cause, 'workflow_linked')) onLinkedRef.current()
+          throw cause
+        }),
+    }
     async function load(): Promise<void> {
       try {
-        const detail = await workflowsApi.get(workflowId)
+        const [detail, items] = await Promise.all([
+          workflowsApi.get(workflowId),
+          queryClient.fetchQuery(workflowListQuery).catch(() => null),
+        ])
         if (cancelled) return
         const converted = documentToWorkspace(detail.document)
         if (!converted.ok) {
@@ -93,9 +115,12 @@ export function useEditorSession(workflowId: string): EditorSession {
           setPhase('error')
           return
         }
+        const linked = items?.find((item) => item.id === workflowId)?.community?.kind === 'copy'
+        setReadOnly(linked)
+        useWorkspaceStore.getState().setReadOnly(linked)
         useWorkspaceStore.getState().open(converted.workspace)
         setSync(
-          createWorkflowSync(workflowsApi, workflowId, detail.revision, (summary) => {
+          createWorkflowSync(linkedAwareApi, workflowId, detail.revision, (summary) => {
             cacheSavedWorkflow(queryClient, summary)
           }),
         )
@@ -283,7 +308,7 @@ export function useEditorSession(workflowId: string): EditorSession {
       setError(null)
       setAttempt((value) => value + 1)
     },
-    saveSnapshot: sync === null ? NO_SNAPSHOT : snapshot,
+    saveSnapshot: sync === null || readOnly ? NO_SNAPSHOT : snapshot,
     flush,
     saveStatus: status,
     conflict,
@@ -291,9 +316,6 @@ export function useEditorSession(workflowId: string): EditorSession {
     previewConflict,
     aiPresence: aiPresenceAt(aiLastAt, now),
     aiChanges,
-    epoch,
-    bumpEpoch: () => {
-      setEpoch((value) => value + 1)
-    },
+    readOnly,
   }
 }

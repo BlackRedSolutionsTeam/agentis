@@ -10,7 +10,3 @@ export const AGENT_HANDLES: readonly HandleSpec[] = [
   { id: 'in', type: 'target', position: Position.Left },
   { id: 'out', type: 'source', position: Position.Right },
 ]
-
-export const SKILL_HANDLES: readonly HandleSpec[] = [
-  { id: 'in', type: 'target', position: Position.Left },
-]

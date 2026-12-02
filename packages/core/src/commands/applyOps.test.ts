@@ -106,6 +106,30 @@ describe('applyOps', () => {
     expect(before.agents).toHaveLength(4)
   })
 
+  it('delegate grava a etapa e, numa delegação que já existe, só troca a etapa', () => {
+    const ws = mustApply(emptyWorkspace(), TEAM).workspace
+    const staged = mustApply(
+      ws,
+      ops(
+        { op: 'delegate', from: 'orquestrador', to: 'testador', step: 1 },
+        { op: 'delegate', from: 'orquestrador', to: 'revisor', step: 2 },
+      ),
+    ).workspace
+    expect(staged.delegations).toHaveLength(ws.delegations.length)
+    const analysis = analyzeDelegations(staged)
+    const orq = staged.agents.find((agent) => agent.slug === 'orquestrador')?.id ?? ''
+    const slugs = (analysis.delegates.get(orq) ?? []).map(
+      (id) => staged.agents.find((agent) => agent.id === id)?.slug,
+    )
+    expect(slugs).toEqual(['testador', 'revisor'])
+    const cleared = mustApply(
+      staged,
+      ops({ op: 'delegate', from: 'orquestrador', to: 'testador', step: null }),
+    ).workspace
+    expect(cleared.delegations.some((item) => item.step === 1)).toBe(false)
+    expect(opSchema.safeParse({ op: 'delegate', from: 'a', to: 'b', step: 0 }).success).toBe(false)
+  })
+
   it('aceita id, slug e nome exato, e avisa nome repetido', () => {
     const ws = mustApply(emptyWorkspace(), TEAM).workspace
     const lead = ws.agents[0]
@@ -264,6 +288,33 @@ describe('applyOps', () => {
     expect(done.workspace.description).toBe('Texto')
   })
 
+  it('grava exportOptions parciais pelo update_workflow', () => {
+    const done = mustApply(
+      emptyWorkspace(),
+      ops({ op: 'update_workflow', set: { exportOptions: { maxDepth: 3, board: false } } }),
+    )
+    expect(done.workspace.exportOptions).toMatchObject({
+      maxDepth: 3,
+      board: false,
+      delegationMode: 'central',
+      sessionTimeoutMinutes: 15,
+    })
+    expect(done.workspace.name).toBe('Time')
+  })
+
+  it('recusa exportOptions fora da faixa', () => {
+    expect(
+      opSchema.safeParse({ op: 'update_workflow', set: { exportOptions: { maxDepth: 11 } } })
+        .success,
+    ).toBe(false)
+    expect(
+      opSchema.safeParse({
+        op: 'update_workflow',
+        set: { exportOptions: { allowedCommands: ['a\nb'] } },
+      }).success,
+    ).toBe(false)
+  })
+
   it('o schema recusa operação desconhecida e campo fora do domínio', () => {
     expect(opSchema.safeParse({ op: 'drop_table' }).success).toBe(false)
     expect(opSchema.safeParse({ op: 'create_agent', name: 'A', color: 'preto' }).success).toBe(
@@ -281,5 +332,111 @@ describe('placeNodes', () => {
     expect(organized.moved).toBe(5)
     expect(unplacedNodeIds(organized.workspace).size).toBeLessThanOrEqual(1)
     expect(placeNodes(raw, new Set()).moved).toBe(0)
+  })
+})
+
+describe('applyOps edits', () => {
+  function withTeam(): Workspace {
+    return mustApply(
+      emptyWorkspace(),
+      ops(
+        {
+          op: 'create_agent',
+          name: 'Revisor',
+          description: 'Revisa diffs.',
+          instructions: 'Leia docs/api.md.\nDepois revise.\nFim.',
+        },
+        {
+          op: 'create_skill',
+          name: 'Doc',
+          description: 'Usa docs.',
+          instructions: 'Passo 1\nPasso 2',
+          files: [{ path: 'references/api.md', content: 'GET /a\nGET /b' }],
+        },
+      ),
+    ).workspace
+  }
+
+  it('troca um trecho das instruções do agente sem reenviar tudo', () => {
+    const { workspace } = mustApply(
+      withTeam(),
+      ops({
+        op: 'update_agent',
+        agent: 'revisor',
+        edits: [
+          { oldText: 'docs/api.md', newText: 'docs/contrato.md' },
+          { oldText: 'Revisa diffs.', newText: 'Revisa PRs.', field: 'description' },
+        ],
+      }),
+    )
+    const agent = workspace.agents[0]
+    expect(agent?.instructions).toBe('Leia docs/contrato.md.\nDepois revise.\nFim.')
+    expect(agent?.description).toBe('Revisa PRs.')
+  })
+
+  it('edita SKILL.md e arquivo de apoio da skill', () => {
+    const { workspace } = mustApply(
+      withTeam(),
+      ops({
+        op: 'update_skill',
+        skill: 'doc',
+        edits: [
+          { oldText: 'Passo 2', newText: 'Passo 2\nPasso 3' },
+          { path: 'references/api.md', oldText: 'GET /b', newText: 'POST /b' },
+        ],
+      }),
+    )
+    const skill = workspace.skills[0]
+    expect(skill?.instructions).toBe('Passo 1\nPasso 2\nPasso 3')
+    expect(skill?.files[0]?.content).toBe('GET /a\nPOST /b')
+  })
+
+  it('recusa trecho ausente ou repetido e não grava nada', () => {
+    const ws = withTeam()
+    const missing = applyOps(
+      ws,
+      ops({ op: 'update_agent', agent: 'revisor', edits: [{ oldText: 'nada', newText: 'x' }] }),
+    )
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) {
+      expect(missing.error.code).toBe('edit-not-found')
+      expect(missing.error.message).toContain('edits[0]')
+    }
+    const repeated = applyOps(
+      ws,
+      ops({
+        op: 'update_skill',
+        skill: 'doc',
+        edits: [
+          { oldText: 'Passo 1', newText: 'Passo um' },
+          { oldText: 'Passo', newText: 'Etapa' },
+        ],
+      }),
+    )
+    expect(repeated.ok).toBe(false)
+    if (!repeated.ok) {
+      expect(repeated.error.code).toBe('edit-ambiguous')
+      expect(repeated.error.message).toContain('edits[1]')
+      expect(repeated.error.message).toContain('2 times')
+    }
+  })
+
+  it('aponta os arquivos existentes quando o path da edição não existe', () => {
+    const result = applyOps(
+      withTeam(),
+      ops({
+        op: 'update_skill',
+        skill: 'doc',
+        edits: [{ path: 'refs/x.md', oldText: 'a', newText: 'b' }],
+      }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.candidates).toEqual(['references/api.md'])
+  })
+
+  it('pede set ou edits quando a atualização vem vazia', () => {
+    const result = applyOps(withTeam(), ops({ op: 'update_agent', agent: 'revisor', edits: [] }))
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.code).toBe('empty-update')
   })
 })

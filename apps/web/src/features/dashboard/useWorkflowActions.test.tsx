@@ -15,7 +15,6 @@ const api = vi.hoisted(() => ({
   restore: vi.fn(),
   duplicate: vi.fn(),
   create: vi.fn(),
-  importAgentFile: vi.fn(),
   list: vi.fn(),
 }))
 
@@ -38,6 +37,8 @@ function summary(id: string, name: string): WorkflowSummary {
     updatedAt: '2026-11-30T12:00:00.000Z',
     lastEditSource: 'web',
     thumbnail: null,
+    projectId: null,
+    community: null,
   }
 }
 
@@ -118,14 +119,22 @@ describe('useWorkflowActions', () => {
     expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ kind: 'error' })
   })
 
-  it('duplicar e importar põem o novo item no topo da lista', async () => {
+  it('duplicar põe o novo item no topo da lista', async () => {
     api.duplicate.mockResolvedValueOnce(summary('c', 'Alfa (cópia)'))
-    api.importAgentFile.mockResolvedValueOnce({ summary: summary('d', 'Importado') })
     const { hook, names } = setup()
     await act(async () => {
       await hook.result.current.duplicate.mutateAsync({ id: 'a' })
-      await hook.result.current.importFile.mutateAsync('{}')
     })
-    expect(names()).toEqual(['Importado', 'Alfa (cópia)', 'Alfa', 'Beta'])
+    expect(names()).toEqual(['Alfa (cópia)', 'Alfa', 'Beta'])
+  })
+
+  it('criar dentro de um projeto manda o projectId', async () => {
+    api.create.mockResolvedValueOnce({ id: 'n', revision: 1, updatedAt: '', document: {} })
+    api.list.mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
+    const { hook } = setup()
+    await act(async () => {
+      await hook.result.current.create.mutateAsync({ name: 'Novo', projectId: 'p1' })
+    })
+    expect(api.create).toHaveBeenCalledWith({ name: 'Novo', projectId: 'p1' })
   })
 })

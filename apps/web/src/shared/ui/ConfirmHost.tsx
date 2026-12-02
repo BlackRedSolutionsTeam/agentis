@@ -35,16 +35,6 @@ export function ConfirmHost() {
             {shown?.cancelLabel ?? 'Cancelar'}
           </Button>
         )}
-        {shown?.extraLabel !== undefined && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              settle('extra')
-            }}
-          >
-            {shown.extraLabel}
-          </Button>
-        )}
         <Button
           variant={shown?.tone === 'neutral' ? 'primary' : 'danger'}
           data-autofocus={shown?.hideCancel === true ? true : undefined}

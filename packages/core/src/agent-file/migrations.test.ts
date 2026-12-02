@@ -8,6 +8,10 @@ import {
 } from './migrations'
 import { parseAgentFile } from './parseAgentFile'
 import completo from './fixtures/v1-completo.agent?raw'
+import v2completo from './fixtures/v2-completo.agent?raw'
+import v3completo from './fixtures/v3-completo.agent?raw'
+import v4completo from './fixtures/v4-completo.agent?raw'
+import v5completo from './fixtures/v5-completo.agent?raw'
 
 interface Envelope {
   version: number
@@ -86,6 +90,81 @@ describe('migração v1 para v2', () => {
     expect(result.ok && result.migratedFrom).toBe(1)
     expect(result.ok && result.workspace.links).toHaveLength(3)
     expect(result.ok && result.workspace.delegations).toEqual([])
+  })
+})
+
+describe('migração v2 para v3', () => {
+  const defaults = {
+    delegationMode: 'central',
+    board: true,
+    maxDepth: 5,
+    sessionTimeoutMinutes: 15,
+    allowedCommands: [],
+    codexSandboxNetwork: false,
+  }
+
+  it('acrescenta as opções de delegação padrão sem alterar o resto', () => {
+    const v2 = JSON.parse(v2completo) as Envelope
+    const migrated = migrateEnvelope(v2, 2, 3, migrations)
+    expect(migrated.version).toBe(3)
+    expect(migrated.workspace).toEqual({ ...v2.workspace, exportOptions: defaults })
+  })
+
+  it('a v2 congelada chega à v3 sem perda', () => {
+    const v2 = parseAgentFile(v2completo)
+    const v3 = parseAgentFile(v3completo)
+    expect(v2.ok && v2.migratedFrom).toBe(2)
+    expect(v2.ok && v2.workspace.agents).toEqual(v3.ok && v3.workspace.agents)
+    expect(v2.ok && v2.workspace.exportOptions).toEqual({ ...defaults, maxConcurrency: 3 })
+  })
+
+  it('deixa passar um workspace inválido para o schema acusar', () => {
+    expect(migrateEnvelope({ workspace: 'x' }, 2, 3, migrations).workspace).toBe('x')
+  })
+})
+
+describe('migração v3 para v4', () => {
+  it('mantém o workspace e só sobe a versão', () => {
+    const v3 = JSON.parse(v3completo) as Envelope
+    const migrated = migrateEnvelope(v3, 3, 4, migrations)
+    expect(migrated.version).toBe(4)
+    expect(migrated.workspace).toEqual(v3.workspace)
+  })
+
+  it('a v3 congelada chega à v4 sem perda e sem etapa nas delegações', () => {
+    const v3 = parseAgentFile(v3completo)
+    expect(v3.ok && v3.migratedFrom).toBe(3)
+    expect(v3.ok && v3.workspace.delegations.every((item) => item.step === undefined)).toBe(true)
+    expect(v3.ok && v3.workspace.delegations).toHaveLength(5)
+  })
+})
+
+describe('migração v4 para v5', () => {
+  it('acrescenta inputs vazio e maxConcurrency padrão sem alterar o resto', () => {
+    const v4 = JSON.parse(v4completo) as Envelope
+    const migrated = migrateEnvelope(v4, 4, 5, migrations)
+    expect(migrated.version).toBe(5)
+    expect(migrated.workspace).toEqual({
+      ...v4.workspace,
+      inputs: [],
+      exportOptions: { ...(v4.workspace.exportOptions as object), maxConcurrency: 3 },
+    })
+  })
+
+  it('a v4 congelada chega à v5 sem perda', () => {
+    const v4 = parseAgentFile(v4completo)
+    const v5 = parseAgentFile(v5completo)
+    if (!v4.ok || !v5.ok) throw new Error('fixtures inválidas')
+    expect(v4.migratedFrom).toBe(4)
+    expect(v4.workspace).toEqual({
+      ...v5.workspace,
+      inputs: [],
+      exportOptions: { ...v5.workspace.exportOptions, maxConcurrency: 3 },
+    })
+  })
+
+  it('deixa passar um workspace inválido para o schema acusar', () => {
+    expect(migrateEnvelope({ workspace: 'x' }, 4, 5, migrations).workspace).toBe('x')
   })
 })
 

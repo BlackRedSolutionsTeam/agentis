@@ -31,7 +31,7 @@ const crossFeaturePattern = '@/features/*/*'
 const otherAppsPatterns = ['@agentis/web', '@agentis/web/*', '@agentis/api', '@agentis/api/*']
 
 export default defineConfig([
-  globalIgnores(['**/dist', 'apps/api/drizzle']),
+  globalIgnores(['**/dist', 'apps/site/.astro']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],

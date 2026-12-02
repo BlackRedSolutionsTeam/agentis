@@ -1,0 +1,34 @@
+name: agentis-prod
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    env_file: .env.db
+    volumes:
+      - agentis-prod-db:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: agentis-api:latest
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: '3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:3110:3000'
+
+volumes:
+  agentis-prod-db:

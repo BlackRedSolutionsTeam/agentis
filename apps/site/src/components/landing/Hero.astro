@@ -1,0 +1,144 @@
+---
+import HeroCanvas from './HeroCanvas.astro'
+import Icon from './Icon.astro'
+import { APP_URL, SIGNUP_URL } from '../../config'
+
+const clients = ['Claude Code', 'Cursor', 'Codex', 'Claude Desktop']
+---
+
+<section class="hero relative overflow-hidden" aria-labelledby="hero-title">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <div class="relative mx-auto grid max-w-[1200px] items-center gap-12 px-4 pt-14 pb-20 sm:px-6 sm:pt-20 lg:grid-cols-[1fr_1.08fr] lg:gap-10 lg:pt-24 lg:pb-28">
+    <div class="min-w-0">
+      <p class="reveal hero-badge">
+        <span class="hero-badge-dot"></span>
+        Gratuito · roda no navegador · servidor MCP incluso
+      </p>
+      <h1
+        id="hero-title"
+        class="reveal mt-6 font-display text-[2.5rem] leading-[1.05] font-semibold tracking-tight text-balance text-text sm:text-6xl"
+        style="--reveal-delay:80ms"
+      >
+        Monte times de <span class="hero-accent">agentes de IA</span> num canvas.
+      </h1>
+      <p class="reveal mt-6 max-w-xl text-lg text-pretty text-text-2" style="--reveal-delay:160ms">
+        Desenhe o orquestrador, os sub-agentes e as skills de cada um. Escreva as instruções em Markdown, organize por projeto e
+        use o time no Claude Code como <code class="hero-code">/agentis:&lt;workflow&gt;</code>, sem exportar nada.
+      </p>
+      <div class="reveal mt-9 flex flex-wrap items-center gap-3" style="--reveal-delay:240ms">
+        <a href={SIGNUP_URL} class="btn btn-primary">
+          Começar grátis
+          <Icon name="arrow" size={16} />
+        </a>
+        <a href={APP_URL} class="btn btn-ghost">Entrar no app</a>
+        <a href="/docs" class="hero-link">
+          <Icon name="book" size={16} />
+          Ler a documentação
+        </a>
+      </div>
+      <div class="reveal mt-10" style="--reveal-delay:320ms">
+        <p class="text-xs tracking-wider text-text-3 uppercase">Conecta por MCP com</p>
+        <ul class="mt-3 flex flex-wrap gap-2" aria-label="Clientes de IA compatíveis">
+          {
+            clients.map((client) => (
+              <li class="hero-client">
+                <Icon name="plug" size={13} />
+                {client}
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+    <div class="reveal min-w-0" style="--reveal-delay:200ms">
+      <HeroCanvas />
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 75% 30%, rgb(34 211 238 / 0.12), transparent 70%),
+      radial-gradient(ellipse 50% 45% at 20% 90%, rgb(167 139 250 / 0.1), transparent 70%),
+      radial-gradient(circle, rgb(133 147 178 / 0.14) 1px, transparent 1.2px) 0 0 / 24px 24px;
+    mask-image: linear-gradient(180deg, black 55%, transparent);
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 999px;
+    background: rgb(14 20 34 / 0.7);
+    color: var(--color-text-2);
+    font-size: 13px;
+  }
+
+  .hero-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-agent);
+    box-shadow: 0 0 10px var(--color-agent);
+  }
+
+  .hero-accent {
+    background: linear-gradient(90deg, var(--color-agent), var(--color-skill));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hero-code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    padding: 0.1em 0.4em;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-2);
+    color: var(--color-skill);
+    white-space: nowrap;
+  }
+
+  .hero-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 8px;
+    color: var(--color-text-2);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    border-radius: var(--radius-md);
+    transition: color var(--dur-fast) var(--ease);
+  }
+
+  .hero-link:hover {
+    color: var(--color-text);
+  }
+
+  .hero-client {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-1);
+    color: var(--color-text-2);
+    font-size: 13px;
+    transition:
+      border-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+
+  .hero-client:hover {
+    border-color: var(--color-border-strong);
+    color: var(--color-text);
+  }
+</style>

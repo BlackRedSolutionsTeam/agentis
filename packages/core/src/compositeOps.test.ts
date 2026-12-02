@@ -23,7 +23,7 @@ function example(): Workspace {
 }
 
 describe('withExampleContent', () => {
-  it('cria 4 agentes, 6 skills, ligações e delegações que passam na validação de exportação', () => {
+  it('cria 4 agentes, 6 skills, ligações e delegações que passam na validação', () => {
     const ws = example()
     expect(ws.agents).toHaveLength(4)
     expect(ws.skills).toHaveLength(6)

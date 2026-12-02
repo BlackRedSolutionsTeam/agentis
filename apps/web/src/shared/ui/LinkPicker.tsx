@@ -53,7 +53,7 @@ export function LinkPicker({
   const safeActive = Math.min(active, Math.max(0, filtered.length - 1))
 
   useEffect(() => {
-    if (focusSeq > 0) document.getElementById(inputId)?.focus()
+    if (focusSeq > 0) document.getElementById(inputId)?.focus({ preventScroll: true })
   }, [focusSeq, inputId])
 
   function pick(option: LinkOption | undefined): void {

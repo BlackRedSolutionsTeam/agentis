@@ -108,3 +108,89 @@ export function resolveItem(
   }
   return notFound(kind, ref, items)
 }
+
+export interface RenamedRef {
+  id: Id
+  from: string
+  opIndex: number
+}
+
+export interface DeletedRef {
+  id: Id
+  slug: string
+  name: string
+  aliases: string[]
+  opIndex: number
+}
+
+export interface RefHistory {
+  renamed: Map<string, RenamedRef>
+  deleted: DeletedRef[]
+}
+
+export type HistoryResolution =
+  | { ok: true; item: NamedItem; renamed: RenamedRef | null }
+  | {
+      ok: false
+      code: RefFailureCode
+      message: string
+      candidates: string[]
+      deleted: DeletedRef | null
+    }
+
+export function emptyRefHistory(): RefHistory {
+  return { renamed: new Map(), deleted: [] }
+}
+
+export function copyRefHistory(history: RefHistory): RefHistory {
+  return { renamed: new Map(history.renamed), deleted: [...history.deleted] }
+}
+
+function deletedMatch(history: RefHistory, ref: string): DeletedRef | null {
+  const wanted = ref.trim()
+  const lower = wanted.toLowerCase()
+  const found = [...history.deleted]
+    .reverse()
+    .find(
+      (item) =>
+        item.id === wanted ||
+        item.slug === wanted ||
+        item.aliases.includes(wanted) ||
+        item.name.trim().toLowerCase() === lower,
+    )
+  return found ?? null
+}
+
+function deletedBatchRef(
+  ref: string,
+  created: ReadonlyMap<string, CreatedRef>,
+  history: RefHistory,
+): DeletedRef | null {
+  const target = created.get(ref.slice(1))
+  if (target === undefined) return null
+  return history.deleted.find((item) => item.id === target.id) ?? null
+}
+
+export function resolveWithHistory(
+  kind: RefKind,
+  ref: string,
+  items: readonly NamedItem[],
+  created: ReadonlyMap<string, CreatedRef>,
+  history: RefHistory,
+): HistoryResolution {
+  const resolved = resolveItem(kind, ref, items, created)
+  if (resolved.ok) return { ...resolved, renamed: null }
+  if (resolved.code !== 'ref-not-found') return { ...resolved, deleted: null }
+  if (!ref.startsWith('$')) {
+    const renamed = history.renamed.get(ref.trim())
+    const current = items.find((item) => item.id === renamed?.id)
+    if (renamed !== undefined && current !== undefined) {
+      return { ok: true, item: current, renamed }
+    }
+  }
+  const deleted = ref.startsWith('$')
+    ? deletedBatchRef(ref, created, history)
+    : deletedMatch(history, ref)
+  if (deleted === null) return { ...resolved, deleted: null }
+  return { ...resolved, message: `"${ref}" was deleted in op ${deleted.opIndex}.`, deleted }
+}

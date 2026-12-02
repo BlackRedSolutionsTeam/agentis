@@ -6,11 +6,13 @@ import {
   duplicateWorkflowBody,
   idParam,
   listWorkflowsQuery,
+  moveWorkflowsBody,
   patchWorkflowBody,
   saveWorkflowBody,
 } from '../contract'
 import type { UserResolver } from '../auth/requireUser'
 import type { AppEnv } from '../http/context'
+import { sleep } from '../http/sleep'
 import { parseInput, parseJsonText, readJsonBody } from '../http/validate'
 import { limitBy, rateLimited, sizeLimitFor } from '../security/guards'
 import type { RateLimiter } from '../security/rateLimit'
@@ -40,20 +42,6 @@ function editMeta(context: Context<AppEnv>): EditMeta {
   return { source: 'web', ...(clientId === undefined || clientId === '' ? {} : { clientId }) }
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
-  })
-}
-
 function isBigBody(context: Context<AppEnv>): boolean {
   const length = Number(context.req.header('content-length') ?? Number.POSITIVE_INFINITY)
   return !(length <= API_LIMITS.bigBodyBytes)
@@ -76,9 +64,7 @@ export function workflowRoutes(deps: WorkflowRouteDeps): Hono<AppEnv> {
   app.use(
     '*',
     sizeLimitFor((context) =>
-      context.req.method === 'PUT' || context.req.path.endsWith('/import')
-        ? API_LIMITS.documentBodyBytes
-        : API_LIMITS.jsonBodyBytes,
+      context.req.method === 'PUT' ? API_LIMITS.documentBodyBytes : API_LIMITS.jsonBodyBytes,
     ),
   )
 
@@ -92,14 +78,10 @@ export function workflowRoutes(deps: WorkflowRouteDeps): Hono<AppEnv> {
     return context.json(await service.create(context.var.user.id, body), 201)
   })
 
-  app.post(
-    '/import',
-    limitBy(deps.limiter, 'workflow-big-write', BIG_WRITE_RULE, (context) => context.var.user.id),
-    async (context) => {
-      const text = await context.req.text()
-      return context.json(await service.importFile(context.var.user.id, text), 201)
-    },
-  )
+  app.post('/move', async (context) => {
+    const body = parseInput(moveWorkflowsBody, await readJsonBody(context.req.raw))
+    return context.json(await service.move(context.var.user.id, body.workflowIds, body.projectId))
+  })
 
   app.get('/:id', async (context) =>
     context.json(await service.get(context.var.user.id, workflowId(context))),

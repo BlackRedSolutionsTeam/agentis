@@ -22,9 +22,14 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, className
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-tab="${value}"]`)
-      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+    const list = listRef.current
+    const tab = list?.querySelector<HTMLElement>(`[data-tab="${value}"]`)
+    if (list == null || tab == null) return
+    const start =
+      tab.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft
+    const end = start + tab.offsetWidth
+    if (start < list.scrollLeft) list.scrollLeft = start
+    else if (end > list.scrollLeft + list.clientWidth) list.scrollLeft = end - list.clientWidth
   }, [value])
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
@@ -35,7 +40,9 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, className
     const next = tabs[(index + step + tabs.length) % tabs.length]
     if (next === undefined) return
     onChange(next.id)
-    listRef.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus()
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)
+      ?.focus({ preventScroll: true })
   }
 
   return (

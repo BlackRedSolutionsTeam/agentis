@@ -90,11 +90,6 @@
   border-radius: var(--r-node-agent);
 }
 
-.node[data-kind='skill'] {
-  width: 248px;
-  border-radius: var(--r-node-skill);
-}
-
 .node:hover {
   border-color: color-mix(in oklab, var(--accent) 55%, var(--color-border));
   box-shadow: var(--shadow-node), var(--glow-hover);
@@ -385,6 +380,7 @@
 
 .agent-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px;
 }
@@ -451,83 +447,188 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
 
-.agent-pill {
-  color: var(--color-text-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.agent-dots {
+.agent-skills {
   display: flex;
+  flex: 1;
   align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.agent-dots i {
-  width: 14px;
-  height: 14px;
-  margin-left: -4px;
-  border-radius: 50%;
-  background: var(--color-skill);
-  box-shadow: 0 0 0 2px var(--color-surface-2);
+.skill-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 62%;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in oklab, var(--color-skill) 36%, transparent);
+  background: color-mix(in oklab, var(--color-skill) 13%, transparent);
+  color: color-mix(in oklab, var(--color-skill) 45%, var(--color-text));
+  font-size: 11px;
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 
-.agent-dots b {
-  margin-left: 6px;
+.skill-chip.is-more {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-style: dashed;
+  background: transparent;
+  color: var(--color-text-2);
+}
+
+.skill-chip.is-lit {
+  border-color: var(--color-skill);
+  background: color-mix(in oklab, var(--color-skill) 32%, transparent);
+  color: var(--color-text);
+}
+
+.skill-chip.is-fresh {
+  animation: chip-pop 420ms var(--ease) both;
+}
+
+@keyframes chip-pop {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+.skill-chip-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 5px;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.skill-chip-name svg {
+  flex-shrink: 0;
+  color: var(--color-skill);
+}
+
+.skill-chip-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-chip-name:hover span {
+  text-decoration: underline;
+}
+
+.skill-chip-remove {
+  display: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 3px;
+  border-radius: 4px;
+  color: var(--color-text-3);
+  cursor: pointer;
+}
+
+.skill-chip:hover .skill-chip-remove,
+.skill-chip-remove:focus-visible {
+  display: grid;
+}
+
+.skill-chip-remove:hover {
+  color: var(--color-err);
+  background: var(--color-surface-3);
+}
+
+.agent-skills-empty {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-subs {
+  flex-shrink: 0;
   color: var(--color-text-3);
   font-size: 11px;
   font-weight: 500;
 }
 
-.skill-body {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 54px;
-  padding-block: 6px;
-  padding-inline: 12px;
+.node[data-skill] {
+  transition:
+    opacity var(--dur) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
 }
 
-.skill-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--color-skill);
+.node[data-skill='dim'] {
+  opacity: 0.32;
 }
 
-.skill-title {
-  display: -webkit-box;
-  overflow: hidden;
-  white-space: normal;
-  font-size: 14px;
-  line-height: 1.25;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.node[data-skill='uses'] {
+  border-color: var(--color-skill);
+  box-shadow:
+    var(--shadow-node),
+    0 0 0 1px var(--color-skill),
+    0 0 28px -8px var(--color-skill);
 }
 
-.skill-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--color-surface-1);
-  color: var(--color-text-2);
-  font-size: 11px;
-  font-weight: 550;
-  white-space: nowrap;
+.node[data-skill='candidate']::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: calc(var(--r-node-agent) + 6px);
+  border: 1.5px dashed color-mix(in oklab, var(--color-skill) 60%, transparent);
+  pointer-events: none;
+  animation: node-fade-in var(--dur-fast) var(--ease);
 }
 
-.skill-badge.is-orphan {
+.node[data-skill='over'] {
+  border-color: var(--color-skill);
+  box-shadow:
+    var(--shadow-node),
+    0 0 0 3px color-mix(in oklab, var(--color-skill) 30%, transparent),
+    0 18px 44px -12px var(--color-skill);
+  scale: 1.02;
+}
+
+.node[data-skill='over'] .node-conn-label {
+  border-color: var(--color-skill);
+  background: var(--color-skill);
+  color: var(--color-on-accent);
+}
+
+.node[data-skill='has'] {
+  border-color: var(--color-warn);
+  box-shadow:
+    var(--shadow-node),
+    0 0 0 3px color-mix(in oklab, var(--color-warn) 22%, transparent);
+}
+
+.node[data-skill='has'] .node-conn-label {
   color: var(--color-warn);
-  border: 1px solid color-mix(in oklab, var(--color-warn) 40%, transparent);
+}
+
+.canvas-root[data-skill-drag] .react-flow__pane {
+  cursor: no-drop;
 }
 
 .energy-edge path {
@@ -1079,6 +1180,24 @@
   animation: node-fade-in var(--dur) var(--ease) both;
 }
 
+.edge-step-chip {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in oklab, var(--color-delegate) 60%, transparent);
+  background: var(--color-surface-3);
+  color: var(--color-delegate);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  animation: node-fade-in var(--dur) var(--ease) both;
+}
+
 .energy-conn[data-kind='delegation'] {
   color: var(--color-delegate) !important;
 }
@@ -1120,10 +1239,6 @@
   transition:
     width var(--dur-fast) var(--ease),
     height var(--dur-fast) var(--ease);
-}
-
-.drop-ghost.is-skill {
-  border-radius: var(--r-node-skill);
 }
 
 .drop-menu {
@@ -1212,12 +1327,85 @@
   }
 }
 
-.agent-description,
-.agent-foot,
-.skill-body .node-chip {
-  transition: opacity var(--dur-fast) var(--ease);
+.agent-body {
+  position: relative;
 }
 
-.canvas-root[data-far] :is(.agent-description, .agent-foot, .skill-body .node-chip) {
+.agent-role,
+.agent-head,
+.agent-description,
+.agent-foot,
+.agent-far {
+  transition: opacity var(--dur) var(--ease);
+}
+
+.agent-far {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
   opacity: 0;
+  pointer-events: none;
+}
+
+.agent-far-avatar {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+}
+
+.agent-far-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.agent-far-meta {
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-root[data-far] :is(.agent-role, .agent-head, .agent-description, .agent-foot) {
+  opacity: 0;
+}
+
+.canvas-root[data-far] .agent-far {
+  opacity: 1;
+}
+
+.canvas-flow .react-flow__panel.left {
+  left: var(--library-inset, 0px);
+  transition: left var(--dur) var(--ease);
+}
+
+.canvas-root[data-readonly] .node-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvas-root[data-readonly] .skill-chip-remove,
+.canvas-root[data-readonly] .edge-delete {
+  display: none;
 }

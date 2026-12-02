@@ -11,8 +11,12 @@ import delegacaoOrfa from './fixtures/invalido-delegacao-orfa.agent?raw'
 import delegacaoPropria from './fixtures/invalido-delegacao-propria.agent?raw'
 import v1completo from './fixtures/v1-completo.agent?raw'
 import v1minimo from './fixtures/v1-minimo.agent?raw'
-import completo from './fixtures/v2-completo.agent?raw'
-import minimo from './fixtures/v2-minimo.agent?raw'
+import v2completo from './fixtures/v2-completo.agent?raw'
+import v2minimo from './fixtures/v2-minimo.agent?raw'
+import v4completo from './fixtures/v4-completo.agent?raw'
+import v4minimo from './fixtures/v4-minimo.agent?raw'
+import completo from './fixtures/v5-completo.agent?raw'
+import minimo from './fixtures/v5-minimo.agent?raw'
 
 function messagesOf(text: string): string[] {
   const result = parseAgentFile(text)
@@ -30,6 +34,82 @@ describe('parseAgentFile', () => {
     expect(result.workspace.links).toHaveLength(3)
     expect(result.workspace.delegations).toHaveLength(5)
     expect(result.migratedFrom).toBeUndefined()
+    expect(result.workspace.exportOptions).toEqual({
+      delegationMode: 'sessions',
+      board: false,
+      maxDepth: 3,
+      sessionTimeoutMinutes: 30,
+      allowedCommands: ['npm test', 'git status'],
+      codexSandboxNetwork: true,
+      maxConcurrency: 4,
+    })
+    expect(result.workspace.inputs).toEqual([
+      {
+        name: 'pr',
+        description: 'Número do pull request a revisar.',
+        required: true,
+        example: '123',
+      },
+      {
+        name: 'foco',
+        description: 'Área que merece mais atenção.',
+        required: false,
+        example: '',
+      },
+    ])
+  })
+
+  it('migra a v4 para a v5 com inputs vazio e maxConcurrency padrão', () => {
+    for (const fixture of [v4completo, v4minimo]) {
+      const result = parseAgentFile(fixture)
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.migratedFrom).toBe(4)
+      expect(result.workspace.inputs).toEqual([])
+      expect(result.workspace.exportOptions.maxConcurrency).toBe(3)
+    }
+  })
+
+  it('recusa parâmetro com nome inválido ou repetido', () => {
+    const envelope = JSON.parse(completo) as { workspace: { inputs: { name: string }[] } }
+    const [first, second] = envelope.workspace.inputs
+    if (first === undefined || second === undefined) throw new Error('fixture sem inputs')
+    second.name = first.name
+    expect(parseAgentFile(JSON.stringify(envelope)).ok).toBe(false)
+    second.name = 'Foco'
+    expect(parseAgentFile(JSON.stringify(envelope)).ok).toBe(false)
+  })
+
+  it('recusa maxConcurrency fora da faixa', () => {
+    const envelope = JSON.parse(completo) as {
+      workspace: { exportOptions: { maxConcurrency: number } }
+    }
+    envelope.workspace.exportOptions.maxConcurrency = 17
+    expect(parseAgentFile(JSON.stringify(envelope)).ok).toBe(false)
+  })
+
+  it('migra o arquivo v2 para a v3 com as opções de delegação padrão e informa a origem', () => {
+    for (const fixture of [v2completo, v2minimo]) {
+      const result = parseAgentFile(fixture)
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.migratedFrom).toBe(2)
+      expect(result.workspace.exportOptions).toEqual({
+        delegationMode: 'central',
+        board: true,
+        maxDepth: 5,
+        sessionTimeoutMinutes: 15,
+        allowedCommands: [],
+        codexSandboxNetwork: false,
+        maxConcurrency: 3,
+      })
+    }
+  })
+
+  it('recusa opções de delegação fora da faixa', () => {
+    const envelope = JSON.parse(completo) as { workspace: { exportOptions: { maxDepth: number } } }
+    envelope.workspace.exportOptions.maxDepth = 11
+    expect(parseAgentFile(JSON.stringify(envelope)).ok).toBe(false)
   })
 
   it('migra o arquivo v1 para a v2 com delegations vazio e informa a origem', () => {
@@ -105,7 +185,7 @@ describe('parseAgentFile', () => {
   it('recusa versão futura com mensagem própria', () => {
     expect(parseAgentFile(futura)).toMatchObject({ ok: false, errors: [{ code: 'versao-futura' }] })
     expect(messagesOf(futura)[0]).toBe(
-      'Este arquivo foi criado por uma versão mais nova do Agentis (formato v99; este app lê até a v2). Atualize o Agentis para abri-lo.',
+      'Este arquivo foi criado por uma versão mais nova do Agentis (formato v99; este app lê até a v5). Atualize o Agentis para abri-lo.',
     )
   })
 

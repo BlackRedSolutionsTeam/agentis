@@ -1,4 +1,4 @@
-export type StorageKey = 'index' | 'settings' | 'legacy' | `workspaces/${string}`
+export type StorageKey = 'index' | 'settings' | `workspaces/${string}`
 
 export type StorageErrorCode = 'storage-cheio' | 'storage-falhou'
 

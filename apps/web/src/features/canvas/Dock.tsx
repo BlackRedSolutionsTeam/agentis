@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { Bot, FileText, LayoutGrid, Maximize, Plus } from 'lucide-react'
+import { Bot, LayoutGrid, Maximize, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SPRING, useEffectsLevel } from '@/shared/motion'
 import { cn } from '@/shared/ui/cn'
@@ -12,9 +12,9 @@ interface DockItemProps {
   label: string
   shortcut: string
   icon: ReactNode
-  tone?: 'agent' | 'skill'
+  tone?: 'agent'
   onClick: () => void
-  dragKind?: 'agent' | 'skill'
+  dragKind?: 'agent'
 }
 
 function DockItem({ label, shortcut, icon, tone, onClick, dragKind }: DockItemProps) {
@@ -37,11 +37,7 @@ function DockItem({ label, shortcut, icon, tone, onClick, dragKind }: DockItemPr
             event.dataTransfer.effectAllowed = 'copy'
           }}
           onClick={onClick}
-          className={cn(
-            'dock-item',
-            tone === 'agent' && 'text-agent',
-            tone === 'skill' && 'text-skill',
-          )}
+          className={cn('dock-item', tone === 'agent' && 'text-agent')}
         >
           {icon}
           {dragKind !== undefined && <Plus size={10} className="dock-plus" aria-hidden="true" />}
@@ -70,16 +66,6 @@ export function Dock() {
         icon={<Bot size={20} aria-hidden="true" />}
         onClick={() => {
           commands.addNode('agent')
-        }}
-      />
-      <DockItem
-        label="Criar skill"
-        shortcut="S"
-        tone="skill"
-        dragKind="skill"
-        icon={<FileText size={20} aria-hidden="true" />}
-        onClick={() => {
-          commands.addNode('skill')
         }}
       />
       <span className="dock-separator" aria-hidden="true" />

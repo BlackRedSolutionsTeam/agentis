@@ -24,7 +24,7 @@ export function IssueList({ messages }: IssueListProps) {
           <div className="border-warn/30 bg-warn/5 mx-4 mb-3 rounded-md border px-3 py-2">
             <p className="text-warn flex items-center gap-1.5 text-xs font-semibold">
               <TriangleAlert size={13} aria-hidden="true" />
-              Falta para exportar
+              Falta preencher
             </p>
             <ul className="text-text-2 mt-1 list-disc space-y-0.5 pl-5 text-xs">
               {messages.map((message) => (

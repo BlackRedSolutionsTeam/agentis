@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AGENT_COLORS } from '../types'
 
 const thumbNode = z.object({
   x: z.number(),
@@ -23,8 +24,15 @@ export type Thumbnail = z.infer<typeof thumbnailSchema>
 export type ThumbNode = z.infer<typeof thumbNode>
 export type ThumbEdge = z.infer<typeof thumbEdge>
 
-export const editSourceSchema = z.enum(['web', 'mcp', 'import'])
+export const editSourceSchema = z.enum(['web', 'mcp', 'import', 'community'])
 export type EditSource = z.infer<typeof editSourceSchema>
+
+export const communityRefSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('source'), listingId: z.string(), shared: z.boolean() }),
+  z.object({ kind: z.literal('copy'), listingId: z.string(), following: z.boolean() }),
+])
+
+export type CommunityRef = z.infer<typeof communityRefSchema>
 
 export const workflowSummarySchema = z.object({
   id: z.string(),
@@ -39,6 +47,8 @@ export const workflowSummarySchema = z.object({
   updatedAt: z.string(),
   lastEditSource: editSourceSchema.default('web'),
   thumbnail: thumbnailSchema.nullable().catch(null),
+  projectId: z.string().nullable().default(null),
+  community: communityRefSchema.nullable().optional(),
 })
 
 export type WorkflowSummary = z.infer<typeof workflowSummarySchema>
@@ -86,12 +96,35 @@ export const saveResultSchema = z.object({
 
 export type SaveResult = z.infer<typeof saveResultSchema>
 
-export const importResultSchema = z.object({
-  summary: workflowSummarySchema,
-  migratedFrom: z.number().int().optional(),
+export const workflowMoveResultSchema = z.object({ moved: z.number().int() })
+
+export type WorkflowMoveResult = z.infer<typeof workflowMoveResultSchema>
+
+export const projectSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.enum(AGENT_COLORS),
+  position: z.number(),
+  workflowCount: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
 })
 
-export type ImportResult = z.infer<typeof importResultSchema>
+export type ProjectSummary = z.infer<typeof projectSummarySchema>
+
+export const projectListSchema = z.object({
+  items: z.array(projectSummarySchema),
+  unassignedCount: z.number().int(),
+})
+
+export type ProjectList = z.infer<typeof projectListSchema>
+
+export const projectDeletedSchema = z.object({
+  movedWorkflowIds: z.array(z.string()),
+  restorableUntil: z.string(),
+})
+
+export type ProjectDeleted = z.infer<typeof projectDeletedSchema>
 
 export const WORKFLOW_SORTS = ['updated', 'created', 'name'] as const
 export type WorkflowSort = (typeof WORKFLOW_SORTS)[number]
@@ -151,3 +184,82 @@ export const remoteEventSchema = z.object({
 })
 
 export type RemoteEvent = z.infer<typeof remoteEventSchema>
+
+export const COMMUNITY_SORTS = ['stars', 'recent'] as const
+export type CommunitySort = (typeof COMMUNITY_SORTS)[number]
+
+export const COMMUNITY_PROBLEM_CODES = [
+  'workflow_linked',
+  'already_imported',
+  'own_listing',
+  'listing_empty',
+] as const
+export type CommunityProblemCode = (typeof COMMUNITY_PROBLEM_CODES)[number]
+
+export const alreadyImportedProblemSchema = z.object({
+  code: z.literal('already_imported'),
+  workflowId: z.string(),
+})
+
+export const communityStatusSchema = z.object({
+  listingId: z.string(),
+  shared: z.boolean(),
+  starCount: z.number().int(),
+  copyCount: z.number().int(),
+  sharedAt: z.string(),
+})
+
+export type CommunityStatus = z.infer<typeof communityStatusSchema>
+
+export const communityStatusResultSchema = communityStatusSchema.nullable()
+
+export const communityListingSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  author: z.object({ name: z.string() }),
+  starCount: z.number().int(),
+  copyCount: z.number().int(),
+  agentCount: z.number().int(),
+  skillCount: z.number().int(),
+  thumbnail: thumbnailSchema.nullable().catch(null),
+  sharedAt: z.string(),
+  updatedAt: z.string(),
+  starredByMe: z.boolean(),
+  mine: z.boolean(),
+  myCopyId: z.string().nullable(),
+})
+
+export type CommunityListing = z.infer<typeof communityListingSchema>
+
+export const communityListingPageSchema = z.object({
+  items: z.array(communityListingSchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+})
+
+export type CommunityListingPage = z.infer<typeof communityListingPageSchema>
+
+export const communityListingDetailSchema = communityListingSchema.extend({
+  agents: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      role: z.enum(['orchestrator', 'subagent', 'agent']),
+    }),
+  ),
+  skills: z.array(z.object({ name: z.string(), description: z.string() })),
+  delegationCount: z.number().int(),
+})
+
+export type CommunityListingDetail = z.infer<typeof communityListingDetailSchema>
+
+export const communityStarResultSchema = z.object({
+  starred: z.boolean(),
+  starCount: z.number().int(),
+})
+
+export type CommunityStarResult = z.infer<typeof communityStarResultSchema>
+
+export * from './live'

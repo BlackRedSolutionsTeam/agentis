@@ -11,11 +11,16 @@ const TITLES: Record<ProblemCode, string> = {
   workflow_limit: 'Limite de workflows atingido',
   storage_quota: 'Cota de armazenamento esgotada',
   token_limit: 'Limite de tokens atingido',
+  project_name_taken: 'Nome de projeto já usado',
+  project_limit: 'Limite de projetos atingido',
+  workflow_linked: 'Cópia vinculada à comunidade',
+  already_imported: 'Workflow já importado',
+  own_listing: 'Workflow próprio',
+  listing_empty: 'Workflow sem agentes',
   document_too_large: 'Documento grande demais',
   unsupported_media_type: 'Tipo de conteúdo não aceito',
   validation_failed: 'Dados inválidos',
   invalid_document: 'Documento inválido',
-  invalid_agent_file: 'Arquivo .agent inválido',
   document_id_mismatch: 'O id do documento não confere',
   rate_limited: 'Muitas requisições',
   internal: 'Erro interno',
@@ -30,11 +35,16 @@ const STATUS: Record<ProblemCode, ContentfulStatusCode> = {
   workflow_limit: 409,
   storage_quota: 413,
   token_limit: 409,
+  project_name_taken: 409,
+  project_limit: 409,
+  workflow_linked: 409,
+  already_imported: 409,
+  own_listing: 409,
+  listing_empty: 422,
   document_too_large: 413,
   unsupported_media_type: 415,
   validation_failed: 422,
   invalid_document: 422,
-  invalid_agent_file: 422,
   document_id_mismatch: 422,
   rate_limited: 429,
   internal: 500,
@@ -43,6 +53,7 @@ const STATUS: Record<ProblemCode, ContentfulStatusCode> = {
 export interface ProblemOptions {
   errors?: FieldProblem[]
   current?: RevisionHead
+  workflowId?: string
   headers?: Record<string, string>
 }
 
@@ -77,6 +88,7 @@ export function toProblem(error: ProblemError, requestId: string): Problem {
     requestId,
     ...(error.options.errors === undefined ? {} : { errors: error.options.errors }),
     ...(error.options.current === undefined ? {} : { current: error.options.current }),
+    ...(error.options.workflowId === undefined ? {} : { workflowId: error.options.workflowId }),
   }
 }
 

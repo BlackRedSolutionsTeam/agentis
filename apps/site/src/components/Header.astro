@@ -1,0 +1,94 @@
+---
+import Logo from './Logo.astro'
+import { APP_URL } from '../config'
+
+const path = Astro.url.pathname
+const links = [
+  { href: '/#recursos', label: 'Recursos' },
+  { href: '/#como-funciona', label: 'Como funciona' },
+  { href: '/#mcp', label: 'MCP' },
+  { href: '/docs', label: 'Docs' },
+]
+---
+
+<header
+  class="fixed inset-x-0 top-0 z-50 h-(--header-h) border-b border-transparent transition-[background-color,border-color] duration-(--dur) ease-(--ease)"
+  data-header
+>
+  <div class="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
+    <a href="/" class="flex items-center gap-2.5 font-display text-lg font-semibold text-text no-underline">
+      <Logo />
+      <span>Agentis</span>
+    </a>
+    <nav class="hidden items-center gap-1 md:flex" aria-label="Principal">
+      {
+        links.map((link) => (
+          <a
+            href={link.href}
+            class:list={[
+              'rounded-md px-3 py-2 text-sm no-underline transition-colors duration-(--dur-fast) hover:text-text',
+              link.href === '/docs' && path.startsWith('/docs') ? 'text-text' : 'text-text-2',
+            ]}
+          >
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+    <div class="flex items-center gap-2">
+      <a href={APP_URL} class="btn btn-primary btn-sm">Entrar no app</a>
+      <button
+        type="button"
+        class="grid size-9 place-items-center rounded-md border border-border text-text-2 md:hidden"
+        aria-label="Abrir menu"
+        aria-expanded="false"
+        aria-controls="mobile-nav"
+        data-menu-toggle
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <nav
+    id="mobile-nav"
+    class="pointer-events-none absolute inset-x-0 top-full origin-top -translate-y-2 border-b border-border bg-void/95 px-4 pb-4 opacity-0 backdrop-blur-xl transition-[opacity,transform] duration-(--dur) ease-(--ease) md:hidden"
+    aria-label="Principal no celular"
+    data-mobile-nav
+  >
+    {
+      links.map((link) => (
+        <a href={link.href} class="block rounded-md px-3 py-3 text-base text-text-2 no-underline hover:text-text">
+          {link.label}
+        </a>
+      ))
+    }
+  </nav>
+</header>
+
+<script>
+  const header = document.querySelector<HTMLElement>('[data-header]')
+  const toggle = document.querySelector<HTMLButtonElement>('[data-menu-toggle]')
+  const nav = document.querySelector<HTMLElement>('[data-mobile-nav]')
+
+  const onScroll = () => {
+    const scrolled = window.scrollY > 8
+    header?.classList.toggle('bg-void/80', scrolled)
+    header?.classList.toggle('backdrop-blur-xl', scrolled)
+    header?.classList.toggle('border-border', scrolled)
+  }
+  onScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
+
+  const setOpen = (open: boolean) => {
+    toggle?.setAttribute('aria-expanded', String(open))
+    nav?.classList.toggle('opacity-0', !open)
+    nav?.classList.toggle('-translate-y-2', !open)
+    nav?.classList.toggle('pointer-events-none', !open)
+    if (open) header?.classList.add('bg-void/80', 'backdrop-blur-xl', 'border-border')
+    else onScroll()
+  }
+  toggle?.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'))
+  nav?.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setOpen(false)))
+</script>

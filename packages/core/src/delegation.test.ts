@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   agentRole,
   analyzeDelegations,
-  DELEGATION_CHAIN_LIMIT,
+  delegationStepOf,
   descendantsOf,
   longestChain,
-  targetsExceeded,
+  reachableFrom,
+  rootsOf,
 } from './delegation'
 import { buildTeam } from './teamFixture'
 
@@ -190,12 +191,32 @@ describe('cadeia mais longa e descendentes', () => {
   })
 })
 
-describe('limites por destino', () => {
-  it('nomeia os destinos que a cadeia ultrapassa', () => {
-    expect(targetsExceeded(2)).toEqual([])
-    expect(targetsExceeded(3)).toEqual(['codex', 'cursor', 'gemini-cli'])
-    expect(targetsExceeded(4)).toEqual(['claude-code', 'codex', 'cursor', 'gemini-cli'])
-    expect(DELEGATION_CHAIN_LIMIT['claude-code']).toBe(3)
+describe('raízes e alcance', () => {
+  it('lista as raízes e o que cada uma alcança', () => {
+    const { ws, ids } = buildTeam(
+      ['A', 'B', 'C', 'D'],
+      [
+        [0, 1],
+        [1, 2],
+      ],
+    )
+    const analysis = analyzeDelegations(ws)
+    expect(rootsOf(analysis)).toEqual([ids[0]])
+    expect(reachableFrom(analysis, ids[0] ?? '')).toEqual([ids[1], ids[2]])
+    expect(reachableFrom(analysis, ids[3] ?? '')).toEqual([])
+  })
+
+  it('numa raiz de ciclo o alcance inclui a própria raiz', () => {
+    const { ws, ids } = buildTeam(
+      ['A', 'B'],
+      [
+        [0, 1],
+        [1, 0],
+      ],
+    )
+    const analysis = analyzeDelegations(ws)
+    expect(rootsOf(analysis)).toEqual([ids[0]])
+    expect(reachableFrom(analysis, ids[0] ?? '')).toEqual([ids[1], ids[0]])
   })
 })
 
@@ -222,5 +243,33 @@ describe('desempenho', () => {
     expect(analysis.cycles[0]).toHaveLength(200)
     expect(analysis.height.get(ids[7] ?? '')).toBe(200)
     expect(longestChain(analysis, ids[0] ?? '')).toHaveLength(200)
+  })
+})
+
+describe('etapa da delegação', () => {
+  it('lista os delegados pela etapa, sem etapa no fim e na ordem de criação', () => {
+    const { ws, ids } = buildTeam(
+      ['Orq', 'Livre', 'Conclusão', 'Revisor'],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ],
+    )
+    const steps = new Map([
+      [ids[2], 2],
+      [ids[3], 1],
+    ])
+    const staged = {
+      ...ws,
+      delegations: ws.delegations.map((delegation) => {
+        const step = steps.get(delegation.toAgentId)
+        return step === undefined ? delegation : { ...delegation, step }
+      }),
+    }
+    const analysis = analyzeDelegations(staged)
+    expect(analysis.delegates.get(ids[0] ?? '')).toEqual([ids[3], ids[2], ids[1]])
+    expect(delegationStepOf(analysis, ids[0] ?? '', ids[3] ?? '')).toBe(1)
+    expect(delegationStepOf(analysis, ids[0] ?? '', ids[1] ?? '')).toBeUndefined()
   })
 })

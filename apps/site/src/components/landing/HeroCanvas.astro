@@ -1,0 +1,585 @@
+---
+interface Node {
+  id: string
+  x: number
+  y: number
+  w: number
+  accent: string
+  role: string
+  name: string
+  description: string
+  icon: string
+  skills: string[]
+  delay: number
+  fresh?: boolean
+}
+
+const H = 118
+
+const ICON_PATHS: Record<string, string> = {
+  workflow:
+    '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  shield:
+    '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  flask:
+    '<path d="M10 2v7.53a2 2 0 0 1-.21.9L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.07-10.13A2 2 0 0 1 14 9.53V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+}
+
+const FILE_ICON =
+  '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'
+
+const nodes: Node[] = [
+  {
+    id: 'orq',
+    x: 14,
+    y: 141,
+    w: 200,
+    accent: '#22d3ee',
+    role: 'Orquestrador',
+    name: 'Coordenador',
+    description: 'Divide o PR e junta os pareceres.',
+    icon: 'workflow',
+    skills: ['Plano de review'],
+    delay: 200,
+  },
+  {
+    id: 'rev',
+    x: 340,
+    y: 10,
+    w: 206,
+    accent: '#60a5fa',
+    role: 'Sub-agente',
+    name: 'Revisor',
+    description: 'Lê o diff e aponta riscos.',
+    icon: 'eye',
+    skills: ['Revisão de código', '+1'],
+    delay: 420,
+  },
+  {
+    id: 'sec',
+    x: 340,
+    y: 141,
+    w: 206,
+    accent: '#34d399',
+    role: 'Sub-agente',
+    name: 'Segurança',
+    description: 'Procura segredo e injeção.',
+    icon: 'shield',
+    skills: ['Checklist OWASP'],
+    delay: 520,
+  },
+  {
+    id: 'tst',
+    x: 340,
+    y: 272,
+    w: 206,
+    accent: '#fb923c',
+    role: 'Sub-agente',
+    name: 'Testador',
+    description: 'Escreve e roda os testes.',
+    icon: 'flask',
+    skills: ['Testes'],
+    delay: 620,
+    fresh: true,
+  },
+]
+
+const orq = nodes[0]!
+const subs = nodes.slice(1)
+const sx = orq.x + orq.w
+const sy = orq.y + H / 2
+
+const edges = subs.map((node, index) => {
+  const tx = node.x
+  const ty = node.y + H / 2
+  const mid = (sx + tx) / 2
+  return {
+    id: `e-${node.id}`,
+    d: `M${sx} ${sy} C ${mid} ${sy}, ${mid} ${ty}, ${tx - 6} ${ty}`,
+    accent: node.accent,
+    delay: 300 + index * 110,
+    comet: 1.7 + index * 0.25,
+  }
+})
+
+function chipWidth(label: string) {
+  return label.startsWith('+') ? 26 : 24 + label.length * 5.3
+}
+---
+
+<div class="hc" aria-hidden="true">
+  <div class="hc-bar">
+    <span class="hc-crumb"><span class="hc-crumb-muted">Painel</span><span class="hc-sep">/</span>Code review</span>
+    <span class="hc-pill hc-pill-ok"><span class="hc-dot"></span>Salvo na nuvem</span>
+  </div>
+  <div class="hc-stage">
+    <div class="hc-ai"><span class="hc-ai-dot"></span>IA editando<span class="hc-ai-client">claude-code</span></div>
+    <svg class="hc-svg" viewBox="0 0 560 400" role="presentation" focusable="false">
+      <defs>
+        <marker id="hc-arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 1 L8 5 L0 9 z" fill="#e0e7ff" fill-opacity="0.75"></path>
+        </marker>
+        {
+          edges.map((edge) => (
+            <linearGradient id={`g-${edge.id}`} gradientUnits="userSpaceOnUse" x1={sx} y1="0" x2={340} y2="0">
+              <stop offset="0" stop-color="#22d3ee" />
+              <stop offset="1" stop-color={edge.accent} />
+            </linearGradient>
+          ))
+        }
+        <linearGradient id="hc-node-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1a2440"></stop>
+          <stop offset="1" stop-color="#131b2e"></stop>
+        </linearGradient>
+      </defs>
+
+      {
+        edges.map((edge) => (
+          <g class="hc-edge" style={`--d:${edge.delay}ms`}>
+            <path d={edge.d} class="hc-edge-glow" stroke={`url(#g-${edge.id})`} />
+            <path d={edge.d} class="hc-edge-rail" stroke={`url(#g-${edge.id})`} pathLength="1" marker-end="url(#hc-arrow)" />
+            <path d={edge.d} class="hc-edge-energy" stroke={`url(#g-${edge.id})`} />
+            <circle r="2.6" class="hc-comet" fill={edge.accent}>
+              <animateMotion dur={`${edge.comet}s`} repeatCount="indefinite" path={edge.d} begin={`${edge.delay / 1000 + 0.6}s`} />
+            </circle>
+          </g>
+        ))
+      }
+
+      <circle cx={sx} cy={sy} r="4.5" class="hc-handle" style="--c:#22d3ee"></circle>
+
+      {
+        nodes.map((node) => {
+          let cx = 14
+          return (
+            <g class:list={['hc-node', node.fresh && 'is-fresh']} style={`--d:${node.delay}ms;--accent:${node.accent}`}>
+              <g transform={`translate(${node.x} ${node.y})`}>
+                <rect class="hc-node-ring" x="-4" y="-4" width={node.w + 8} height={H + 8} rx="18" />
+                <rect class="hc-node-box" width={node.w} height={H} rx="14" />
+                <rect class="hc-role" x="12" y="11" width={node.role.length * 5.6 + 18} height="17" rx="8.5" />
+                <circle cx="21" cy="19.5" r="2.4" fill={node.accent} />
+                <text x="28" y="22.6" class="hc-role-text">
+                  {node.role}
+                </text>
+                <rect class="hc-avatar" x="12" y="36" width="30" height="30" rx="9" />
+                <g transform="translate(18 42) scale(0.75)" class="hc-avatar-icon" set:html={ICON_PATHS[node.icon]} />
+                <text x="52" y="49" class="hc-title">
+                  {node.name}
+                </text>
+                <text x="52" y="62" class="hc-model">
+                  inherit
+                </text>
+                <text x="14" y="85" class="hc-desc">
+                  {node.description}
+                </text>
+                {node.skills.map((skill) => {
+                  const w = chipWidth(skill)
+                  const x = cx
+                  cx += w + 5
+                  return (
+                    <g transform={`translate(${x} 95)`}>
+                      <rect class="hc-chip" width={w} height="16" rx="5" />
+                      {skill.startsWith('+') ? (
+                        <text x={w / 2} y="11.2" text-anchor="middle" class="hc-chip-text">
+                          {skill}
+                        </text>
+                      ) : (
+                        <>
+                          <g transform="translate(5 3.5) scale(0.375)" class="hc-chip-icon" set:html={FILE_ICON} />
+                          <text x="18" y="11.2" class="hc-chip-text">
+                            {skill}
+                          </text>
+                        </>
+                      )}
+                    </g>
+                  )
+                })}
+                {node.id !== 'orq' && <circle cx="0" cy={H / 2} r="4.5" class="hc-handle" style={`--c:${node.accent}`} />}
+              </g>
+            </g>
+          )
+        })
+      }
+    </svg>
+    <div class="hc-dock">
+      <span class="hc-dock-key">A</span>Agente<span class="hc-dock-sep"></span><span class="hc-dock-key hc-dock-key-skill">S</span>Skill<span
+        class="hc-dock-sep"></span><span class="hc-dock-key">L</span>Organizar
+    </div>
+  </div>
+</div>
+
+<style>
+  .hc {
+    position: relative;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-canvas);
+    box-shadow:
+      0 40px 120px -40px rgb(34 211 238 / 0.25),
+      0 30px 80px -30px rgb(0 0 0 / 0.8);
+    overflow: hidden;
+  }
+
+  .hc-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 44px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--color-border);
+    background: rgb(14 20 34 / 0.9);
+    font-size: 12.5px;
+  }
+
+  .hc-crumb {
+    color: var(--color-text);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .hc-crumb-muted {
+    color: var(--color-text-3);
+  }
+
+  .hc-sep {
+    margin: 0 8px;
+    color: var(--color-border-strong);
+  }
+
+  .hc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-2);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .hc-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-ok);
+    box-shadow: 0 0 8px var(--color-ok);
+  }
+
+  .hc-stage {
+    position: relative;
+    padding: 44px 12px 52px;
+    background:
+      radial-gradient(ellipse 50% 45% at 15% 20%, rgb(34 211 238 / 0.08), transparent 70%),
+      radial-gradient(ellipse 50% 45% at 85% 80%, rgb(167 139 250 / 0.08), transparent 70%),
+      radial-gradient(circle, rgb(133 147 178 / 0.2) 1px, transparent 1.2px) 0 0 / 22px 22px,
+      var(--color-canvas);
+  }
+
+  .hc-stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.45) 100%);
+  }
+
+  .hc-svg {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .hc-ai {
+    position: absolute;
+    z-index: 2;
+    top: 12px;
+    left: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px 4px 9px;
+    border-radius: 999px;
+    border: 1px solid rgb(167 139 250 / 0.4);
+    background: rgb(167 139 250 / 0.12);
+    color: var(--color-text);
+    font-size: 11.5px;
+    font-weight: 500;
+    opacity: 0;
+    animation: hc-fade 520ms var(--ease) 900ms both;
+  }
+
+  .hc-ai-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-skill);
+    animation: hc-pulse 1200ms var(--ease) infinite;
+  }
+
+  .hc-ai-client {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--color-text-3);
+  }
+
+  .hc-dock {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--color-border);
+    background: rgb(14 20 34 / 0.92);
+    color: var(--color-text-2);
+    font-size: 11.5px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    animation: hc-dock-in 520ms var(--ease) 1000ms both;
+  }
+
+  .hc-dock-key {
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: 1px solid rgb(34 211 238 / 0.4);
+    color: var(--color-agent);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
+  .hc-dock-key-skill {
+    border-color: rgb(167 139 250 / 0.45);
+    color: var(--color-skill);
+  }
+
+  .hc-dock-sep {
+    width: 1px;
+    height: 14px;
+    margin: 0 4px;
+    background: var(--color-border);
+  }
+
+  .hc-node {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hc-node-in 520ms var(--ease) var(--d) both;
+  }
+
+  .hc-node-box {
+    fill: url(#hc-node-fill);
+    stroke: color-mix(in oklab, var(--accent) 42%, #1f2a44);
+    stroke-width: 1;
+    filter: drop-shadow(0 0 14px color-mix(in oklab, var(--accent) 28%, transparent));
+  }
+
+  .hc-node-ring {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.2;
+    opacity: 0;
+  }
+
+  .hc-node.is-fresh .hc-node-ring {
+    animation: hc-highlight 2400ms var(--ease) 1400ms infinite;
+  }
+
+  .hc-role {
+    fill: color-mix(in oklab, var(--accent) 14%, transparent);
+    stroke: color-mix(in oklab, var(--accent) 40%, transparent);
+    stroke-width: 0.8;
+  }
+
+  .hc-role-text {
+    fill: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .hc-avatar {
+    fill: color-mix(in oklab, var(--accent) 16%, #0e1422);
+    stroke: color-mix(in oklab, var(--accent) 45%, transparent);
+    stroke-width: 0.8;
+  }
+
+  .hc-avatar-icon {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hc-title {
+    fill: var(--color-text);
+    font-family: var(--font-display);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .hc-model {
+    fill: var(--color-text-3);
+    font-family: var(--font-mono);
+    font-size: 9px;
+  }
+
+  .hc-desc {
+    fill: var(--color-text-2);
+    font-family: var(--font-sans);
+    font-size: 10px;
+  }
+
+  .hc-chip {
+    fill: rgb(167 139 250 / 0.12);
+    stroke: rgb(167 139 250 / 0.4);
+    stroke-width: 0.8;
+  }
+
+  .hc-chip-text {
+    fill: #d6ccff;
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 500;
+  }
+
+  .hc-chip-icon {
+    fill: none;
+    stroke: var(--color-skill);
+    stroke-width: 2.4;
+  }
+
+  .hc-handle {
+    fill: var(--color-canvas);
+    stroke: var(--c);
+    stroke-width: 1.5;
+  }
+
+  .hc-edge path {
+    fill: none;
+    stroke-linecap: round;
+  }
+
+  .hc-edge-glow {
+    stroke-width: 8;
+    opacity: 0;
+    animation: hc-glow-in 520ms var(--ease) calc(var(--d) + 200ms) both;
+  }
+
+  .hc-edge-rail {
+    stroke-width: 1.6;
+    stroke-opacity: 0.55;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: hc-draw 520ms var(--ease) var(--d) both;
+  }
+
+  .hc-edge-energy {
+    stroke-width: 1.8;
+    stroke-dasharray: 3 11;
+    opacity: 0;
+    animation:
+      hc-fade 280ms var(--ease) calc(var(--d) + 520ms) both,
+      hc-energy 600ms linear infinite;
+  }
+
+  .hc-comet {
+    filter: drop-shadow(0 0 4px currentColor);
+    opacity: 0;
+    animation: hc-fade 280ms var(--ease) calc(var(--d) + 700ms) both;
+  }
+
+  @keyframes hc-node-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.86);
+    }
+  }
+
+  @keyframes hc-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes hc-energy {
+    to {
+      stroke-dashoffset: -14;
+    }
+  }
+
+  @keyframes hc-glow-in {
+    to {
+      opacity: 0.12;
+    }
+  }
+
+  @keyframes hc-fade {
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes hc-dock-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 8px);
+    }
+  }
+
+  @keyframes hc-pulse {
+    50% {
+      opacity: 0.35;
+      transform: scale(0.8);
+    }
+  }
+
+  @keyframes hc-highlight {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    30% {
+      opacity: 0.85;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .hc-stage {
+      padding: 40px 6px 48px;
+    }
+
+    .hc-ai-client {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hc-comet,
+    .hc-edge-energy {
+      display: none;
+    }
+
+    .hc-edge-rail {
+      stroke-dashoffset: 0;
+    }
+
+    .hc-node,
+    .hc-ai,
+    .hc-dock {
+      opacity: 1;
+    }
+  }
+</style>

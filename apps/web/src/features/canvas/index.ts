@@ -6,7 +6,10 @@ export {
   connectNodes,
   createConnected,
   deleteItems,
+  giveSkillAccess,
   toggleDelegation,
   toggleLink,
 } from './canvasActions'
 export type { ConnectedKind } from './canvasActions'
+export { SKILL_MIME } from './skillDrag'
+export { libraryInset, LIBRARY_WIDTH } from './viewportFit'

@@ -1,19 +1,19 @@
-import { apiJson, apiRequest, ApiError, isApiError } from './http'
+import { apiJson, apiRequest, isApiError } from './http'
 import {
-  importResultSchema,
   revisionConflictSchema,
   saveResultSchema,
   workflowDetailSchema,
   workflowHeadSchema,
   workflowListSchema,
+  workflowMoveResultSchema,
   workflowSummarySchema,
-  type ImportResult,
   type RevisionConflict,
   type SaveResult,
   type SortOrder,
   type WorkflowDetail,
   type WorkflowHead,
   type WorkflowList,
+  type WorkflowMoveResult,
   type WorkflowSort,
   type WorkflowSummary,
 } from './contract'
@@ -67,7 +67,11 @@ export const workflowsApi = {
   head: (id: string, signal?: AbortSignal): Promise<WorkflowHead> =>
     apiJson(path(id, '/head'), workflowHeadSchema, signal === undefined ? {} : { signal }),
 
-  create: (input: { name?: string; example?: boolean }): Promise<WorkflowDetail> =>
+  create: (input: {
+    name?: string
+    example?: boolean
+    projectId?: string | null
+  }): Promise<WorkflowDetail> =>
     apiJson('/api/workflows', workflowDetailSchema, { method: 'POST', json: input }),
 
   save: async (
@@ -92,7 +96,7 @@ export const workflowsApi = {
 
   patch: async (
     id: string,
-    patch: { name?: string; description?: string; revision?: number },
+    patch: { name?: string; description?: string; revision?: number; projectId?: string | null },
   ): Promise<WorkflowSummary> => {
     try {
       return await apiJson(path(id), workflowSummarySchema, { method: 'PATCH', json: patch })
@@ -116,13 +120,9 @@ export const workflowsApi = {
   restore: (id: string): Promise<WorkflowSummary> =>
     apiJson(path(id, '/restore'), workflowSummarySchema, { method: 'POST' }),
 
-  importAgentFile: (text: string): Promise<ImportResult> =>
-    apiJson('/api/workflows/import', importResultSchema, { method: 'POST', text }),
-}
-
-export function describeImportFailure(cause: unknown): string[] {
-  if (cause instanceof ApiError && cause.errors.length > 0) {
-    return cause.errors.map((error) => error.message)
-  }
-  return [cause instanceof Error ? cause.message : 'Não foi possível importar o arquivo.']
+  move: (workflowIds: readonly string[], projectId: string | null): Promise<WorkflowMoveResult> =>
+    apiJson('/api/workflows/move', workflowMoveResultSchema, {
+      method: 'POST',
+      json: { workflowIds, projectId },
+    }),
 }

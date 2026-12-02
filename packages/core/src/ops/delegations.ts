@@ -61,3 +61,38 @@ export function undelegatePair(
   if (delegation === undefined) return err(domainError('not-found', 'Delegação não encontrada.'))
   return undelegate(ws, delegation.id, ctx)
 }
+
+export function isDelegationStep(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= LIMITS.delegationStep
+}
+
+export function setDelegationStep(
+  ws: Workspace,
+  delegationId: Id,
+  step: number | null,
+  ctx: OpContext = systemContext,
+): Result<Workspace, DomainError> {
+  const current = ws.delegations.find((delegation) => delegation.id === delegationId)
+  if (current === undefined) return err(domainError('not-found', 'Delegação não encontrada.'))
+  if (step !== null && !isDelegationStep(step)) {
+    return err(
+      domainError(
+        'delegation-step-invalid',
+        `A etapa vai de 1 a ${LIMITS.delegationStep}.`,
+        'step',
+      ),
+    )
+  }
+  if ((current.step ?? null) === step) return ok(ws)
+  const next = (delegation: Delegation): Delegation => {
+    if (delegation.id !== delegationId) return delegation
+    const base: Delegation = {
+      id: delegation.id,
+      fromAgentId: delegation.fromAgentId,
+      toAgentId: delegation.toAgentId,
+      createdAt: delegation.createdAt,
+    }
+    return step === null ? base : { ...base, step }
+  }
+  return ok({ ...ws, delegations: ws.delegations.map(next), updatedAt: ctx.now() })
+}

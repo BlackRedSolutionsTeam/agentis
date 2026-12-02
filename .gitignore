@@ -5,6 +5,7 @@ npm-debug.log*
 node_modules
 dist
 dist-ssr
+.astro
 *.local
 *.tsbuildinfo
 
@@ -18,3 +19,5 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+.codegraph/

@@ -1,4 +1,4 @@
-import { analyzeDelegations } from '../delegation'
+import { analyzeDelegations, delegationStepOf } from '../delegation'
 import type { Id, Position, Workspace } from '../types'
 import type { NodeMove } from '../workspaceOps'
 import { NODE_SIZE } from './placement'
@@ -14,6 +14,7 @@ interface Slot {
   column: number
   origin: Position
   links: readonly Id[]
+  step: number
 }
 
 function snap(value: number): number {
@@ -56,6 +57,12 @@ function buildSlots(ws: Workspace): Slot[] {
     column: columnOfAgent.get(agent.id) ?? 0,
     origin: agent.position,
     links: analysis.callers.get(agent.id) ?? [],
+    step: Math.min(
+      ...(analysis.callers.get(agent.id) ?? []).map(
+        (caller) => delegationStepOf(analysis, caller, agent.id) ?? Number.POSITIVE_INFINITY,
+      ),
+      Number.POSITIVE_INFINITY,
+    ),
   }))
   const lastAgentColumn = Math.max(0, ...agentSlots.map((slot) => slot.column))
   const skillSlots = ws.skills.map((skill): Slot => {
@@ -67,6 +74,7 @@ function buildSlots(ws: Workspace): Slot[] {
       column: users.length === 0 ? lastAgentColumn + 1 : deepest + 1,
       origin: skill.position,
       links: users,
+      step: Number.POSITIVE_INFINITY,
     }
   })
   return [...agentSlots, ...skillSlots]
@@ -96,6 +104,7 @@ export function organizeLayout(ws: Workspace): NodeMove[] {
       const right = barycenter(b)
       if (left !== right) return left < right ? -1 : 1
       if (a.kind !== b.kind) return a.kind === 'agent' ? -1 : 1
+      if (a.step !== b.step) return a.step < b.step ? -1 : 1
       return byOrigin(a, b)
     })
     let cursor = (tallest - columnHeight(ordered)) / 2

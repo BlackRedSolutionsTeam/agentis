@@ -31,8 +31,7 @@ export function createSettingsRepository(storage: StorageAdapter): SettingsRepos
     if (text === null) return DEFAULT_SETTINGS
     const parsed = settingsRecord.safeParse(parseJson(text))
     if (!parsed.success) return DEFAULT_SETTINGS
-    const { effects, exportTargets } = parsed.data
-    return { effects, exportTargets }
+    return { effects: parsed.data.effects }
   }
 
   async function writeSettings(settings: Settings): Promise<void> {

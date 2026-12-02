@@ -1,6 +1,7 @@
 import type { ApplyOpsFailure } from '@agentis/core/commands'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { ProblemError } from '../http/problem'
+import { RevisionNotKeptError } from '../workflows/service'
 import type { McpContext, ToolAccess } from './context'
 
 export const MAX_TOOL_TEXT_CHARS = 256_000
@@ -60,19 +61,26 @@ function describeConflict(error: ProblemError): string {
 function describeProblem(error: ProblemError): string {
   switch (error.code) {
     case 'not_found':
+      if (error.detail.startsWith('Projeto')) {
+        return 'Project not found. It may not exist, belong to another account or be deleted. Call list_projects to get a valid projectId.'
+      }
       return 'Workflow not found. It may not exist, belong to another account or be deleted. Call list_workflows to get a valid workflowId.'
     case 'revision_conflict':
       return describeConflict(error)
     case 'workflow_limit':
       return 'The account reached the limit of 200 workflows. Delete one with delete_workflow before creating another.'
+    case 'project_name_taken':
+      return `${error.detail.replace(/^Já existe um projeto chamado /, 'A project named ').replace(/\.$/, '')} already exists. Pick another name or use the existing project (list_projects).`
+    case 'project_limit':
+      return 'The account reached the safety limit of 1000 projects. Ask the user to delete one in the Agentis app before creating another.'
+    case 'workflow_linked':
+      return 'This workflow is a linked copy from the Agentis community: it is read-only and only receives updates from its author. Nothing was changed. Ask the user to click "Desvincular para editar" in the Agentis app (or duplicate_workflow to get an editable copy).'
     case 'storage_quota':
       return 'The account storage quota is full. Delete workflows with delete_workflow or shorten the content before writing more.'
     case 'document_too_large':
       return 'The workflow would exceed the 20 MB limit. Shorten instructions or supporting files.'
     case 'invalid_document':
       return `The change would produce an invalid workflow, so nothing was saved.${describeFieldProblems(error)}`
-    case 'invalid_agent_file':
-      return `The .agent content could not be imported.${describeFieldProblems(error)}`
     case 'validation_failed':
       return `Invalid input.${describeFieldProblems(error)}`
     default:
@@ -93,6 +101,11 @@ function describeOpsFailure(error: OpsFailedError): string {
 export function toToolError(error: unknown, context: McpContext): CallToolResult {
   if (error instanceof OpsFailedError) return failure(describeOpsFailure(error))
   if (error instanceof ToolInputError) return failure(error.message)
+  if (error instanceof RevisionNotKeptError) {
+    return failure(
+      `Revision ${error.revision} is not kept: the workflow is at revision ${error.current} and only the most recent revisions are stored. Call list_revisions to see the ones you can use. Nothing was changed.`,
+    )
+  }
   if (error instanceof ProblemError) return failure(describeProblem(error))
   context.logger.error('Falha inesperada em ferramenta MCP', {
     name: error instanceof Error ? error.name : typeof error,

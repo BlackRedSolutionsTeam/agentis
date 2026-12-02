@@ -1,0 +1,43 @@
+---
+import Logo from './Logo.astro'
+import { APP_URL, SIGNUP_URL } from '../config'
+---
+
+<footer class="border-t border-border bg-canvas">
+  <div class="mx-auto grid max-w-[1200px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+    <div>
+      <a href="/" class="flex items-center gap-2.5 font-display text-lg font-semibold text-text no-underline">
+        <Logo size={24} />
+        Agentis
+      </a>
+      <p class="mt-3 max-w-xs text-sm text-text-3">Times de agentes de IA montados num canvas, prontos para o Claude Code.</p>
+    </div>
+    <div>
+      <p class="text-sm font-semibold text-text">Produto</p>
+      <ul class="mt-3 space-y-2 text-sm">
+        <li><a class="text-text-3 no-underline hover:text-text" href="/#recursos">Recursos</a></li>
+        <li><a class="text-text-3 no-underline hover:text-text" href="/#como-funciona">Como funciona</a></li>
+        <li><a class="text-text-3 no-underline hover:text-text" href="/#mcp">Servidor MCP</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="text-sm font-semibold text-text">Documentação</p>
+      <ul class="mt-3 space-y-2 text-sm">
+        <li><a class="text-text-3 no-underline hover:text-text" href="/docs">Começar</a></li>
+        <li><a class="text-text-3 no-underline hover:text-text" href="/docs/mcp">Conectar o MCP</a></li>
+        <li><a class="text-text-3 no-underline hover:text-text" href="/docs/api">API</a></li>
+        <li><a class="text-text-3 no-underline hover:text-text" href="/docs/licenca">Licença</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="text-sm font-semibold text-text">Conta</p>
+      <ul class="mt-3 space-y-2 text-sm">
+        <li><a class="text-text-3 no-underline hover:text-text" href={APP_URL}>Entrar no app</a></li>
+        <li><a class="text-text-3 no-underline hover:text-text" href={SIGNUP_URL}>Criar conta</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="border-t border-border">
+    <p class="mx-auto max-w-[1200px] px-4 py-5 text-xs text-text-3 sm:px-6">© {new Date().getFullYear()} Agentis · Vagner Araújo (BlackRed) · Uso não comercial com créditos, <a class="text-text-3 hover:text-text" href="/docs/licenca">ver licença</a></p>
+  </div>
+</footer>

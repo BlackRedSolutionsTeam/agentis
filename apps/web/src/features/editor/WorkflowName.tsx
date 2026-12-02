@@ -14,6 +14,7 @@ const TEXT = 'font-display text-[15px] font-semibold tracking-tight'
 export function WorkflowName() {
   const name = useWorkspaceStore((state) => state.workspace?.name ?? '')
   const updateWorkspace = useWorkspaceStore((state) => state.updateWorkspace)
+  const readOnly = useWorkspaceStore((state) => state.readOnly)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +29,7 @@ export function WorkflowName() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'F2' || isTyping(event.target)) return
+      if (event.key !== 'F2' || readOnly || isTyping(event.target)) return
       event.preventDefault()
       setDraft(name)
       setEditing(true)
@@ -37,7 +38,7 @@ export function WorkflowName() {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [name])
+  }, [name, readOnly])
 
   function start(): void {
     setDraft(name)
@@ -86,7 +87,11 @@ export function WorkflowName() {
         >
           {editing ? draft || ' ' : name}
         </span>
-        {editing ? (
+        {readOnly ? (
+          <span title={name} className={cn(TEXT, 'col-start-1 row-start-1 min-w-0 truncate px-2')}>
+            {name}
+          </span>
+        ) : editing ? (
           <input
             ref={inputRef}
             key={shakeKey}

@@ -1,0 +1,507 @@
+---
+import { Code } from 'astro:components'
+import Icon from './Icon.astro'
+import SectionHeading from './SectionHeading.astro'
+import { APP_URL } from '../../config'
+
+const MCP_URL = new URL('/api/mcp', APP_URL).toString()
+
+const clients = [
+  {
+    id: 'claude-code',
+    label: 'Claude Code',
+    file: 'terminal',
+    lang: 'bash',
+    code: `export AGENTIS_TOKEN="agt_..."\nclaude mcp add --transport http --scope user agentis ${MCP_URL} \\\n  --header "Authorization: Bearer $AGENTIS_TOKEN"`,
+  },
+  {
+    id: 'codex',
+    label: 'Codex',
+    file: '~/.codex/config.toml',
+    lang: 'toml',
+    code: `[mcp_servers.agentis]\nurl = "${MCP_URL}"\nbearer_token_env_var = "AGENTIS_TOKEN"`,
+  },
+  {
+    id: 'cursor',
+    label: 'Cursor',
+    file: '.cursor/mcp.json',
+    lang: 'json',
+    code: JSON.stringify(
+      { mcpServers: { agentis: { url: MCP_URL, headers: { Authorization: 'Bearer ${env:AGENTIS_TOKEN}' } } } },
+      null,
+      2,
+    ),
+  },
+  {
+    id: 'claude-desktop',
+    label: 'Claude Desktop',
+    file: 'claude_desktop_config.json',
+    lang: 'json',
+    code: JSON.stringify(
+      {
+        mcpServers: {
+          agentis: {
+            command: 'npx',
+            args: ['-y', 'mcp-remote@0.17.2', MCP_URL, '--header', 'Authorization:Bearer ${AGENTIS_TOKEN}'],
+            env: { AGENTIS_TOKEN: 'agt_...' },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  },
+] as const
+
+const points = [
+  { icon: 'key', text: 'Token pessoal só leitura (10 ferramentas) ou leitura e escrita (29 ferramentas).' },
+  { icon: 'live', text: 'Com o workflow aberto, a mudança feita pela IA aparece no canvas sem recarregar.' },
+  { icon: 'shield', text: 'A IA age só nos workflows do dono do token. Excluir exige o nome exato e pode ser desfeito no app por 1 hora.' },
+] as const
+
+const slashItems = [
+  { name: 'agentis:code-review', hint: 'Coordenador → Revisor, Segurança, Testador' },
+  { name: 'agentis:conteudo-blog', hint: 'Editor-chefe → Pesquisador, Redator' },
+  { name: 'agentis:vendas-atendimento', hint: 'Triagem → Suporte, Financeiro' },
+]
+---
+
+<section id="mcp" class="relative overflow-hidden py-24 sm:py-32" aria-labelledby="mcp-title">
+  <div class="mcp-bg" aria-hidden="true"></div>
+  <div class="relative mx-auto max-w-[1200px] px-4 sm:px-6">
+    <div class="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14">
+      <div class="min-w-0">
+        <SectionHeading
+          id="mcp-title"
+          eyebrow="Servidor MCP"
+          title="Sua IA monta o time. E depois usa."
+          lead="O Agentis tem um servidor MCP remoto. Conecte o Claude Code, o Cursor, o Codex ou o Claude Desktop e peça: “monte um time de revisão de código com um orquestrador e dois sub-agentes”."
+        />
+        <ul class="mt-8 space-y-3">
+          {
+            points.map((point, index) => (
+              <li class="reveal mcp-point" style={`--reveal-delay:${160 + index * 60}ms`}>
+                <span class="mcp-point-icon">
+                  <Icon name={point.icon} size={16} />
+                </span>
+                <span class="text-[15px] text-text-2">{point.text}</span>
+              </li>
+            ))
+          }
+        </ul>
+        <div class="reveal mt-8 flex flex-wrap gap-3" style="--reveal-delay:340ms">
+          <a href="/docs/mcp" class="btn btn-ghost">
+            <Icon name="book" size={16} />
+            Guia do MCP
+          </a>
+        </div>
+      </div>
+
+      <div class="min-w-0 space-y-5">
+        <div class="reveal code-card" style="--reveal-delay:120ms" data-tabs>
+          <div class="code-head">
+            <div class="code-tabs" role="tablist" aria-label="Cliente de IA">
+              {
+                clients.map((client, index) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    id={`tab-${client.id}`}
+                    aria-controls={`panel-${client.id}`}
+                    aria-selected={index === 0 ? 'true' : 'false'}
+                    tabindex={index === 0 ? 0 : -1}
+                    class="code-tab"
+                    data-tab
+                  >
+                    {client.label}
+                  </button>
+                ))
+              }
+            </div>
+          </div>
+          {
+            clients.map((client, index) => (
+              <div
+                role="tabpanel"
+                id={`panel-${client.id}`}
+                aria-labelledby={`tab-${client.id}`}
+                class="code-panel"
+                hidden={index !== 0}
+                data-panel
+              >
+                <div class="code-file">
+                  <span>{client.file}</span>
+                  <button type="button" class="code-copy" data-copy aria-label={`Copiar configuração do ${client.label}`}>
+                    <Icon name="copy" size={14} />
+                    <span data-copy-label>Copiar</span>
+                  </button>
+                </div>
+                <Code code={client.code} lang={client.lang} theme="github-dark-dimmed" class="code-block" />
+              </div>
+            ))
+          }
+          <p class="code-note">
+            Crie o token em Conta, “Conectar IA”: lá os trechos já saem prontos com o endereço certo. Guarde o token numa variável de ambiente, nunca
+            num arquivo que vá para o Git.
+          </p>
+        </div>
+
+        <div class="grid gap-5 sm:grid-cols-2">
+          <div class="reveal live-card" style="--reveal-delay:200ms">
+            <p class="live-label"><span class="live-dot"></span>Ao vivo no canvas</p>
+            <div class="live-log" aria-label="Exemplo de conversa com a IA">
+              <p class="live-user"><span aria-hidden="true">›</span> monte um time de code review</p>
+              <p class="live-tool"><span class="live-tool-name">apply_ops</span> 9 operações</p>
+              <p class="live-ok"><Icon name="check" size={13} /> revisão 14 · 0 erros</p>
+            </div>
+            <div class="live-nodes" aria-hidden="true">
+              <span class="live-node" style="--c:#22d3ee;--i:0">Coordenador</span>
+              <span class="live-node" style="--c:#60a5fa;--i:1">Revisor</span>
+              <span class="live-node" style="--c:#fb923c;--i:2">Testador</span>
+            </div>
+            <p class="mt-4 text-[13px] text-text-3">Os nós novos entram animados no canvas aberto, sem mexer na câmera.</p>
+          </div>
+
+          <div class="reveal slash-card" style="--reveal-delay:260ms">
+            <p class="live-label live-label-skill">Workflow vira skill</p>
+            <div class="slash-input" aria-hidden="true">
+              <span class="text-skill">/</span>agentis:<span class="slash-caret"></span>
+            </div>
+            <ul class="slash-list" aria-label="Exemplo de skills no menu do Claude Code">
+              {
+                slashItems.map((item, index) => (
+                  <li class:list={['slash-item', index === 0 && 'is-active']}>
+                    <span class="slash-name">/{item.name}</span>
+                    <span class="slash-hint">{item.hint}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')]
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')]
+    const select = (index: number) => {
+      tabs.forEach((tab, i) => {
+        const active = i === index
+        tab.setAttribute('aria-selected', String(active))
+        tab.tabIndex = active ? 0 : -1
+        panels[i]!.hidden = !active
+      })
+    }
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => select(index))
+      tab.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+        event.preventDefault()
+        const next = (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length
+        select(next)
+        tabs[next]!.focus()
+      })
+    })
+  }
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const code = button.closest('[data-panel]')?.querySelector('pre')?.textContent ?? ''
+      const label = button.querySelector('[data-copy-label]')
+      try {
+        await navigator.clipboard.writeText(code)
+        if (label) label.textContent = 'Copiado'
+      } catch {
+        if (label) label.textContent = 'Não copiou'
+      }
+      setTimeout(() => {
+        if (label) label.textContent = 'Copiar'
+      }, 1800)
+    })
+  }
+</script>
+
+<style>
+  .mcp-bg {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 50% 40% at 85% 20%, rgb(167 139 250 / 0.12), transparent 70%),
+      radial-gradient(ellipse 40% 40% at 10% 80%, rgb(34 211 238 / 0.08), transparent 70%);
+  }
+
+  .mcp-point {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .mcp-point-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    border: 1px solid rgb(167 139 250 / 0.35);
+    background: rgb(167 139 250 / 0.1);
+    color: var(--color-skill);
+  }
+
+  .code-card,
+  .live-card,
+  .slash-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface-1);
+    overflow: hidden;
+  }
+
+  .code-head {
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-canvas);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .code-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 6px;
+    width: max-content;
+  }
+
+  .code-tab {
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-3);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color var(--dur-fast) var(--ease),
+      background-color var(--dur-fast) var(--ease);
+  }
+
+  .code-tab:hover {
+    color: var(--color-text);
+  }
+
+  .code-tab[aria-selected='true'] {
+    background: var(--color-surface-3);
+    color: var(--color-text);
+    box-shadow: inset 0 -2px 0 var(--color-skill);
+  }
+
+  .code-panel:not([hidden]) {
+    animation: panel-in var(--dur) var(--ease);
+  }
+
+  .code-file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-text-3);
+  }
+
+  .code-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-3);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      color var(--dur-fast) var(--ease),
+      background-color var(--dur-fast) var(--ease);
+  }
+
+  .code-copy:hover {
+    color: var(--color-text);
+    background: var(--color-surface-2);
+  }
+
+  .code-panel :global(.code-block) {
+    margin: 0;
+    padding: 12px 16px 16px;
+    background: transparent !important;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.7;
+    overflow-x: auto;
+  }
+
+  .code-note {
+    padding: 12px 16px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-3);
+    font-size: 13px;
+  }
+
+  .live-card,
+  .slash-card {
+    padding: 18px;
+  }
+
+  .live-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-agent);
+  }
+
+  .live-label-skill {
+    color: var(--color-skill);
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-agent);
+    animation: pulse 1200ms var(--ease) infinite;
+  }
+
+  .live-log {
+    margin-top: 14px;
+    display: grid;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+
+  .live-user {
+    color: var(--color-text);
+  }
+
+  .live-tool {
+    color: var(--color-text-3);
+  }
+
+  .live-tool-name {
+    color: var(--color-skill);
+  }
+
+  .live-ok {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-ok);
+  }
+
+  .live-nodes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 16px;
+  }
+
+  .live-node {
+    padding: 5px 10px;
+    border-radius: 9px;
+    border: 1px solid color-mix(in oklab, var(--c) 45%, var(--color-border));
+    background: linear-gradient(180deg, var(--color-surface-3), var(--color-surface-2));
+    box-shadow: 0 0 16px -6px var(--c);
+    color: var(--color-text);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  :global(.is-visible) .live-node {
+    animation: node-in 520ms var(--ease) calc(400ms + var(--i) * 140ms) both;
+  }
+
+  .slash-input {
+    margin-top: 14px;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-canvas);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--color-text);
+  }
+
+  .slash-caret {
+    display: inline-block;
+    width: 7px;
+    height: 14px;
+    margin-left: 2px;
+    vertical-align: -2px;
+    background: var(--color-text-2);
+    animation: blink 1200ms steps(1) infinite;
+  }
+
+  .slash-list {
+    margin-top: 8px;
+    display: grid;
+    gap: 2px;
+  }
+
+  .slash-item {
+    display: grid;
+    gap: 1px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  .slash-item:hover,
+  .slash-item.is-active {
+    background: rgb(167 139 250 / 0.1);
+  }
+
+  .slash-name {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .slash-hint {
+    font-size: 12px;
+    color: var(--color-text-3);
+  }
+
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @keyframes node-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.86);
+    }
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+</style>

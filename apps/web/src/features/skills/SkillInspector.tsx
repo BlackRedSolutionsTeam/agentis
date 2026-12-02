@@ -48,6 +48,7 @@ export function SkillInspector({
   onFocusNode,
 }: SkillInspectorProps) {
   const workspace = useWorkspaceStore((state) => state.workspace)
+  const readOnly = useWorkspaceStore((state) => state.readOnly)
   const updateSkill = useWorkspaceStore((state) => state.updateSkill)
   const addSkillFile = useWorkspaceStore((state) => state.addSkillFile)
   const updateSkillFile = useWorkspaceStore((state) => state.updateSkillFile)
@@ -112,11 +113,15 @@ export function SkillInspector({
         accent={SKILL_COLOR_HEX}
         avatar={<FileIcon size={20} aria-hidden="true" />}
         onClose={onClose}
-        onDelete={onDelete}
+        {...(readOnly ? {} : { onDelete })}
       />
       <IssueList messages={messages} />
       <Tabs label="Seções da skill" tabs={tabs} value={tab} onChange={setTab} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <fieldset
+        disabled={readOnly}
+        aria-label={readOnly ? 'Somente leitura' : undefined}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+      >
         {tab === 'general' && (
           <TabPanel id="general">
             <DraftField
@@ -138,7 +143,7 @@ export function SkillInspector({
               label="Identificador (slug)"
               value={skill.slug}
               mono
-              hint={`Pasta exportada: skills/${skill.slug}/SKILL.md`}
+              hint={`Pasta da skill: skills/${skill.slug}/SKILL.md`}
               onCommit={(value) => commit({ slug: value })}
               aside={
                 <Button
@@ -246,7 +251,7 @@ export function SkillInspector({
             </FieldShell>
           </TabPanel>
         )}
-      </div>
+      </fieldset>
     </div>
   )
 }

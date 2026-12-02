@@ -107,6 +107,7 @@ export function describeDiff(diff: WorkspaceDiff): string {
 export function remoteActorLabel(source: RemoteEvent['source'], clientName?: string): string {
   if (source === 'mcp') return clientName === undefined ? 'a IA' : `a IA (${clientName})`
   if (source === 'import') return 'uma importação'
+  if (source === 'community') return 'o autor do original'
   return 'outra aba'
 }
 

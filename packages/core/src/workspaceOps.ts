@@ -7,7 +7,7 @@ export { addSkill, DEFAULT_SKILL_NAME, removeSkill, updateSkill } from './ops/sk
 export type { NewSkillFileInput, SkillFilePatch } from './ops/skillFiles'
 export { addSkillFile, removeSkillFile, updateSkillFile } from './ops/skillFiles'
 export { connect, disconnect, disconnectPair } from './ops/links'
-export { delegate, undelegate, undelegatePair } from './ops/delegations'
+export { delegate, setDelegationStep, undelegate, undelegatePair } from './ops/delegations'
 export type { NodeMove, WorkspacePatch } from './ops/workspace'
 export {
   asImportedWorkspace,
@@ -16,7 +16,9 @@ export {
   EMPTY_VIEWPORT,
   importedName,
   moveNodes,
+  setExportOptions,
   setViewport,
+  setWorkflowInputs,
   updateWorkspace,
 } from './ops/workspace'
 export {

@@ -4,11 +4,11 @@ Monorepo npm workspaces, só web: um app React no navegador, uma API Node (conta
 
 ## Por que um monorepo
 
-São três unidades com uso diferente e um domínio comum. O canvas (web) e a API precisam das mesmas regras: operações sobre o workspace, o schema zod do `.agent`, a migração de versões e os exportadores. Em `packages/core` essa regra mora num lugar só, e a API valida o documento com o mesmo schema que o app usa. O desenvolvimento roda no navegador, sem app desktop. O gerenciador é o npm (pnpm não está instalado).
+São três unidades com uso diferente e um domínio comum. O canvas (web) e a API precisam das mesmas regras: operações sobre o workspace, o schema zod do documento, a migração de versões e a montagem das skills do MCP. Em `packages/core` essa regra mora num lugar só, e a API valida o documento com o mesmo schema que o app usa. O desenvolvimento roda no navegador, sem app desktop. O gerenciador é o npm (pnpm não está instalado).
 
 ## Stack
 
-Node 26 · React 19 · Vite 8 · TypeScript 6.0 (o typescript-eslint ainda não aceita a 7) · @xyflow/react 12 · motion · zustand · Tailwind CSS 4 · zod 4 · Hono 4 · Drizzle ORM · postgres.js 3 · Postgres 18 · vitest · eslint + prettier.
+Node 26 · React 19 · Vite 8 · TypeScript 6.0 (o typescript-eslint ainda não aceita a 7) · @xyflow/react 12 · motion · zustand · Tailwind CSS 4 · zod 4 · Hono 4 · Drizzle ORM · postgres.js 3 · Postgres 18 · vitest · eslint + prettier. Site público: Astro 7 (estático, MDX, sitemap).
 
 Contas e MCP: better-auth 1.7, react-router 7, @tanstack/react-query, @modelcontextprotocol/server 2.4 (linha estável v2; o `sdk` 1.x é a linha de manutenção).
 
@@ -21,25 +21,34 @@ eslint.config.js     um arquivo, com blocos por pacote
 vitest.config.ts     projects: packages/core, apps/web, apps/api
 compose.yaml         Postgres 18 local
 .env.example
-docs/                regras de negócio, api, mcp, formato .agent, exportação, movimento, pesquisa/
+docs/                regras de negócio, api, mcp, schema do documento, movimento, pesquisa/
 packages/core/       domínio puro compartilhado (@agentis/core)
   src/
     types, limits, ids, result, errors, slug, fieldRules, removalImpact, validateWorkspace
-    delegation.ts    papel derivado, ciclos (Tarjan), altura e nível das delegações, limites por destino
+    delegation.ts    papel derivado, ciclos (Tarjan), altura e nível das delegações
     ops/             operações imutáveis por assunto (agents, skills, skillFiles, links, delegations, workspace, queries)
     workspaceOps.ts  porta pública das operações
     compositeOps.ts, example.ts, appInfo.ts
     commands/        applyOps: lote atômico de operações (usado pelo MCP), schema das operações, referências e posicionamento
-    agent-file/      formato .agent: schemaV1 (congelado), schemaV2, migrations, parse, serialize, integridade, mensagens, fixtures
-    export/          exportadores puros (.zip): buildExport, zip, emit/, targets/
+    agent-file/      schema do documento do workflow: schemaV1 a V5 (os antigos congelados), migrations, parse, integridade, mensagens, fixtures
+    team-skill/      workflow vira skill do MCP: nomes (`names.ts`), plano do time (`plan.ts`), plano de execução por etapas (`runPlan.ts`), prompt pronto de um agente (`agentBundle.ts`) e arquivos `SKILL.md`, `agents/` e `skills/` (`render.ts`), limites do Claude Code (arquivo de apoio grande fica fora do pacote, `teamSkillStatus`)
     contract/        schemas zod das respostas da API (web e testes da API usam os mesmos)
+    community/       listingPreview (agentes e skills sem instruções) e canShare
     layout/          organizeLayout e placement
     index.ts, testing.ts
 apps/web/            SPA React + Vite, só navegador
   src/
     app/             rotas (router.tsx), RootLayout (transição entre grupos de rota), RequireAuth, AppLayout, EditorRoute, styles.css com os tokens
-    features/        auth, dashboard, account, mcp-tokens, editor, workspace, canvas, agents, skills, export, import
-    shared/          api/ (fetch, contrato, TanStack Query), ui/, motion/, platform/ (storage, files e dragDrop do navegador)
+    features/        auth, dashboard, account, mcp-tokens, editor, workspace, canvas, agents, skills, projects, community (página Comunidade, página da listagem e compartilhar)
+    shared/          api/ (fetch, contrato, TanStack Query), ui/, motion/, platform/ (storage do navegador)
+apps/site/           site público estático (Astro): landing em / e documentação em /docs
+  src/
+    pages/           index.astro (landing), docs/ (rotas da documentação), 404.astro
+    components/      Header, Footer, Logo, landing/ (seções da landing)
+    layouts/         BaseLayout (head, SEO, reveal), DocsLayout (menu lateral, índice, anterior/próxima)
+    content/docs/    páginas da documentação em Markdown (coleção `docs`, schema em content.config.ts)
+    styles/          global.css com os mesmos tokens do app
+    config.ts        APP_URL e SIGNUP_URL a partir de PUBLIC_APP_URL
 apps/api/            Node + Hono
   src/
     index.ts         serve() e encerramento limpo
@@ -47,9 +56,11 @@ apps/api/            Node + Hono
     env.ts           zod do process.env, falha no boot com mensagem
     logger.ts        única exceção ao no-console
     auth/            Better Auth (config, política de senha, requireUser), gancho de conta
-    workflows/       rotas, serviço, repositório, miniatura, eventos em tempo real (SSE)
+    workflows/       rotas, serviço, repositório, histórico de revisões (`revisions.ts`, as 30 últimas por workflow), miniatura, eventos em tempo real (SSE)
+    community/       listagens compartilhadas, estrelas, importação e sincronização por puxada das cópias vinculadas (rotas, serviço, repositório)
     mcp-tokens/      rotas, serviço e middleware mcpBearerAuth (token só como hash)
     mcp/             rota POST /api/mcp, servidor, ferramentas, recurso e prompt
+      skills/        catálogo de skills por requisição (`catalog.ts`: workflows do dono, cabeçalho X-Agentis-Project, nome e se está publicada) pela extensão de skills do MCP
     mail/            interface Mailer, mailer de console e de memória, templates
     http/            formato de erro (problem+json), validação de entrada e contexto da requisição
     security/        limite de uso, origem e tipo de conteúdo, hash de token, IP do cliente
@@ -59,17 +70,18 @@ apps/api/            Node + Hono
   drizzle.config.ts, tsdown.config.ts
 ```
 
-`@agentis/core` é consumido como fonte TypeScript pelo campo `exports` do `package.json` (sem build próprio): o Vite transpila no web e o tsdown empacota na API. Portas públicas: `@agentis/core`, `@agentis/core/agent-file`, `@agentis/core/commands`, `@agentis/core/contract`, `@agentis/core/export`, `@agentis/core/layout`, `@agentis/core/testing`.
+`@agentis/core` é consumido como fonte TypeScript pelo campo `exports` do `package.json` (sem build próprio): o Vite transpila no web e o tsdown empacota na API. Portas públicas: `@agentis/core`, `@agentis/core/agent-file`, `@agentis/core/commands`, `@agentis/core/contract`, `@agentis/core/layout`, `@agentis/core/team-skill`, `@agentis/core/testing`.
 
 ## Onde colocar cada coisa
 
 - Regra de negócio nova: `packages/core/src` e `docs/regras-de-negocio.md` no mesmo PR. Canvas, API e MCP chamam as mesmas funções.
-- Mudança no formato `.agent`: nova versão em `packages/core/src/agent-file` com migração e fixture (ver `docs/formato-agent.md`).
-- Novo destino de exportação: `packages/core/src/export/targets/<destino>.ts`, teste com arquivo de referência e `docs/exportacao.md`.
+- Mudança no schema do documento do workflow: nova versão em `packages/core/src/agent-file` com migração e fixture (ver `docs/formato-agent.md`).
+- Mudou o que a skill do MCP leva (arquivos, nomes, mapa de delegação): `packages/core/src/team-skill` (puro) e `apps/api/src/mcp/skills` (catálogo), com teste em `packages/core/src/team-skill/teamSkill.test.ts` e `apps/api/test/mcpSkills.test.ts`, e `docs/mcp.md`.
+- Gravação de workflow: sempre por `createRow`/`lockedUpdate` do serviço (ou pelos caminhos da comunidade que chamam `recordRevisions`), para cada `revision` ficar no histórico `workflow_revisions` na mesma transação.
 - Rota da API: `apps/api/src/<assunto>`, com teste de integração em `apps/api/test` (inclui o caso de negação por dono) e `docs/api.md`.
 - Ferramenta MCP: `apps/api/src/mcp/tools`, entrada validada com zod, escrita só por `mutateWorkflow` e `applyOps`, e `docs/mcp.md`.
 - Migration: mude o schema em `apps/api/src/db/schema`, rode `npm run db:generate` e confira o SQL.
-- Acesso a armazenamento, download ou escolha de arquivo no web: só em `apps/web/src/shared/platform`.
+- Acesso a armazenamento do navegador no web: só em `apps/web/src/shared/platform`.
 - Chamada à API no web: só em `apps/web/src/shared/api` (cada resposta passa por um schema zod).
 - Componente usado por uma feature só: dentro dela. Sobe para `shared/ui` quando a segunda feature precisar.
 
@@ -91,14 +103,16 @@ Componente `PascalCase.tsx`, hook `useAlgo.ts`, demais `camelCase.ts`, pastas `k
 ## Dados
 
 - Postgres 18 local pelo `compose.yaml` (`npm run db:up`), migrations Drizzle em `apps/api/drizzle`. `npm run db:reset` recria o banco e semeia o usuário de demonstração.
-- O workflow é um documento JSONB (o conteúdo do `.agent`, validado com o schema do core) mais colunas de resumo e miniatura. Toda escrita leva a `revision`; revisão velha dá 409 e nada é gravado. Exclusão branda, com restauração em 1 hora.
+- O workflow é um documento JSONB (validado com o schema do core, que também migra versões antigas na leitura) mais colunas de resumo e miniatura. Toda escrita leva a `revision`; revisão velha dá 409 e nada é gravado. Exclusão branda, com restauração em 1 hora.
 - Toda rota confere o dono (recurso de outro usuário responde 404). Um teste varre as rotas `:id` e falha se aparecer uma sem caso de negação.
 - Sessão por cookie HttpOnly do Better Auth; o MCP usa token pessoal (`Authorization: Bearer`), guardado só como hash, com escopo de leitura ou de escrita.
-- No navegador, o `localStorage` guarda só preferências (efeitos, destinos de exportação, aba do cliente de IA) e a vista do canvas por workflow e por aparelho. `shared/platform` reúne só o acesso do navegador (storage, download e escolha de arquivo, arrastar e soltar); `StorageAdapter`, `FileGateway` e `FileDropAdapter` têm uma implementação de navegador e a de memória serve aos testes, então não são pontos de troca de plataforma.
+- No navegador, o `localStorage` guarda só preferências (efeitos, aba do cliente de IA) e a vista do canvas por workflow e por aparelho. `shared/platform` reúne só o acesso do navegador (storage); `StorageAdapter` tem uma implementação de navegador e a de memória serve aos testes, então não é ponto de troca de plataforma.
 
 ## Tempo real
 
-A API publica um evento `updated` a cada gravação (web, MCP ou importação) num barramento em memória, servido por SSE em `GET /api/workflows/:id/events`. O canvas aberto assiste ao workflow: sem edição local pendente, aplica a mudança com animação; com edição pendente, pergunta. Sem SSE, consulta `/head` a cada 10 s. O barramento em memória vale para uma instância da API; com várias, troque por `LISTEN/NOTIFY`.
+A API publica um evento `updated` a cada gravação (web ou MCP) num barramento em memória, servido por SSE em `GET /api/workflows/:id/events`. O canvas aberto assiste ao workflow: sem edição local pendente, aplica a mudança com animação; com edição pendente, pergunta. Sem SSE, consulta `/head` a cada 10 s. O barramento em memória vale para uma instância da API; com várias, troque por `LISTEN/NOTIFY`.
+
+A sala ao vivo (`apps/api/src/live`) segue o mesmo desenho: a IA relata pelas ferramentas MCP `live_*`, o hub em memória aplica as regras de `packages/core/src/live` e publica `run`, `entry` e `removed` por SSE em `GET /api/live/events`, que a página Ao vivo (`apps/web/src/features/live`) consome. Escolhemos SSE e não WebSocket: o fluxo é só do servidor para o navegador (a IA fala por HTTP no MCP), passa no nginx atual e reaproveita o padrão de reconexão do canvas.
 
 ## Estado (web)
 

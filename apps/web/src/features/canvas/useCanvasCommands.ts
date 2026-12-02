@@ -8,10 +8,17 @@ import { announce } from '@/shared/ui/toastStore'
 import { addNodeAt, deleteSelection, duplicateSelection } from './canvasActions'
 import { useCanvasUi } from './canvasUiStore'
 import type { FlowEdge, FlowNode } from './graph'
-import { DOCK_INSET, inspectorInset, shiftToReveal, TOP_BAR_INSET } from './viewportFit'
+import {
+  DOCK_INSET,
+  fitPadding,
+  inspectorInset,
+  libraryInset,
+  shiftToReveal,
+  TOP_BAR_INSET,
+} from './viewportFit'
 
 const ORGANIZE_MS = 420
-const FIT = { padding: 0.2, duration: 400 } as const
+const FIT_DURATION = 400
 
 export interface CanvasCommands {
   addNode: (kind: 'agent' | 'skill') => void
@@ -42,7 +49,10 @@ export function useCanvasCommands(): CanvasCommands {
     }
 
     function fit(): void {
-      void flow.fitView(FIT)
+      void flow.fitView({
+        padding: fitPadding(useCanvasUi.getState().libraryCollapsed),
+        duration: FIT_DURATION,
+      })
     }
 
     function organize(): void {
@@ -101,22 +111,20 @@ export function useCanvasCommands(): CanvasCommands {
       const pane = document.querySelector('.react-flow')
       if (ws === null || pane === null) return
       const agent = ws.agents.find((item) => item.id === id)
-      const skill = ws.skills.find((item) => item.id === id)
-      const node = agent ?? skill
-      if (node === undefined) return
+      if (agent === undefined) return
       const measured = flow.getNode(id)?.measured
-      const fallback = NODE_SIZE[agent === undefined ? 'skill' : 'agent']
-      const width = measured?.width ?? fallback.width
-      const height = measured?.height ?? fallback.height
+      const width = measured?.width ?? NODE_SIZE.agent.width
+      const height = measured?.height ?? NODE_SIZE.agent.height
       const { x, y, zoom } = flow.getViewport()
-      const left = node.position.x * zoom + x
-      const top = node.position.y * zoom + y
+      const left = agent.position.x * zoom + x
+      const top = agent.position.y * zoom + y
       const rect = pane.getBoundingClientRect()
       const { dx, dy } = shiftToReveal(
         { left, top, right: left + width * zoom, bottom: top + height * zoom },
         {
           width: rect.width,
           height: rect.height,
+          insetLeft: libraryInset(useCanvasUi.getState().libraryCollapsed),
           insetRight: options.inspectorOpen ? inspectorInset(window.innerWidth) : 0,
           insetBottom: DOCK_INSET,
           insetTop: TOP_BAR_INSET,
@@ -140,7 +148,7 @@ export function useCanvasCommands(): CanvasCommands {
         const ws = useWorkspaceStore.getState().workspace
         if (ws === null) return
         useWorkspaceStore.getState().select({
-          nodeIds: [...ws.agents.map((agent) => agent.id), ...ws.skills.map((skill) => skill.id)],
+          nodeIds: ws.agents.map((agent) => agent.id),
           linkIds: [],
         })
       },
@@ -153,6 +161,7 @@ export function useCanvasCommands(): CanvasCommands {
         void flow.zoomOut({ duration: 200 })
       },
       centerOn: (id) => {
+        if (flow.getNode(id) === undefined) return
         void flow.fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: 0.8 })
       },
       revealNode,
