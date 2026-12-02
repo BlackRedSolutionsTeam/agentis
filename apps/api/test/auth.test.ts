@@ -64,7 +64,7 @@ describe('cadastro e verificação de e-mail', () => {
   })
 
   it('recusa senha curta, longa demais e vazia', async () => {
-    expect((await signUp('a@example.com', 'curta123')).status).toBe(400)
+    expect((await signUp('a@example.com', 'curta12')).status).toBe(400)
     expect((await signUp('b@example.com', 'x'.repeat(129))).status).toBe(400)
     expect((await signUp('c@example.com', '')).status).toBe(400)
     expect(await t.db.select().from(users)).toHaveLength(0)

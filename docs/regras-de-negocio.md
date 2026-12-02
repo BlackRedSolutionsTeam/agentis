@@ -205,7 +205,7 @@ Removida em 2026-12-02: exportação substituída pelas skills por MCP (RN-48). 
 ## RN-26 Conta e sessão
 
 - Cadastro e login por e-mail e senha, Google e GitHub (Better Auth). Google e GitHub só aparecem ativos quando o par `*_CLIENT_ID` e `*_CLIENT_SECRET` está no `.env`; sem o par, o botão fica desativado com dica (em produção some).
-- Senha de 12 a 128 caracteres (o web lê o limite de `GET /api/config`). Verificação de e-mail vale 1 h e a recuperação de senha 30 min; o e-mail precisa estar verificado para entrar (`REQUIRE_EMAIL_VERIFICATION`, padrão `true`).
+- Senha de 8 a 128 caracteres (o web lê o limite de `GET /api/config`). Verificação de e-mail vale 1 h e a recuperação de senha 30 min; o e-mail precisa estar verificado para entrar (`REQUIRE_EMAIL_VERIFICATION`, padrão `true`).
 - Em desenvolvimento o e-mail sai no console da API (`MAIL_DRIVER=console`), atrás da interface `Mailer`. Em produção o boot falha com o mailer `console` ou com segredo que começa com `dev-only`.
 - Limite de tentativas de login por IP e por e-mail (429 com `Retry-After`). Excluir a conta é em dois passos (senha, depois o link de confirmação) e apaga workflows, tokens e sessões.
 - Cada usuário só vê os próprios workflows e projetos. Recurso de outro dono responde 404.

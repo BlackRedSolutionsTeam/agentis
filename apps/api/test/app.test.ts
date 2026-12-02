@@ -44,7 +44,7 @@ describe('base da API', () => {
     expect(config.providers).toEqual({ google: false, github: false })
     expect(config.mcpUrl).toBe('http://localhost:3000/api/mcp')
     expect(config.emailVerificationRequired).toBe(true)
-    expect(config.password).toEqual({ minLength: 12, maxLength: 128 })
+    expect(config.password).toEqual({ minLength: 8, maxLength: 128 })
   })
 
   it('GET /api/config liga o provedor só quando as duas chaves existem', async () => {

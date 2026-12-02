@@ -66,7 +66,7 @@ Os erros das rotas `/api/auth/*` vêm no formato do Better Auth (`{ "message", "
   "mcpUrl": "http://localhost:3000/api/mcp",
   "limits": { "storageBytesPerUser": 104857600, "workflowsPerUser": 200 },
   "emailVerificationRequired": true,
-  "password": { "minLength": 12, "maxLength": 128 }
+  "password": { "minLength": 8, "maxLength": 128 }
 }
 ```
 
@@ -80,7 +80,7 @@ Use o cliente `better-auth/react` com `baseURL` na origem da página. Rotas usad
 
 | Ação                 | Rota                                     | Corpo                                                         | Observações                                                                                                                                               |
 | -------------------- | ---------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cadastro             | `POST /api/auth/sign-up/email`           | `{ name, email, password }`                                   | Senha de 12 a 128 caracteres. Responde 200 igual para e-mail novo e já existente (o dono do e-mail recebe um aviso). Manda e-mail de verificação.         |
+| Cadastro             | `POST /api/auth/sign-up/email`           | `{ name, email, password }`                                   | Senha de 8 a 128 caracteres. Responde 200 igual para e-mail novo e já existente (o dono do e-mail recebe um aviso). Manda e-mail de verificação.          |
 | Login                | `POST /api/auth/sign-in/email`           | `{ email, password }`                                         | 403 `EMAIL_NOT_VERIFIED` se ainda não verificou; 401 para credencial errada.                                                                              |
 | Login social         | `POST /api/auth/sign-in/social`          | `{ provider: "google" \| "github", callbackURL }`             | Só com chaves no `.env`.                                                                                                                                  |
 | Sessão               | `GET /api/auth/get-session`              |                                                               | `null` sem sessão.                                                                                                                                        |
@@ -382,7 +382,7 @@ Seed: usuário `demo@agentis.test` com senha `agentis-demo` (e-mail já verifica
 
 ## Decisões que divergem dos planos
 
-- Senha de 12 a 128 caracteres, link de verificação de 1 hora e de recuperação de 30 minutos (plano de segurança), em vez dos 8, 24 h e 1 h da RN-21 do arquiteto. Ajuste a RN-21.
+- Senha de 8 a 128 caracteres, link de verificação de 1 hora e de recuperação de 30 minutos (plano de segurança), em vez das 24 h e 1 h da RN-21 do arquiteto. Ajuste a RN-21.
 - E-mail verificado é exigido para entrar (`REQUIRE_EMAIL_VERIFICATION=true`), como pede a segurança. Com `false`, o `/api/config` informa e o web pode mostrar só a faixa de aviso.
 - Sem OpenAPI nesta etapa (único cliente está no mesmo repositório), com o contrato acima e os schemas zod como fonte.
 - Criar e revogar token não exige sessão "fresca" nem reautenticação (a segurança sugeriu); fica como melhoria quando o web tiver o fluxo de reautenticar.

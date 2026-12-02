@@ -66,7 +66,7 @@ describe('respostas reais da API contra os schemas do core que o web usa', () =>
   it('config pública', async () => {
     const response = await t.call('/api/config')
     const config = parse(configSchema, await response.json())
-    expect(config.password.minLength).toBe(12)
+    expect(config.password.minLength).toBe(8)
   })
 
   it('criar, ler, salvar, cabeçalho, listar e conflito', async () => {
