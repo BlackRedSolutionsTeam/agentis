@@ -8,10 +8,13 @@ Site com um canvas de nós para criar times de agentes de IA. Agentes e skills s
 - Um servidor MCP deixa Claude Code, Cursor, Codex e Claude Desktop montar os fluxos por conversa. Se o workflow estiver aberto no canvas, a mudança da IA aparece ao vivo.
 - Pelo mesmo servidor MCP, cada workflow vira uma skill do Claude Code (`/agentis:<workflow>`), sem exportar arquivo nenhum.
 
-## Domínios
+## Endereços
 
-- `https://agentis.blackred.com.br`: site público (`apps/site`, Astro) com a landing e a documentação em `/docs`.
-- `https://app.agentis.blackred.com.br`: o app (`apps/web`) e a API em `/api` (inclusive o MCP em `/api/mcp`).
+Tudo em `https://agentis.blackred.com.br`:
+
+- `/` e `/docs`: site público (`apps/site`, Astro) com a landing e a documentação.
+- `/app` e as telas de login: o app (`apps/web`).
+- `/api`: a API (inclusive o MCP em `/api/mcp`).
 
 Rode o site local com `npm run dev:site` (http://localhost:4321).
 

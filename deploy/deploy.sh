@@ -10,7 +10,7 @@ NGINX_ENABLED="${AGENTIS_NGINX_ENABLED:-/etc/nginx/sites-enabled}"
 ROOT="$(git rev-parse --show-toplevel)"
 
 cd "$ROOT"
-for vhost in app.agentis.blackred.com.br agentis.blackred.com.br; do
+for vhost in agentis.blackred.com.br; do
   if ! ssh "$HOST" "sudo test -f /etc/letsencrypt/live/$vhost/fullchain.pem"; then
     echo "Falta o certificado de $vhost no servidor: crie o DNS e rode 'sudo certbot certonly --webroot -w /var/www/html -d $vhost'" >&2
     exit 1
@@ -46,7 +46,7 @@ for dir in "$APP_DIR" "$SITE_DIR"; do
   if [ -d "$dir" ]; then mv "$dir" "$dir.prev"; fi
   mv "$dir.next" "$dir"
 done
-for vhost in app.agentis.blackred.com.br agentis.blackred.com.br; do
+for vhost in agentis.blackred.com.br; do
   $SUDO install -m 644 "$REMOTE_DIR/src/deploy/nginx/$vhost.conf" "$NGINX_AVAILABLE/$vhost.conf"
   $SUDO ln -sfn "$NGINX_AVAILABLE/$vhost.conf" "$NGINX_ENABLED/$vhost.conf"
 done

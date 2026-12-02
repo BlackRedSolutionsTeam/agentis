@@ -7,7 +7,7 @@ order: 1
 
 O Agentis é um canvas para desenhar times de agentes de IA. Você cria agentes e skills, define quem delega para quem e usa o resultado no Claude Code, Cursor, Codex ou Claude Desktop pelo servidor MCP. Roda no navegador, em português do Brasil, e é gratuito.
 
-App: [app.agentis.blackred.com.br/app](https://app.agentis.blackred.com.br/app). Para criar a conta, vá em [/cadastro](https://app.agentis.blackred.com.br/cadastro).
+App: [agentis.blackred.com.br/app](https://agentis.blackred.com.br/app). Para criar a conta, vá em [/cadastro](https://agentis.blackred.com.br/cadastro).
 
 ## Conceitos em um minuto
 

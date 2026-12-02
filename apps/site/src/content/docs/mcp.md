@@ -7,7 +7,7 @@ order: 7
 
 O servidor MCP do Agentis deixa uma IA ler e montar os seus workflows por conversa, e transforma cada workflow numa skill do Claude Code. A IA age em seu nome, só nos seus workflows.
 
-- URL: `https://app.agentis.blackred.com.br/api/mcp` (Streamable HTTP, sem sessão).
+- URL: `https://agentis.blackred.com.br/api/mcp` (Streamable HTTP, sem sessão).
 - Autenticação: `Authorization: Bearer agt_...` (token pessoal). Cookie de sessão não vale no MCP e token na URL é recusado.
 
 ## Gerar o token
@@ -34,7 +34,7 @@ export AGENTIS_TOKEN=agt_...
 ### Claude Code
 
 ```bash
-claude mcp add --transport http --scope user agentis https://app.agentis.blackred.com.br/api/mcp \
+claude mcp add --transport http --scope user agentis https://agentis.blackred.com.br/api/mcp \
   --header "Authorization: Bearer $AGENTIS_TOKEN"
 ```
 
@@ -45,7 +45,7 @@ Ou num `.mcp.json` do projeto:
   "mcpServers": {
     "agentis": {
       "type": "http",
-      "url": "https://app.agentis.blackred.com.br/api/mcp",
+      "url": "https://agentis.blackred.com.br/api/mcp",
       "headers": { "Authorization": "Bearer ${AGENTIS_TOKEN}" }
     }
   }
@@ -58,7 +58,7 @@ Em `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.agentis]
-url = "https://app.agentis.blackred.com.br/api/mcp"
+url = "https://agentis.blackred.com.br/api/mcp"
 bearer_token_env_var = "AGENTIS_TOKEN"
 ```
 
@@ -70,7 +70,7 @@ Em `.cursor/mcp.json`:
 {
   "mcpServers": {
     "agentis": {
-      "url": "https://app.agentis.blackred.com.br/api/mcp",
+      "url": "https://agentis.blackred.com.br/api/mcp",
       "headers": { "Authorization": "Bearer ${env:AGENTIS_TOKEN}" }
     }
   }
@@ -91,7 +91,7 @@ O Claude Desktop não aceita cabeçalho fixo em conector remoto, então use a po
       "args": [
         "-y",
         "mcp-remote@0.17.2",
-        "https://app.agentis.blackred.com.br/api/mcp",
+        "https://agentis.blackred.com.br/api/mcp",
         "--header",
         "Authorization:Bearer ${AGENTIS_TOKEN}"
       ],
@@ -120,7 +120,7 @@ Cada workflow com pelo menos um agente aparece no menu `/` do Claude Code (2.1.3
 Para listar só um projeto (id, nome ou slug), conecte com o cabeçalho:
 
 ```bash
-claude mcp add --transport http --scope user agentis https://app.agentis.blackred.com.br/api/mcp \
+claude mcp add --transport http --scope user agentis https://agentis.blackred.com.br/api/mcp \
   --header "Authorization: Bearer $AGENTIS_TOKEN" --header "X-Agentis-Project: vendas"
 ```
 

@@ -7,7 +7,7 @@ order: 9
 
 ## Criar a conta e entrar
 
-Em [/cadastro](https://app.agentis.blackred.com.br/cadastro) você cria a conta com e-mail e senha, ou entra com **Google** ou **GitHub**. Para entrar depois, use [/entrar](https://app.agentis.blackred.com.br/entrar).
+Em [/cadastro](https://agentis.blackred.com.br/cadastro) você cria a conta com e-mail e senha, ou entra com **Google** ou **GitHub**. Para entrar depois, use [/entrar](https://agentis.blackred.com.br/entrar).
 
 - **Senha**: de 12 a 128 caracteres.
 - **Verificação de e-mail**: depois do cadastro, você recebe um link que vale 1 hora. É preciso verificar para entrar; ao abrir o link, a sessão já começa.
