@@ -1,16 +1,15 @@
 import '@xyflow/react/dist/style.css'
 import './canvas.css'
 import {
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   ConnectionMode,
   MiniMap,
   ReactFlow,
   useReactFlow,
-  useStore,
-  type EdgeChange,
-  type NodeChange,
+  useViewportStore,
+  type EdgeChangeset,
+  type NodeChangeset,
   type OnConnectEnd,
 } from '@xyflow/react'
 import { AnimatePresence } from 'motion/react'
@@ -178,8 +177,8 @@ function Canvas({ ws }: CanvasProps) {
   const [auto, setAuto] = useState<AutoFxLevel>(() => nextFxLevel(edgeCount, null))
   const nextAuto = nextFxLevel(edgeCount, auto)
   if (nextAuto !== auto) setAuto(nextAuto)
-  const zoomBand = useStore((state) => zoomBandOf(state.transform[2]))
-  const farZoom = useStore((state) => state.transform[2] < SEMANTIC_ZOOM)
+  const zoomBand = useViewportStore((state) => zoomBandOf(state.transform[2]))
+  const farZoom = useViewportStore((state) => state.transform[2] < SEMANTIC_ZOOM)
   const fx = resolveFxLevel(reduced, energy, auto, zoomBand)
   useEffect(() => {
     useCanvasUi.getState().setFxLevel(fx)
@@ -210,9 +209,9 @@ function Canvas({ ws }: CanvasProps) {
     })
   }, [paused, edges.length])
 
-  const onNodesChange = useCallback((changes: NodeChange<FlowNode>[]) => {
-    setNodes((previous) => applyNodeChanges(changes, previous))
-    const picks = changes.filter((change) => change.type === 'select')
+  const onNodesChange = useCallback((changes: NodeChangeset<FlowNode>) => {
+    setNodes((previous) => changes.applyTo(previous))
+    const picks = changes.getByType('select')
     if (picks.length === 0) return
     const store = useWorkspaceStore.getState()
     const next = new Set(store.selection.nodeIds)
@@ -223,8 +222,8 @@ function Canvas({ ws }: CanvasProps) {
     store.select({ nodeIds: [...next], linkIds: store.selection.linkIds })
   }, [])
 
-  const onEdgesChange = useCallback((changes: EdgeChange<FlowEdge>[]) => {
-    const picks = changes.filter((change) => change.type === 'select')
+  const onEdgesChange = useCallback((changes: EdgeChangeset<FlowEdge>) => {
+    const picks = changes.getByType('select')
     if (picks.length === 0) return
     const store = useWorkspaceStore.getState()
     const next = new Set(store.selection.linkIds)
@@ -374,7 +373,7 @@ function Canvas({ ws }: CanvasProps) {
               nodesDraggable={!frozen}
               nodesConnectable={!frozen}
               proOptions={PRO_OPTIONS}
-              colorMode="dark"
+              forceColorMode="dark"
               className="canvas-flow"
             >
               <Background

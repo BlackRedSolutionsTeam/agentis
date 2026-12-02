@@ -8,7 +8,7 @@ São três unidades com uso diferente e um domínio comum. O canvas (web) e a AP
 
 ## Stack
 
-Node 26 · React 19 · Vite 8 · TypeScript 6.0 (o typescript-eslint ainda não aceita a 7) · @xyflow/react 12 · motion · zustand · Tailwind CSS 4 · zod 4 · Hono 4 · Drizzle ORM · postgres.js 3 · Postgres 18 · vitest · eslint + prettier. Site público: Astro 7 (estático, MDX, sitemap).
+Node 26 · React 19 · Vite 8 · TypeScript 6.0 (o typescript-eslint ainda não aceita a 7) · @xyflow/react 13 · motion · zustand · Tailwind CSS 4 · zod 4 · Hono 4 · Drizzle ORM · postgres.js 3 · Postgres 18 · vitest · eslint + prettier. Site público: Astro 7 (estático, MDX, sitemap).
 
 Contas e MCP: better-auth 1.7, react-router 7, @tanstack/react-query, @modelcontextprotocol/server 2.4 (linha estável v2; o `sdk` 1.x é a linha de manutenção).
 
