@@ -313,3 +313,26 @@
   background-clip: text;
   color: transparent;
 }
+
+.live-timeline-track {
+  background: rgb(163 176 201 / 0.08);
+}
+
+.live-timeline-wait {
+  background: repeating-linear-gradient(135deg, rgb(163 176 201 / 0.28) 0 3px, transparent 3px 6px);
+}
+
+.live-timeline-grid {
+  background: rgb(163 176 201 / 0.07);
+}
+
+.live-timeline-flag {
+  color: #fbbf24;
+  background: rgb(251 191 36 / 0.1);
+  border: 1px solid rgb(251 191 36 / 0.3);
+}
+
+.live-timeline-critical {
+  outline: 1px solid rgb(251 191 36 / 0.7);
+  outline-offset: 1px;
+}

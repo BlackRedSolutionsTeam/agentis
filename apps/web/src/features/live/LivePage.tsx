@@ -16,6 +16,7 @@ import { LiveFeed } from './LiveFeed'
 import { LiveStage } from './LiveStage'
 import { RunHeader } from './RunHeader'
 import { RunRail } from './RunRail'
+import { RunTimeline } from './RunTimeline'
 import { pickRun } from './liveState'
 import { useLiveRoom, type LiveConnection } from './useLiveRoom'
 import './live.css'
@@ -185,6 +186,11 @@ export function LivePage() {
                       {celebrate && <Confetti key={run.id} run={run} />}
                     </div>
                     <AgentCards agents={run.agents} now={now} reduced={reduced} />
+                    <AnimatePresence initial={false}>
+                      {run.status !== 'running' && (
+                        <RunTimeline key={run.id} run={run} reduced={reduced} />
+                      )}
+                    </AnimatePresence>
                   </div>
                   <div className="lg:sticky lg:top-4">
                     <LiveFeed run={run} now={now} reduced={reduced} />
