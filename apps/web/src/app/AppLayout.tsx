@@ -1,11 +1,20 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Globe, LayoutGrid, Plug, Plus, User, type LucideIcon } from 'lucide-react'
-import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router'
+import { Globe, House, Megaphone, Plug, Plus, User, type LucideIcon } from 'lucide-react'
+import { Link, NavLink, useLocation, useNavigate, useOutlet } from 'react-router'
 import { UserMenu } from '@/features/account'
+import {
+  parseProjectFilter,
+  projectFilterPath,
+  ProjectDialogs,
+  ProjectNav,
+  writeProjectFilter,
+  type ProjectFilter,
+} from '@/features/projects'
 import { SPRING, useEffectsLevel, variants } from '@/shared/motion'
 import { cn } from '@/shared/ui/cn'
 import { DESKTOP_QUERY, TABLET_QUERY, useMediaQuery } from '@/shared/ui/useMediaQuery'
 import { Tooltip } from '@/shared/ui/Tooltip'
+import { useOnline } from '@/shared/ui/useOnline'
 import { navKeyOf, pageKeyOf, type NavKey } from './appNav'
 import { Logo } from '@/shared/ui/Logo'
 import { PresenceLocation } from './PresenceLocation'
@@ -19,11 +28,24 @@ interface NavItem {
 }
 
 const ITEMS: readonly NavItem[] = [
-  { key: 'workflows', label: 'Workflows', to: '/app', icon: LayoutGrid },
+  { key: 'inicio', label: 'Início', to: '/app', icon: House },
+  { key: 'novidades', label: 'Novidades', to: '/app/novidades', icon: Megaphone },
   { key: 'comunidade', label: 'Comunidade', to: '/app/comunidade', icon: Globe },
   { key: 'ia', label: 'Conectar IA', to: '/app/conta/ia', icon: Plug },
   { key: 'conta', label: 'Conta', to: '/app/conta', icon: User },
 ]
+
+const BOTTOM_ITEMS = ITEMS.filter((item) => item.key !== 'novidades')
+
+function projectFilterOf(pathname: string, search: string): ProjectFilter | null {
+  return pathname === '/app' ? parseProjectFilter(new URLSearchParams(search)) : null
+}
+
+function activeKeyOf(pathname: string, search: string): NavKey | null {
+  const key = navKeyOf(pathname)
+  if (key !== 'inicio') return key
+  return projectFilterOf(pathname, search)?.kind === 'all' ? key : null
+}
 
 interface SideLinkProps {
   item: NavItem
@@ -34,9 +56,8 @@ interface SideLinkProps {
 function SideLink({ item, active, rail }: SideLinkProps) {
   const Icon = item.icon
   const link = (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.key === 'workflows'}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'relative flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-(--dur-fast) ease-(--ease)',
@@ -53,7 +74,7 @@ function SideLink({ item, active, rail }: SideLinkProps) {
       )}
       <Icon size={17} className="relative" aria-hidden="true" />
       <span className={cn('relative', rail && 'sr-only')}>{item.label}</span>
-    </NavLink>
+    </Link>
   )
   return rail ? (
     <Tooltip label={item.label} side="bottom">
@@ -66,11 +87,21 @@ function SideLink({ item, active, rail }: SideLinkProps) {
 
 function Sidebar({ rail }: { rail: boolean }) {
   const location = useLocation()
-  const active = navKeyOf(location.pathname)
+  const navigate = useNavigate()
+  const online = useOnline()
+  const active = activeKeyOf(location.pathname, location.search)
+  const filter = projectFilterOf(location.pathname, location.search)
+
+  function selectProject(next: ProjectFilter): void {
+    const current = new URLSearchParams(filter === null ? '' : location.search)
+    const search = writeProjectFilter(current, next).toString()
+    void navigate(search === '' ? '/app' : `/app?${search}`)
+  }
+
   return (
     <aside
       className={cn(
-        'bg-surface-1 border-border flex shrink-0 flex-col gap-4 border-r p-3',
+        'bg-surface-1 border-border flex min-h-0 shrink-0 flex-col gap-4 border-r p-3',
         rail ? 'w-(--sidebar-w-rail)' : 'w-(--sidebar-w)',
       )}
     >
@@ -90,7 +121,8 @@ function Sidebar({ rail }: { rail: boolean }) {
           <SideLink key={item.key} item={item} active={active === item.key} rail={rail} />
         ))}
       </nav>
-      <div className="mt-auto">
+      <ProjectNav rail={rail} filter={filter} readOnly={!online} onSelect={selectProject} />
+      <div className="shrink-0">
         <UserMenu variant="chip" side="top" align="start" compact={rail} />
       </div>
     </aside>
@@ -106,14 +138,14 @@ function BottomNav() {
       className="bg-surface-1 border-border grid shrink-0 grid-cols-4 border-t pb-[env(safe-area-inset-bottom)]"
       style={{ minHeight: 'var(--bottom-nav-h)' }}
     >
-      {ITEMS.map((item) => {
+      {BOTTOM_ITEMS.map((item) => {
         const Icon = item.icon
         const isActive = active === item.key
         return (
           <NavLink
             key={item.key}
             to={item.to}
-            end={item.key === 'workflows'}
+            end={item.key === 'inicio'}
             aria-current={isActive ? 'page' : undefined}
             className={cn(
               'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors duration-(--dur-fast)',
@@ -197,6 +229,11 @@ export function AppLayout() {
         )}
       </AnimatePresence>
       {!tablet && <BottomNav />}
+      <ProjectDialogs
+        onCreated={(project) => {
+          void navigate(projectFilterPath(project.id))
+        }}
+      />
     </div>
   )
 }

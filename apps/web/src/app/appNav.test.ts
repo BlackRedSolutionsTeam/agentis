@@ -3,7 +3,8 @@ import { navKeyOf, pageKeyOf, routeGroupOf, workflowPath } from './appNav'
 
 describe('navegação do app', () => {
   it('marca o item ativo da barra lateral', () => {
-    expect(navKeyOf('/app')).toBe('workflows')
+    expect(navKeyOf('/app')).toBe('inicio')
+    expect(navKeyOf('/app/novidades')).toBe('novidades')
     expect(navKeyOf('/app/conta')).toBe('conta')
     expect(navKeyOf('/app/conta/seguranca')).toBe('conta')
     expect(navKeyOf('/app/conta/ia')).toBe('ia')
@@ -20,12 +21,13 @@ describe('navegação do app', () => {
     expect(routeGroupOf('/app/comunidade/abc')).toBe('app')
   })
 
-  it('dentro do painel troca a página entre painel, comunidade e conta', () => {
+  it('dentro do painel troca a página entre painel, novidades, comunidade e conta', () => {
     expect(pageKeyOf('/app')).toBe('workflows')
     expect(pageKeyOf('/app/conta/ia')).toBe('conta')
     expect(pageKeyOf('/app/conta')).toBe('conta')
     expect(pageKeyOf('/app/comunidade')).toBe('comunidade')
     expect(pageKeyOf('/app/comunidade/abc')).toBe('comunidade-item')
+    expect(pageKeyOf('/app/novidades')).toBe('novidades')
   })
 
   it('monta o caminho do canvas', () => {

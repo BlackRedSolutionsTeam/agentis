@@ -14,6 +14,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { LIMITS } from '@agentis/core'
 import { authClient } from '@/features/auth'
 import { isLinkedCopy, ShareDialogHost, useCommunityUi } from '@/features/community'
+import { NewsHighlights } from '@/features/news'
 import {
   ALL_FILTER,
   filterKey,
@@ -22,12 +23,10 @@ import {
   isStaleFilter,
   NO_PROJECT_LABEL,
   parseProjectFilter,
-  ProjectDialogs,
   ProjectDot,
   ProjectMenu,
   ProjectPicker,
   ProjectSection,
-  ProjectSidebar,
   useProjectList,
   useProjectUi,
   workflowsInFilter,
@@ -46,7 +45,7 @@ import { confirm } from '@/shared/ui/confirmStore'
 import { ErrorBlock } from '@/shared/ui/ErrorBlock'
 import { toast } from '@/shared/ui/toastStore'
 import { useLayer } from '@/shared/ui/layerStore'
-import { useMediaQuery } from '@/shared/ui/useMediaQuery'
+import { DESKTOP_QUERY, useMediaQuery } from '@/shared/ui/useMediaQuery'
 import { useNow } from '@/shared/ui/useNow'
 import { useOnline } from '@/shared/ui/useOnline'
 import { ConnectAiStrip } from './ConnectAiStrip'
@@ -72,7 +71,6 @@ const VIEW_KEY = 'agentis:v1:dashboard-view'
 const STRIP_KEY = 'agentis:v1:connect-ai-dismissed'
 const MORPH_LIMIT = 100
 const MINUTE_MS = 60_000
-const WIDE_QUERY = '(min-width: 1100px)'
 const GRID_CLASS =
   'grid grid-cols-1 gap-4 min-[520px]:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]'
 
@@ -150,7 +148,7 @@ export function DashboardPage() {
   const filter = useMemo(() => parseProjectFilter(search), [search])
   const projectList = useProjectList()
   const projects = projectList.data?.items
-  const wide = useMediaQuery(WIDE_QUERY)
+  const desktop = useMediaQuery(DESKTOP_QUERY)
   const openMove = useProjectUi((state) => state.openMove)
   const openShare = useCommunityUi((state) => state.openShare)
   const deletedIds = useProjectUi((state) => state.deletedIds)
@@ -400,6 +398,7 @@ export function DashboardPage() {
   const name = session.data?.user.name ?? ''
   const hasAny = (items?.length ?? 0) > 0
   const searching = params.q.trim() !== ''
+  const home = filter.kind === 'all'
   const noMatch = hasAny && searching && arranged.length === 0
   const showStrip =
     !stripDismissed && tokens.isSuccess && tokens.data.length === 0 && hasAny && !noMatch
@@ -531,16 +530,6 @@ export function DashboardPage() {
 
   return (
     <div className="flex min-h-full">
-      {wide && (
-        <ProjectSidebar
-          filter={filter}
-          total={items?.length ?? 0}
-          readOnly={!online}
-          onSelect={(next) => {
-            setFilter(next)
-          }}
-        />
-      )}
       <div className="mx-auto flex w-full max-w-(--content-max) min-w-0 flex-col gap-5 px-4 pt-6 pb-28 md:px-6 md:pb-6 lg:px-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
@@ -627,6 +616,14 @@ export function DashboardPage() {
           )}
         </AnimatePresence>
 
+        {home && <NewsHighlights now={now} />}
+
+        {home && (hasAny || list.isPending) && (
+          <h2 className="font-display -mb-2 text-base font-semibold tracking-tight">
+            Seus workflows
+          </h2>
+        )}
+
         {(hasAny || list.isPending) && (
           <Toolbar
             query={params.q}
@@ -635,7 +632,7 @@ export function DashboardPage() {
             onQuery={setQuery}
             onSort={setSort}
             onView={setView}
-            {...(wide
+            {...(desktop
               ? {}
               : {
                   leading: (
@@ -749,11 +746,6 @@ export function DashboardPage() {
           defaultProjectId={openProjectId}
           onClose={closeDialog}
           onCreate={(input) => void create(input)}
-        />
-        <ProjectDialogs
-          onCreated={(project) => {
-            setFilter({ kind: 'project', id: project.id })
-          }}
         />
         <ShareDialogHost />
       </div>

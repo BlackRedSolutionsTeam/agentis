@@ -5,9 +5,13 @@ section: Usando o canvas
 order: 5
 ---
 
-## Painel
+## Menu lateral
 
-Depois do login, o painel lista seus workflows com uma miniatura do grafo (delegações e ligações em cores diferentes). Conta nova abre vazia, com "Novo workflow" e "Carregar exemplo".
+Um menu só, à esquerda: **Início**, **Novidades**, **Comunidade**, **Conectar IA** e **Conta** no topo e, abaixo, a seção **Projetos** (recolhível) com a contagem de workflows de cada projeto, "Sem projeto" e "Novo projeto". Clicar num projeto mostra só os workflows dele; arrastar um card até o projeto o move para lá. No tablet o menu vira uma faixa de ícones; no celular, os projetos ficam no seletor ao lado da busca.
+
+## Início
+
+Depois do login, o Início mostra as três novidades mais recentes do Agentis ("Ver todas" abre a página **Novidades**) e, abaixo, seus workflows agrupados por projeto, com uma miniatura do grafo (delegações e ligações em cores diferentes). Conta nova abre sem workflows, com "Novo workflow" e "Carregar exemplo".
 
 - **Novo workflow** (ou `N`): pede o nome e o projeto. "Time de exemplo" cria um time de revisão de código pronto para explorar.
 - **Buscar** (`/`): procura no nome e na descrição.
