@@ -47,7 +47,7 @@ function describeError(error: LiveHubError): string {
       error.suggestion === null
         ? ''
         : ` Did you mean "${error.suggestion}"? An agent whose work you split into parts is still reported under its own slug, with progress per part.`
-    return `${error.message}${hint} Use one of these agent slugs: ${error.candidates.join(', ')}. Nothing was recorded.`
+    return `${error.message}${hint} Use one of these agent slugs: ${error.candidates.join(', ')}. For a second copy of one of them running at the same time, use <slug>#<n> with n from 2 to 99 (e.g. "${error.candidates[0] ?? 'juiz'}#2"). Nothing was recorded.`
   }
   if (error.code === 'run_finished') {
     return 'This run already finished. Start a new one with live_start if there is more work.'
@@ -83,7 +83,12 @@ const metricsSchema = z
   )
 
 const reportItemSchema = z.object({
-  agent: z.string().trim().min(1).max(LIVE_LIMITS.agentRefChars).describe('Agent slug or name.'),
+  agent: z
+    .string()
+    .trim()
+    .min(1)
+    .max(LIVE_LIMITS.agentRefChars)
+    .describe('Agent slug or name, or <slug>#<n> (n from 2 to 99) for another instance of it.'),
   status: agentStatusSchema.optional(),
   task: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
   progress: z.number().min(0).max(100).optional(),
@@ -156,7 +161,7 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
     {
       title: 'Start a live run',
       description:
-        'Open a live run on the Agentis "Ao vivo" page so the user watches the team work in real time. Call it once before the work starts. Pass workflowId when running an Agentis team (the skill tells you which), so the page shows that team; without it, agents appear as you report them. Returns the runId for live_report and live_finish. Write in Portuguese and keep secrets out.',
+        'Open a live run on the Agentis "Ao vivo" page so the user watches the team work in real time. Call it once before the work starts. Pass workflowId when running an Agentis team (the skill tells you which), so the page shows that team; without it, agents appear as you report them. Returns the runId for live_report and live_finish. To show two copies of the same agent running at the same time (e.g. two judges of one PR), report the second as <slug>#<n> (n from 2 to 99; <slug>#1 is the agent itself): the first report creates the instance next to the agent, with its color, role and stage, and it counts toward the agent limit of the run. Example: {"agent":"juiz-de-achados#2","status":"working","task":"Julga os achados de segurança","progress":10}. Write in Portuguese and keep secrets out.',
       inputSchema: z.object({
         title: z.string().trim().min(1).max(LIVE_LIMITS.titleChars).describe('Short title.'),
         goal: z
@@ -205,7 +210,7 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
     {
       title: 'Report live progress',
       description:
-        'Tell the "Ao vivo" page what agents are doing now. For one agent send agent (slug or name) with status, task (one sentence about the current work) and progress (0-100) when known. When several agents start or finish together (a round of parallel agents), use live_report_batch (or agents: [...] here) in one call. When an agent finishes, send metrics (durationMs, tokensIn, tokensOut, toolCalls) if you know them. You report the start and the end of every sub-agent you dispatch; a sub-agent whose prompt came from get_agent_bundle with runId reports its own progress in between. Report progress after EVERY file or item touched: count the total (files, items, steps) at the start, then after each one send a report with progress = done / total * 100 and a task saying where it is ("Revisando 21 de 52: src/app.ts", progress 40). When you dispatch a sub-agent, tell it in the prompt to do the same. Never take an agent from near 0 straight to done: the user watches the bar move. Call it whenever an agent starts, changes step, waits, finishes or fails: only agent reports move the team on the page. A note alone is a comment from you and changes no agent, so never use it instead of reporting the agents. If you split one agent\'s work into parts, report the parts under that agent\'s own slug, with progress per part and done only after the last part.',
+        'Tell the "Ao vivo" page what agents are doing now. For one agent send agent (slug or name) with status, task (one sentence about the current work) and progress (0-100) when known. When several agents start or finish together (a round of parallel agents), use live_report_batch (or agents: [...] here) in one call. When an agent finishes, send metrics (durationMs, tokensIn, tokensOut, toolCalls) if you know them. You report the start and the end of every sub-agent you dispatch; a sub-agent whose prompt came from get_agent_bundle with runId reports its own progress in between. Report progress after EVERY file or item touched: count the total (files, items, steps) at the start, then after each one send a report with progress = done / total * 100 and a task saying where it is ("Revisando 21 de 52: src/app.ts", progress 40). When you dispatch a sub-agent, tell it in the prompt to do the same. Never take an agent from near 0 straight to done: the user watches the bar move. Call it whenever an agent starts, changes step, waits, finishes or fails: only agent reports move the team on the page. A note alone is a comment from you and changes no agent, so never use it instead of reporting the agents. If you split one agent\'s work into parts, report the parts under that agent\'s own slug, with progress per part and done only after the last part. To show two copies of the same agent running at the same time (e.g. two judges of one PR), report the second as <slug>#<n> (n from 2 to 99; <slug>#1 is the agent itself): the first report creates the instance next to the agent, with its color, role and stage, and it counts toward the agent limit of the run. Example: {"agent":"juiz-de-achados#2","status":"working","task":"Julga os achados de segurança","progress":10}.',
       inputSchema: z.object({
         runId: runIdSchema,
         agent: z.string().trim().min(1).max(LIVE_LIMITS.agentRefChars).optional(),
@@ -268,7 +273,7 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
     {
       title: 'Report a round of agents',
       description:
-        'Report several agents in ONE call: a round of parallel agents starting, or the agents of a stage finishing. Each report is { agent, status?, task?, progress?, metrics? } and they apply in order, all or nothing (an unknown agent rejects the whole batch). Send metrics (durationMs, tokensIn, tokensOut, toolCalls) for the agents that finish, when known. Between start and finish, raise the progress of each agent after every file or item it touches so the page shows the work advancing. Example: {"runId":"...","reports":[{"agent":"reviewer","status":"done","task":"Revisão entregue","metrics":{"durationMs":42000,"tokensIn":12000,"tokensOut":1800,"toolCalls":14}},{"agent":"judge","status":"working","task":"Consolida as revisões"}]}.',
+        'Report several agents in ONE call: a round of parallel agents starting, or the agents of a stage finishing. Each report is { agent, status?, task?, progress?, metrics? } and they apply in order, all or nothing (an unknown agent rejects the whole batch). Send metrics (durationMs, tokensIn, tokensOut, toolCalls) for the agents that finish, when known. Between start and finish, raise the progress of each agent after every file or item it touches so the page shows the work advancing. Example: {"runId":"...","reports":[{"agent":"reviewer","status":"done","task":"Revisão entregue","metrics":{"durationMs":42000,"tokensIn":12000,"tokensOut":1800,"toolCalls":14}},{"agent":"judge","status":"working","task":"Consolida as revisões"}]}. To show two copies of the same agent running at the same time (e.g. two judges of one PR), report the second as <slug>#<n> (n from 2 to 99; <slug>#1 is the agent itself): the first report creates the instance next to the agent, with its color, role and stage, and it counts toward the agent limit of the run. Example: {"agent":"juiz-de-achados#2","status":"working","task":"Julga os achados de segurança","progress":10}.',
       inputSchema: z.object({
         runId: runIdSchema,
         reports: z.array(batchItemSchema).min(1).max(LIVE_LIMITS.agentsPerRun),

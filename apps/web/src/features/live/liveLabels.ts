@@ -1,4 +1,4 @@
-import type { LiveAgentStatus, LiveRunStatus } from '@/shared/api/contract'
+import type { LiveAgent, LiveAgentStatus, LiveRunStatus } from '@/shared/api/contract'
 
 export const AGENT_STATUS_LABEL: Record<LiveAgentStatus, string> = {
   idle: 'Em espera',
@@ -23,4 +23,10 @@ export const STATUS_HEX: Record<LiveAgentStatus | LiveRunStatus, string> = {
   done: '#34d399',
   failed: '#fb7185',
   cancelled: '#8593b2',
+}
+
+export function displayName(agent: Pick<LiveAgent, 'name' | 'instanceOf'>): string {
+  if (agent.instanceOf === null) return agent.name
+  const trimmed = agent.name.replace(/\s*#\d+$/, '')
+  return trimmed.length > 0 ? trimmed : agent.name
 }

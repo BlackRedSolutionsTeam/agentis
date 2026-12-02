@@ -37,6 +37,7 @@ export const liveAgentSchema = z.object({
   position: z.object({ x: z.number(), y: z.number() }).nullable(),
   step: z.number().int().nullable(),
   metrics: liveMetricsSchema.nullable(),
+  instanceOf: z.string().nullable(),
 })
 
 export const liveEdgeSchema = z.object({ from: z.string(), to: z.string() })

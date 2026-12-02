@@ -77,13 +77,42 @@ function place(columns: string[][], nodes: Map<string, StagePoint>, offset: numb
   })
 }
 
+export interface StageGroups {
+  bases: LiveAgent[]
+  instances: Map<string, string[]>
+  baseOf: Map<string, string>
+}
+
+export function stageGroups(agents: LiveAgent[]): StageGroups {
+  const keys = new Set(agents.map((agent) => agent.key))
+  const bases: LiveAgent[] = []
+  const instances = new Map<string, string[]>()
+  const baseOf = new Map<string, string>()
+  for (const agent of agents) {
+    const base = agent.instanceOf
+    if (base === null || base === agent.key || !keys.has(base)) {
+      bases.push(agent)
+      continue
+    }
+    instances.set(base, [...(instances.get(base) ?? []), agent.key])
+    baseOf.set(agent.key, base)
+  }
+  return { bases, instances, baseOf }
+}
+
+function withInstances(columns: string[][], instances: Map<string, string[]>): string[][] {
+  return columns.map((column) => column.flatMap((key) => [key, ...(instances.get(key) ?? [])]))
+}
+
 export function stageLayout(agents: LiveAgent[], edges: LiveEdge[]): StageLayout {
   const keys = new Set(agents.map((agent) => agent.key))
   const valid = edges.filter((edge) => keys.has(edge.from) && keys.has(edge.to))
-  const targets = new Set(valid.map((edge) => edge.to))
-  const roots = agents.filter((agent) => !targets.has(agent.key)).map((agent) => agent.key)
+  const { bases, instances, baseOf } = stageGroups(agents)
+  const baseEdges = valid.filter((edge) => !baseOf.has(edge.from) && !baseOf.has(edge.to))
+  const targets = new Set(baseEdges.map((edge) => edge.to))
+  const roots = bases.filter((agent) => !targets.has(agent.key)).map((agent) => agent.key)
   const nodes = new Map<string, StagePoint>()
-  const columns = columnsOf(agents, valid, roots)
+  const columns = withInstances(columnsOf(bases, baseEdges, roots), instances)
 
   if (roots.length === 1 && agents.length > 1) {
     place(columns, nodes, 0)
@@ -95,11 +124,12 @@ export function stageLayout(agents: LiveAgent[], edges: LiveEdge[]): StageLayout
   }
 
   place(columns, nodes, 1)
+  const coreTargets = roots.flatMap((key) => [key, ...(instances.get(key) ?? [])])
   return {
     core: { x: columnX(0, columns.length + 1), y: rowY(0, 1) },
     nodes,
     links: [
-      ...roots.map((key) => ({ from: 'core', to: key, fromCore: true })),
+      ...coreTargets.map((key) => ({ from: 'core', to: key, fromCore: true })),
       ...valid.map((edge) => ({ ...edge, fromCore: false })),
     ],
   }
@@ -163,6 +193,8 @@ export interface WorldLayout extends StageLayout {
 
 export const CANVAS_SCALE = 0.55
 const CORE_GAP = 230
+export const INSTANCE_GAP_Y = 125
+const SAME_COLUMN_X = Math.round(NODE_SIZE.agent.width * CANVAS_SCALE)
 
 function boundsOf(points: StagePoint[]): WorldBounds {
   const xs = points.map((point) => point.x)
@@ -175,23 +207,51 @@ function boundsOf(points: StagePoint[]): WorldBounds {
   }
 }
 
+function canvasNodes(groups: StageGroups): Map<string, StagePoint> {
+  const original = new Map<string, StagePoint>()
+  for (const agent of groups.bases) {
+    const position = agent.position ?? { x: 0, y: 0 }
+    original.set(agent.key, {
+      x: Math.round((position.x + NODE_SIZE.agent.width / 2) * CANVAS_SCALE),
+      y: Math.round((position.y + NODE_SIZE.agent.height / 2) * CANVAS_SCALE),
+    })
+  }
+  const shift = new Map<string, number>()
+  for (const [baseKey, keys] of groups.instances) {
+    const anchor = original.get(baseKey)
+    if (anchor === undefined) continue
+    for (const [key, point] of original) {
+      if (key === baseKey || point.y <= anchor.y) continue
+      if (Math.abs(point.x - anchor.x) >= SAME_COLUMN_X) continue
+      shift.set(key, (shift.get(key) ?? 0) + keys.length * INSTANCE_GAP_Y)
+    }
+  }
+  const nodes = new Map<string, StagePoint>()
+  for (const [key, point] of original) {
+    nodes.set(key, { x: point.x, y: point.y + (shift.get(key) ?? 0) })
+  }
+  for (const [baseKey, keys] of groups.instances) {
+    const anchor = nodes.get(baseKey)
+    if (anchor === undefined) continue
+    keys.forEach((key, index) => {
+      nodes.set(key, { x: anchor.x, y: anchor.y + (index + 1) * INSTANCE_GAP_Y })
+    })
+  }
+  return nodes
+}
+
 export function worldLayout(agents: LiveAgent[], edges: LiveEdge[]): WorldLayout {
   const base = stageLayout(agents, edges)
-  const fromCanvas = agents.length > 0 && agents.every((agent) => agent.position !== null)
+  const groups = stageGroups(agents)
+  const fromCanvas =
+    groups.bases.length > 0 && groups.bases.every((agent) => agent.position !== null)
   if (!fromCanvas) {
     const points = [...base.nodes.values(), ...(base.core === null ? [] : [base.core])]
     const bounds =
       points.length === 0 ? { minX: 0, minY: 0, maxX: STAGE_W, maxY: STAGE_H } : boundsOf(points)
     return { ...base, bounds, fromCanvas }
   }
-  const nodes = new Map<string, StagePoint>()
-  for (const agent of agents) {
-    const position = agent.position ?? { x: 0, y: 0 }
-    nodes.set(agent.key, {
-      x: Math.round((position.x + NODE_SIZE.agent.width / 2) * CANVAS_SCALE),
-      y: Math.round((position.y + NODE_SIZE.agent.height / 2) * CANVAS_SCALE),
-    })
-  }
+  const nodes = canvasNodes(groups)
   const rootPoints = base.links
     .filter((link) => link.fromCore)
     .map((link) => nodes.get(link.to))

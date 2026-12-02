@@ -174,4 +174,28 @@ describe('timelineLayout', () => {
     expect(layout.totalLabel).toBe('20 s')
     expect(layout.stages[0]?.bars[0]?.widthPct).toBe(100)
   })
+
+  it('cada instância tem a própria barra na etapa do agente base', () => {
+    const juiz = agent('juiz', 2, 5000, 8000, { name: 'Juiz' })
+    const second = agent('juiz#2', 2, 5000, 10_000, { name: 'Juiz #2' })
+    const layout = timelineLayout(
+      report([juiz, second], {
+        stages: [
+          {
+            step: 2,
+            startedAt: at(5000),
+            finishedAt: at(10_000),
+            durationMs: 5000,
+            agents: ['juiz', 'juiz#2'],
+          },
+        ],
+        criticalPath: { agents: ['juiz#2'], durationMs: 5000 },
+      }),
+    )
+    const bars = layout.stages[0]?.bars ?? []
+    expect(bars.map((bar) => bar.key)).toEqual(['juiz', 'juiz#2'])
+    expect(bars[0]).toMatchObject({ leftPct: 50, widthPct: 30, critical: false })
+    expect(bars[1]).toMatchObject({ name: 'Juiz #2', leftPct: 50, widthPct: 50, critical: true })
+    expect(layout.criticalNames).toEqual(['Juiz #2'])
+  })
 })
