@@ -304,6 +304,10 @@ Formato: `agt_` + 43 caracteres base64url (32 bytes aleatórios). Uso: `Authoriz
 - O usuário vem sempre de `c.var.mcp.userId`, nunca de argumento de ferramenta.
 - Escrita de workflow pelo MCP usa `services.workflows.mutateWorkflow(userId, id, expectedRevision, fn, { source: 'mcp', clientName })`, que roda numa transação com `select ... for update`, confere a revisão, valida o documento inteiro, atualiza contagens e miniatura e publica o evento SSE depois do commit. `fn` recebe o `Workspace` e devolve `Result<Workspace, E>` (as funções puras do `packages/core`).
 
+### Download dos arquivos de uma skill pelo MCP
+
+`GET /api/downloads/:secret` entrega o `.tar` criado pela ferramenta `create_skill_download`, sem sessão e sem `Bearer`: o segredo `agd_...` é guardado como hash sha256 em `mcp_downloads`. Uso único, 15 minutos, e só enquanto o token MCP que o criou estiver ativo (leitura ou escrita). Resposta `application/x-tar` com `Content-Disposition: attachment; filename="<slug>.tar"` e `Cache-Control: no-store`; o tar é montado na hora com o estado atual do workflow. Vencido, usado, inexistente ou skill apagada: 404 `not_found`. Limite: 60 por minuto por IP. O log troca o segredo por `:secret`.
+
 ### Envio de arquivo pelo MCP
 
 `PUT /api/uploads/:secret` recebe o arquivo cru no corpo (qualquer `Content-Type`), sem sessão, sem `Bearer` e sem conferir `Origin`: o segredo `agu_` + 43 caracteres base64url, criado pela ferramenta `create_file_upload`, é a credencial. No banco fica só o `sha256`. O log de requisições grava o caminho como `/api/uploads/:secret`.
@@ -333,6 +337,7 @@ Formato: `agt_` + 43 caracteres base64url (32 bytes aleatórios). Uso: `Authoriz
 | `POST /api/community/:listingId/import`                           | usuário         | 30 por hora                                                                 |
 | MCP                                                               | token / usuário | 120 / 300 por minuto                                                        |
 | `PUT /api/uploads/:secret`                                        | IP              | 60 por minuto; 50 links abertos por token                                   |
+| `GET /api/downloads/:secret`                                      | IP              | 60 por minuto; 50 links abertos por token                                   |
 
 Renomear, reordenar e excluir projeto e mover workflow entram só no limite geral da API logada; o lote de `POST /api/workflows/move` (até 100 ids) conta como um pedido. Os limites de projetos são travas contra abuso, não limites de produto.
 
