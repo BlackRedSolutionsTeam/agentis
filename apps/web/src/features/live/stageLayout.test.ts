@@ -30,6 +30,8 @@ describe('worldLayout e cameraFor', () => {
       startedAt: null,
       updatedAt: null,
       finishedAt: null,
+      step: null,
+      metrics: null,
       position: { x, y },
     }
   }

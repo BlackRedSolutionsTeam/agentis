@@ -31,7 +31,16 @@ import {
 import { err, ok, type Result } from '../result'
 import type { Id, Skill, Workspace } from '../types'
 import { placeNodes } from './placeNodes'
-import { resolveItem, type CreatedRef, type RefKind, type RefResolution } from './resolveRef'
+import {
+  copyRefHistory,
+  emptyRefHistory,
+  resolveWithHistory,
+  type CreatedRef,
+  type DeletedRef,
+  type NamedItem,
+  type RefHistory,
+  type RefKind,
+} from './resolveRef'
 
 export interface ApplyOpsOptions {
   autoLayout?: boolean
@@ -75,7 +84,12 @@ interface State {
   items: CreatedItem[]
   notes: string[]
   autoPlace: Set<Id>
+  history: Record<RefKind, RefHistory>
+  index: number
 }
+
+type Lookup =
+  { ok: true; item: NamedItem } | { ok: false; failure: Failure; deleted: DeletedRef | null }
 
 const HINTS: Partial<Record<DomainErrorCode, string>> = {
   'slug-duplicated': 'That slug is already used by another item of the same kind.',
@@ -109,20 +123,66 @@ function hasValues(patch: object): boolean {
   return Object.values(patch).some((value) => value !== undefined)
 }
 
-function refProblem(resolution: Extract<RefResolution, { ok: false }>): Failure {
-  return {
-    code: resolution.code,
-    message: resolution.message,
-    candidates: resolution.candidates,
+function addNote(state: State, note: string): void {
+  if (!state.notes.includes(note)) state.notes.push(note)
+}
+
+function lookup(state: State, kind: RefKind, ref: string): Lookup {
+  const items = kind === 'agent' ? state.ws.agents : state.ws.skills
+  const resolved = resolveWithHistory(kind, ref, items, state.created, state.history[kind])
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      failure: {
+        code: resolved.code,
+        message: resolved.message,
+        candidates: resolved.candidates,
+      },
+      deleted: resolved.deleted,
+    }
   }
+  if (resolved.renamed !== null) {
+    addNote(
+      state,
+      `"${ref.trim()}" was renamed to "${resolved.item.slug}" in op ${resolved.renamed.opIndex}; used the new slug.`,
+    )
+  }
+  return { ok: true, item: resolved.item }
 }
 
-function agentRef(state: State, ref: string) {
-  return resolveItem('agent', ref, state.ws.agents, state.created)
+function agentRef(state: State, ref: string): Lookup {
+  return lookup(state, 'agent', ref)
 }
 
-function skillRef(state: State, ref: string) {
-  return resolveItem('skill', ref, state.ws.skills, state.created)
+function skillRef(state: State, ref: string): Lookup {
+  return lookup(state, 'skill', ref)
+}
+
+function trackRename(state: State, kind: RefKind, id: Id, before: string): void {
+  const items: readonly NamedItem[] = kind === 'agent' ? state.ws.agents : state.ws.skills
+  const after = items.find((item) => item.id === id)?.slug
+  if (after === undefined || after === before) return
+  const renamed = state.history[kind].renamed
+  renamed.delete(after)
+  renamed.set(before, { id, from: before, opIndex: state.index })
+}
+
+function trackDelete(state: State, kind: RefKind, item: NamedItem): void {
+  const history = state.history[kind]
+  const aliases = [...history.renamed.entries()]
+    .filter(([, entry]) => entry.id === item.id)
+    .map(([slug]) => slug)
+  history.deleted.push({
+    id: item.id,
+    slug: item.slug,
+    name: item.name,
+    aliases,
+    opIndex: state.index,
+  })
+}
+
+function deletedNote(state: State, ref: string, deleted: DeletedRef): void {
+  addNote(state, `"${ref.trim()}" was deleted in op ${deleted.opIndex}; nothing to remove.`)
 }
 
 function remember(state: State, item: CreatedItem, ref: string | undefined): void {
@@ -187,7 +247,7 @@ function applyAgentEdits(
 
 function updateAgentOp(state: State, op: Extract<Op, { op: 'update_agent' }>): Failure | null {
   const resolved = agentRef(state, op.agent)
-  if (!resolved.ok) return refProblem(resolved)
+  if (!resolved.ok) return resolved.failure
   const patch: AgentPatch = op.set ?? {}
   const edits = op.edits ?? []
   if (!hasValues(patch) && edits.length === 0) {
@@ -202,16 +262,18 @@ function updateAgentOp(state: State, op: Extract<Op, { op: 'update_agent' }>): F
   const edited = applyAgentEdits(next, resolved.item.id, edits)
   if (!edited.ok) return edited.error
   state.ws = edited.value
+  trackRename(state, 'agent', resolved.item.id, resolved.item.slug)
   if (patch.position !== undefined) state.autoPlace.delete(resolved.item.id)
   return null
 }
 
 function deleteAgentOp(state: State, op: Extract<Op, { op: 'delete_agent' }>): Failure | null {
   const resolved = agentRef(state, op.agent)
-  if (!resolved.ok) return refProblem(resolved)
+  if (!resolved.ok) return resolved.failure
   const removed = removeAgent(state.ws, resolved.item.id)
   if (!removed.ok) return failFromDomain(removed.error)
   state.ws = removed.value
+  trackDelete(state, 'agent', resolved.item)
   state.autoPlace.delete(resolved.item.id)
   return null
 }
@@ -346,7 +408,7 @@ function applySkillEdits(
 
 function updateSkillOp(state: State, op: Extract<Op, { op: 'update_skill' }>): Failure | null {
   const resolved = skillRef(state, op.skill)
-  if (!resolved.ok) return refProblem(resolved)
+  if (!resolved.ok) return resolved.failure
   const patch: SkillPatch = op.set ?? {}
   const edits = op.edits ?? []
   const hasFileChanges = (op.upsertFiles?.length ?? 0) + (op.removeFiles?.length ?? 0) > 0
@@ -370,25 +432,27 @@ function updateSkillOp(state: State, op: Extract<Op, { op: 'update_skill' }>): F
   const edited = applySkillEdits(withFiles.value, skillId, edits)
   if (!edited.ok) return edited.error
   state.ws = edited.value
+  trackRename(state, 'skill', skillId, resolved.item.slug)
   if (patch.position !== undefined) state.autoPlace.delete(skillId)
   return null
 }
 
 function deleteSkillOp(state: State, op: Extract<Op, { op: 'delete_skill' }>): Failure | null {
   const resolved = skillRef(state, op.skill)
-  if (!resolved.ok) return refProblem(resolved)
+  if (!resolved.ok) return resolved.failure
   const removed = removeSkill(state.ws, resolved.item.id)
   if (!removed.ok) return failFromDomain(removed.error)
   state.ws = removed.value
+  trackDelete(state, 'skill', resolved.item)
   state.autoPlace.delete(resolved.item.id)
   return null
 }
 
 function linkSkillOp(state: State, op: Extract<Op, { op: 'link_skill' }>): Failure | null {
   const agent = agentRef(state, op.agent)
-  if (!agent.ok) return refProblem(agent)
+  if (!agent.ok) return agent.failure
   const skill = skillRef(state, op.skill)
-  if (!skill.ok) return refProblem(skill)
+  if (!skill.ok) return skill.failure
   const linked = connect(state.ws, agent.item.id, skill.item.id)
   if (linked.ok) {
     state.ws = linked.value.workspace
@@ -401,11 +465,27 @@ function linkSkillOp(state: State, op: Extract<Op, { op: 'link_skill' }>): Failu
   return null
 }
 
+function removalTarget(state: State, pair: [Lookup, string][]): Failure | 'skip' | null {
+  for (const [found] of pair) {
+    if (!found.ok && found.deleted === null) return found.failure
+  }
+  const gone = pair.find(([found]) => !found.ok)
+  if (gone === undefined) return null
+  const [found, ref] = gone
+  if (!found.ok && found.deleted !== null) deletedNote(state, ref, found.deleted)
+  return 'skip'
+}
+
 function unlinkSkillOp(state: State, op: Extract<Op, { op: 'unlink_skill' }>): Failure | null {
   const agent = agentRef(state, op.agent)
-  if (!agent.ok) return refProblem(agent)
   const skill = skillRef(state, op.skill)
-  if (!skill.ok) return refProblem(skill)
+  const target = removalTarget(state, [
+    [agent, op.agent],
+    [skill, op.skill],
+  ])
+  if (target === 'skip') return null
+  if (target !== null) return target
+  if (!agent.ok || !skill.ok) return null
   const unlinked = disconnectPair(state.ws, agent.item.id, skill.item.id)
   if (unlinked.ok) {
     state.ws = unlinked.value
@@ -417,9 +497,9 @@ function unlinkSkillOp(state: State, op: Extract<Op, { op: 'unlink_skill' }>): F
 
 function delegateOp(state: State, op: Extract<Op, { op: 'delegate' }>): Failure | null {
   const from = agentRef(state, op.from)
-  if (!from.ok) return refProblem(from)
+  if (!from.ok) return from.failure
   const to = agentRef(state, op.to)
-  if (!to.ok) return refProblem(to)
+  if (!to.ok) return to.failure
   const added = delegate(state.ws, from.item.id, to.item.id)
   if (!added.ok && added.error.code !== 'delegation-duplicated') return failFromDomain(added.error)
   if (added.ok) state.ws = added.value.workspace
@@ -438,9 +518,14 @@ function delegateOp(state: State, op: Extract<Op, { op: 'delegate' }>): Failure 
 
 function undelegateOp(state: State, op: Extract<Op, { op: 'undelegate' }>): Failure | null {
   const from = agentRef(state, op.from)
-  if (!from.ok) return refProblem(from)
   const to = agentRef(state, op.to)
-  if (!to.ok) return refProblem(to)
+  const target = removalTarget(state, [
+    [from, op.from],
+    [to, op.to],
+  ])
+  if (target === 'skip') return null
+  if (target !== null) return target
+  if (!from.ok || !to.ok) return null
   const removed = undelegatePair(state.ws, from.item.id, to.item.id)
   if (removed.ok) {
     state.ws = removed.value
@@ -500,46 +585,76 @@ function runOp(state: State, op: Op): Failure | null {
   }
 }
 
-export function applyOps(
-  ws: Workspace,
-  ops: readonly Op[],
-  options: ApplyOpsOptions = {},
-): Result<ApplyOpsSuccess, ApplyOpsFailure> {
+function batchProblem(ops: readonly Op[]): ApplyOpsFailure | null {
   if (ops.length === 0) {
-    return err({ index: 0, op: 'none', code: 'empty-batch', message: 'Send at least one op.' })
+    return { index: 0, op: 'none', code: 'empty-batch', message: 'Send at least one op.' }
   }
   if (ops.length > MAX_OPS_PER_BATCH) {
-    return err({
+    return {
       index: MAX_OPS_PER_BATCH,
       op: ops[MAX_OPS_PER_BATCH]?.op ?? 'none',
       code: 'too-many-ops',
       message: `A batch accepts at most ${MAX_OPS_PER_BATCH} ops. Split it in several calls.`,
-    })
+    }
   }
-  const state: State = {
+  return null
+}
+
+function initialState(ws: Workspace): State {
+  return {
     ws,
     created: new Map(),
     items: [],
     notes: [],
     autoPlace: new Set(),
+    history: { agent: emptyRefHistory(), skill: emptyRefHistory() },
+    index: 0,
   }
+}
+
+function snapshot(state: State): State {
+  return {
+    ws: state.ws,
+    created: new Map(state.created),
+    items: [...state.items],
+    notes: [...state.notes],
+    autoPlace: new Set(state.autoPlace),
+    history: {
+      agent: copyRefHistory(state.history.agent),
+      skill: copyRefHistory(state.history.skill),
+    },
+    index: state.index,
+  }
+}
+
+function laidOut(state: State, options: ApplyOpsOptions): { workspace: Workspace; moved: number } {
+  if (options.autoLayout === false) return { workspace: state.ws, moved: 0 }
+  return placeNodes(
+    state.ws,
+    new Set(
+      [...state.autoPlace].filter(
+        (id) =>
+          state.ws.agents.some((agent) => agent.id === id) ||
+          state.ws.skills.some((skill) => skill.id === id),
+      ),
+    ),
+  )
+}
+
+export function applyOps(
+  ws: Workspace,
+  ops: readonly Op[],
+  options: ApplyOpsOptions = {},
+): Result<ApplyOpsSuccess, ApplyOpsFailure> {
+  const problem = batchProblem(ops)
+  if (problem !== null) return err(problem)
+  const state = initialState(ws)
   for (const [index, op] of ops.entries()) {
+    state.index = index
     const failure = runOp(state, op)
     if (failure !== null) return err({ index, op: op.op, ...failure })
   }
-  const layout =
-    options.autoLayout === false
-      ? { workspace: state.ws, moved: 0 }
-      : placeNodes(
-          state.ws,
-          new Set(
-            [...state.autoPlace].filter(
-              (id) =>
-                state.ws.agents.some((agent) => agent.id === id) ||
-                state.ws.skills.some((skill) => skill.id === id),
-            ),
-          ),
-        )
+  const layout = laidOut(state, options)
   return ok({
     workspace: layout.workspace,
     created: state.items,
@@ -547,4 +662,46 @@ export function applyOps(
     applied: ops.length,
     laidOut: layout.moved,
   })
+}
+
+export interface CheckOpsResult {
+  ok: boolean
+  errors: ApplyOpsFailure[]
+  applied: number
+  notes: string[]
+  created: CreatedItem[]
+  workspace: Workspace
+}
+
+export function checkOps(
+  ws: Workspace,
+  ops: readonly Op[],
+  options: ApplyOpsOptions = {},
+): CheckOpsResult {
+  const problem = batchProblem(ops)
+  if (problem !== null) {
+    return { ok: false, errors: [problem], applied: 0, notes: [], created: [], workspace: ws }
+  }
+  let state = initialState(ws)
+  const errors: ApplyOpsFailure[] = []
+  let applied = 0
+  for (const [index, op] of ops.entries()) {
+    const before = snapshot(state)
+    state.index = index
+    const failure = runOp(state, op)
+    if (failure === null) {
+      applied += 1
+      continue
+    }
+    errors.push({ index, op: op.op, ...failure })
+    state = before
+  }
+  return {
+    ok: errors.length === 0,
+    errors,
+    applied,
+    notes: state.notes,
+    created: state.items,
+    workspace: laidOut(state, options).workspace,
+  }
 }

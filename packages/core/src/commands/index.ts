@@ -1,5 +1,11 @@
-export { applyOps } from './applyOps'
-export type { ApplyOpsFailure, ApplyOpsOptions, ApplyOpsSuccess, CreatedItem } from './applyOps'
+export { applyOps, checkOps } from './applyOps'
+export type {
+  ApplyOpsFailure,
+  ApplyOpsOptions,
+  ApplyOpsSuccess,
+  CheckOpsResult,
+  CreatedItem,
+} from './applyOps'
 export {
   agentEditSchema,
   agentPatchSchema,
@@ -22,7 +28,22 @@ export type {
   SkillPatchInput,
 } from './opSchema'
 export { organizeAll, placeNodes, unplacedNodeIds } from './placeNodes'
-export { listCandidates, resolveItem } from './resolveRef'
-export type { CreatedRef, NamedItem, RefKind, RefResolution } from './resolveRef'
+export {
+  copyRefHistory,
+  emptyRefHistory,
+  listCandidates,
+  resolveItem,
+  resolveWithHistory,
+} from './resolveRef'
+export type {
+  CreatedRef,
+  DeletedRef,
+  HistoryResolution,
+  NamedItem,
+  RefHistory,
+  RefKind,
+  RefResolution,
+  RenamedRef,
+} from './resolveRef'
 export { countOccurrences, replaceOnce } from './textEdits'
 export type { TextEdit, TextEditFailure } from './textEdits'

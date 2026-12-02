@@ -13,6 +13,15 @@ export type LiveAgentStatus = z.infer<typeof liveAgentStatusSchema>
 export type LiveRunStatus = z.infer<typeof liveRunStatusSchema>
 export type LiveFinishStatus = (typeof LIVE_FINISH_STATUSES)[number]
 
+const metricValue = z.number().int().min(0).nullable()
+
+export const liveMetricsSchema = z.object({
+  durationMs: metricValue,
+  tokensIn: metricValue,
+  tokensOut: metricValue,
+  toolCalls: metricValue,
+})
+
 export const liveAgentSchema = z.object({
   key: z.string(),
   name: z.string(),
@@ -26,6 +35,8 @@ export const liveAgentSchema = z.object({
   updatedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
   position: z.object({ x: z.number(), y: z.number() }).nullable(),
+  step: z.number().int().nullable(),
+  metrics: liveMetricsSchema.nullable(),
 })
 
 export const liveEdgeSchema = z.object({ from: z.string(), to: z.string() })
@@ -67,6 +78,46 @@ export const liveDemoResultSchema = z.object({ run: liveRunSchema })
 
 export const liveClearResultSchema = z.object({ runIds: z.array(z.string()) })
 
+const nullableTime = z.string().nullable()
+const nullableMs = z.number().int().min(0).nullable()
+
+export const liveRunReportAgentSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  step: z.number().int().nullable(),
+  status: liveAgentStatusSchema,
+  startedAt: nullableTime,
+  finishedAt: nullableTime,
+  durationMs: nullableMs,
+  waitMs: nullableMs,
+  metrics: liveMetricsSchema.nullable(),
+})
+
+export const liveRunReportStageSchema = z.object({
+  step: z.number().int().nullable(),
+  startedAt: nullableTime,
+  finishedAt: nullableTime,
+  durationMs: nullableMs,
+  agents: z.array(z.string()),
+})
+
+export const liveRunReportSchema = z.object({
+  runId: z.string(),
+  title: z.string(),
+  status: liveRunStatusSchema,
+  startedAt: z.string(),
+  finishedAt: nullableTime,
+  durationMs: nullableMs,
+  agents: z.array(liveRunReportAgentSchema),
+  stages: z.array(liveRunReportStageSchema),
+  criticalPath: z.object({ agents: z.array(z.string()), durationMs: z.number().int().min(0) }),
+  totals: z.object({ tokensIn: nullableMs, tokensOut: nullableMs, toolCalls: nullableMs }),
+})
+
+export type LiveMetrics = z.infer<typeof liveMetricsSchema>
+export type LiveRunReport = z.infer<typeof liveRunReportSchema>
+export type LiveRunReportAgent = z.infer<typeof liveRunReportAgentSchema>
+export type LiveRunReportStage = z.infer<typeof liveRunReportStageSchema>
 export type LiveAgent = z.infer<typeof liveAgentSchema>
 export type LiveEdge = z.infer<typeof liveEdgeSchema>
 export type LiveEntry = z.infer<typeof liveEntrySchema>
