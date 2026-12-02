@@ -127,6 +127,7 @@ const READ_TOOLS = [
   'list_problems',
   'search_workflow',
   'get_agent_bundle',
+  'create_skill_download',
   'get_run_plan',
   'list_revisions',
   'diff_revisions',
@@ -945,6 +946,8 @@ describe('segurança', () => {
       live: t.services.live,
       uploads: t.services.mcpUploads,
       uploadBaseUrl: 'http://localhost:3000/api/uploads/',
+      downloads: t.services.mcpDownloads,
+      downloadBaseUrl: 'http://localhost:3000/api/downloads/',
       logger: createSilentLogger(),
     }
     let ran = false
@@ -989,6 +992,7 @@ describe('segurança', () => {
       ['apply_ops', { ops: [{ op: 'create_agent', name: 'Intruso' }] }],
       ['organize_layout', {}],
       ['create_file_upload', { skill: 'x', path: 'x.md' }],
+      ['create_skill_download', { skill: 'x' }],
       ['live_start', { title: 'Intrusa' }],
     ]
     const covered = new Set(tools.map(([name]) => name))

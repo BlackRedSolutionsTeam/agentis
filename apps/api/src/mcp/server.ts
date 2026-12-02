@@ -4,6 +4,7 @@ import type { McpContext } from './context'
 import { registerBuildTeamPrompt } from './prompts/buildTeam'
 import { registerGuide } from './resources/guide'
 import { registerTeamSkills } from './skills/teamSkills'
+import { registerDownloadTools } from './tools/download'
 import { registerEditTools } from './tools/edit'
 import { registerGraphTools } from './tools/graph'
 import { registerLiveTools } from './tools/live'
@@ -37,6 +38,7 @@ export function createAgentisMcpServer(context: McpContext): McpServer {
   registerGraphTools(server, context)
   registerLiveTools(server, context)
   registerRevisionReadTools(server, context)
+  registerDownloadTools(server, context)
   if (context.principal.scope === 'write') {
     registerWorkflowWriteTools(server, context)
     registerProjectWriteTools(server, context)

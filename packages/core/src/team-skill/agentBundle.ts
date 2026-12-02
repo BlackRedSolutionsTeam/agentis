@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { AgentRole, Workspace } from '../types'
 import { planTeam, type TeamAgent, type TeamSkill } from './plan'
 import {
@@ -26,8 +27,24 @@ export interface AgentBundleSkill {
   files: AgentBundleFile[]
 }
 
+export const AGENT_BUNDLE_VAR_LIMITS = {
+  keys: 30,
+  value: 2000,
+} as const
+
+export const AGENT_BUNDLE_VAR_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/
+
+export const agentBundleVarsSchema = z
+  .record(z.string().regex(AGENT_BUNDLE_VAR_PATTERN), z.string().max(AGENT_BUNDLE_VAR_LIMITS.value))
+  .refine((vars) => Object.keys(vars).length <= AGENT_BUNDLE_VAR_LIMITS.keys, {
+    message: `At most ${AGENT_BUNDLE_VAR_LIMITS.keys} keys.`,
+  })
+
+export type AgentBundleVars = Readonly<Record<string, string>>
+
 export interface AgentBundleOptions {
   runId?: string | undefined
+  vars?: AgentBundleVars | undefined
 }
 
 export interface AgentBundle {
@@ -42,8 +59,49 @@ export interface AgentBundle {
   }
   skills: AgentBundleSkill[]
   missingFiles: string[]
+  unresolvedVars: string[]
+  missingInputs: string[]
   prompt: string
   chars: number
+}
+
+const PLACEHOLDER = /\{\{\s*([A-Za-z][A-Za-z0-9_-]{0,39})\s*\}\}/g
+
+function fillVars(text: string, vars: AgentBundleVars | undefined): string {
+  if (vars === undefined) return text
+  return text.replace(PLACEHOLDER, (match, key: string) =>
+    Object.hasOwn(vars, key) ? (vars[key] ?? match) : match,
+  )
+}
+
+function placeholdersOf(text: string): string[] {
+  return [...new Set(Array.from(text.matchAll(PLACEHOLDER), (match) => match[1] ?? ''))].filter(
+    (key) => key.length > 0,
+  )
+}
+
+function missingInputsOf(ws: Workspace, vars: AgentBundleVars | undefined): string[] {
+  const given = new Set(
+    Object.entries(vars ?? {})
+      .filter(([, value]) => value.trim().length > 0)
+      .map(([key]) => key.toLowerCase()),
+  )
+  return ws.inputs
+    .filter((input) => input.required && !given.has(input.name.toLowerCase()))
+    .map((input) => input.name)
+}
+
+function varsSection(vars: AgentBundleVars | undefined): string {
+  if (vars === undefined) return ''
+  const entries = Object.entries(vars)
+  if (entries.length === 0) return ''
+  return [
+    '---',
+    '',
+    '## Parâmetros desta execução',
+    '',
+    ...entries.map(([key, value]) => `${key}: ${value}`),
+  ].join('\n')
 }
 
 function findTeamAgent(agents: readonly TeamAgent[], ref: string): TeamAgent | undefined {
@@ -149,7 +207,20 @@ export function agentBundle(
   )
   const skills = skillsOfTeamAgent(agent, plan)
   const bundled = skills.map((skill) => bundleSkill(skill, files, requested))
-  const prompt = bundlePrompt(agent, plan, skills, bundled, options.runId)
+  const { vars } = options
+  const body = bundlePrompt(
+    { ...agent, instructions: fillVars(agent.instructions, vars) },
+    plan,
+    skills.map((skill) => ({ ...skill, instructions: fillVars(skill.instructions, vars) })),
+    bundled.map((skill) => ({
+      ...skill,
+      files: skill.files.map((file) =>
+        file.content === undefined ? file : { ...file, content: fillVars(file.content, vars) },
+      ),
+    })),
+    options.runId,
+  )
+  const prompt = joinBlocks(body, varsSection(vars))
   return {
     agent: {
       slug: agent.slug,
@@ -162,6 +233,8 @@ export function agentBundle(
     },
     skills: bundled,
     missingFiles: missingOf(files, skills),
+    unresolvedVars: placeholdersOf(body),
+    missingInputs: missingInputsOf(ws, vars),
     prompt,
     chars: prompt.length,
   }

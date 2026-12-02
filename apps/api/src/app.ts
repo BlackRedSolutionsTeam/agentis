@@ -14,6 +14,7 @@ import { parseJsonText } from './http/validate'
 import { liveRoutes } from './live/routes'
 import { mcpRoutes } from './mcp/route'
 import { mcpTokenRoutes } from './mcp-tokens/routes'
+import { mcpDownloadRoutes } from './mcp-downloads/routes'
 import { mcpUploadRoutes } from './mcp-uploads/routes'
 import { projectRoutes } from './projects/routes'
 import { CLIENT_IP_HEADER } from './security/clientIp'
@@ -137,6 +138,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       limiter,
       mcpTokens: services.mcpTokens,
       mcpUploads: services.mcpUploads,
+      mcpDownloads: services.mcpDownloads,
       workflows: services.workflows,
       projects: services.projects,
       live: services.live,
@@ -153,6 +155,16 @@ export function createApp(deps: AppDeps): CreatedApp {
     }),
   )
 
+  app.use('/downloads/*', noStore)
+  app.route(
+    '/downloads',
+    mcpDownloadRoutes({
+      service: services.mcpDownloads,
+      limiter,
+      clientIp: services.clientIp,
+    }),
+  )
+
   app.use('/mcp-tokens/*', ...guarded, noStore)
   app.route('/mcp-tokens', mcpTokenRoutes({ service: services.mcpTokens, limiter }))
 
@@ -160,7 +172,7 @@ export function createApp(deps: AppDeps): CreatedApp {
 }
 
 function redactSecrets(path: string): string {
-  return path.replace(/^\/api\/uploads\/[^/]+/, '/api/uploads/:secret')
+  return path.replace(/^\/api\/(uploads|downloads)\/[^/]+/, '/api/$1/:secret')
 }
 
 function withClientIp(context: Context, services: Services): Request {

@@ -6,6 +6,7 @@ import { createLiveHub, type LiveHub } from './live/hub'
 import type { Logger } from './logger'
 import type { Mailer } from './mail/mailer'
 import { createMcpTokenService, type McpTokenService } from './mcp-tokens/service'
+import { createMcpDownloadService, type McpDownloadService } from './mcp-downloads/service'
 import { createMcpUploadService, type McpUploadService } from './mcp-uploads/service'
 import { createProjectService, type ProjectService } from './projects/service'
 import {
@@ -44,6 +45,7 @@ export interface Services {
   community: CommunityService
   mcpTokens: McpTokenService
   mcpUploads: McpUploadService
+  mcpDownloads: McpDownloadService
 }
 
 export function createServices(deps: AppDeps): Services {
@@ -67,5 +69,6 @@ export function createServices(deps: AppDeps): Services {
     community: createCommunityService({ db: deps.db, workflows }),
     mcpTokens: createMcpTokenService(deps.db),
     mcpUploads: createMcpUploadService({ db: deps.db, workflows }),
+    mcpDownloads: createMcpDownloadService({ db: deps.db, workflows }),
   }
 }

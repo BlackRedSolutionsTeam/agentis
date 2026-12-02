@@ -3,7 +3,7 @@ import { applyOps } from '../commands/applyOps'
 import { opSchema } from '../commands/opSchema'
 import type { Workspace } from '../types'
 import { createWorkspace } from '../workspaceOps'
-import { agentBundle } from './agentBundle'
+import { agentBundle, agentBundleVarsSchema } from './agentBundle'
 
 function build(): Workspace {
   const created = createWorkspace('Revisão')
@@ -143,5 +143,65 @@ describe('agentBundle', () => {
     expect(live?.prompt).toContain(`agent: "${agent.slug}"`)
     expect(live?.prompt).toContain('Depois de CADA arquivo ou item')
     expect(live?.chars).toBe(live?.prompt.length)
+  })
+
+  it('com vars troca os placeholders no prompt e lista o que sobrou', () => {
+    const base = build()
+    const ws: Workspace = {
+      ...base,
+      agents: base.agents.map((agent) => ({
+        ...agent,
+        instructions: 'Revise o PR {{pr}} do repo {{ repo }} e avise {{ responsavel }}.',
+      })),
+      skills: base.skills.map((skill) => ({
+        ...skill,
+        instructions: `${skill.instructions} Base: {{branch}}.`,
+        files: skill.files.map((file) => ({ ...file, content: `${file.content}\nPR {{pr}}` })),
+      })),
+      inputs: [
+        { name: 'pr', description: 'Número do PR.', required: true, example: '42' },
+        { name: 'repo', description: 'Repositório.', required: true, example: 'agentis' },
+        { name: 'branch', description: 'Base.', required: true, example: 'main' },
+        { name: 'nota', description: 'Opcional.', required: false, example: '' },
+      ],
+    }
+    const bundle = agentBundle(ws, 'revisor', ['seguranca/references/checklist.md'], {
+      vars: { pr: '123', repo: 'blackred/agentis', branch: ' ' },
+    })
+    const prompt = bundle?.prompt ?? ''
+    expect(prompt).toContain('Revise o PR 123 do repo blackred/agentis e avise {{ responsavel }}.')
+    expect(prompt).toContain('Base:  .')
+    expect(prompt).toContain('# Segredos\nPR 123')
+    expect(prompt).toMatch(
+      /## Parâmetros desta execução\n\npr: 123\nrepo: blackred\/agentis\nbranch: {2}\n?$/,
+    )
+    expect(bundle?.unresolvedVars).toEqual(['responsavel'])
+    expect(bundle?.missingInputs).toEqual(['branch'])
+    expect(bundle?.agent.instructions).toContain('{{pr}}')
+    expect(bundle?.chars).toBe(prompt.length)
+  })
+
+  it('sem vars o prompt não muda e avisa os inputs obrigatórios', () => {
+    const base = build()
+    const ws: Workspace = {
+      ...base,
+      agents: base.agents.map((agent) => ({ ...agent, instructions: 'Use {{pr}}.' })),
+      inputs: [{ name: 'pr', description: 'PR.', required: true, example: '1' }],
+    }
+    const plain = agentBundle(ws, 'revisor')
+    expect(plain?.prompt).toContain('Use {{pr}}.')
+    expect(plain?.prompt).not.toContain('Parâmetros desta execução')
+    expect(plain?.unresolvedVars).toEqual(['pr'])
+    expect(plain?.missingInputs).toEqual(['pr'])
+    const empty = agentBundle(ws, 'revisor', 'index', { vars: {} })
+    expect(empty?.prompt).toBe(plain?.prompt)
+  })
+
+  it('valida as vars pelo schema', () => {
+    expect(agentBundleVarsSchema.safeParse({ pr: '1', 'base_branch-2': 'x' }).success).toBe(true)
+    expect(agentBundleVarsSchema.safeParse({ '1pr': 'x' }).success).toBe(false)
+    expect(agentBundleVarsSchema.safeParse({ pr: 'x'.repeat(2001) }).success).toBe(false)
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, index) => [`k${index}`, 'v']))
+    expect(agentBundleVarsSchema.safeParse(many).success).toBe(false)
   })
 })
