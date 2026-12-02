@@ -1,6 +1,6 @@
 const fallbackOrigin = import.meta.env.DEV
   ? 'http://localhost:5173'
-  : 'https://app.agentis.blackred.com.br'
+  : 'https://agentis.blackred.com.br'
 const appOrigin = (import.meta.env.PUBLIC_APP_URL ?? fallbackOrigin).replace(/\/$/, '')
 
 export const APP_URL = `${appOrigin}/app`

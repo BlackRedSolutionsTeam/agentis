@@ -1,10 +1,13 @@
 import { createMcpHandler } from '@modelcontextprotocol/server'
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../http/context'
+import type { LiveHub } from '../live/hub'
 import type { Logger } from '../logger'
 import { allowedMcpHosts, allowedWebOrigins, type Env } from '../env'
 import { mcpBearerAuth } from '../mcp-tokens/bearer'
 import type { McpTokenService } from '../mcp-tokens/service'
+import type { McpDownloadService } from '../mcp-downloads/service'
+import type { McpUploadService } from '../mcp-uploads/service'
 import { sizeLimit } from '../security/guards'
 import type { ProjectService } from '../projects/service'
 import type { RateLimiter } from '../security/rateLimit'
@@ -21,8 +24,11 @@ export interface McpRouteDeps {
   logger: Logger
   limiter: RateLimiter
   mcpTokens: McpTokenService
+  mcpUploads: McpUploadService
+  mcpDownloads: McpDownloadService
   workflows: WorkflowService
   projects: ProjectService
+  live: LiveHub
 }
 
 export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
@@ -48,6 +54,11 @@ export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
       clientName: clientNameFromUserAgent(context.req.header('user-agent')),
       workflows: deps.workflows,
       projects: deps.projects,
+      live: deps.live,
+      uploads: deps.mcpUploads,
+      uploadBaseUrl: new URL('uploads/', deps.env.MCP_PUBLIC_URL.replace(/\/+$/, '')).href,
+      downloads: deps.mcpDownloads,
+      downloadBaseUrl: new URL('downloads/', deps.env.MCP_PUBLIC_URL.replace(/\/+$/, '')).href,
       logger: deps.logger,
     }
     const handler = createMcpHandler(() => createAgentisMcpServer(mcpContext), {

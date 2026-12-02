@@ -334,3 +334,109 @@ describe('placeNodes', () => {
     expect(placeNodes(raw, new Set()).moved).toBe(0)
   })
 })
+
+describe('applyOps edits', () => {
+  function withTeam(): Workspace {
+    return mustApply(
+      emptyWorkspace(),
+      ops(
+        {
+          op: 'create_agent',
+          name: 'Revisor',
+          description: 'Revisa diffs.',
+          instructions: 'Leia docs/api.md.\nDepois revise.\nFim.',
+        },
+        {
+          op: 'create_skill',
+          name: 'Doc',
+          description: 'Usa docs.',
+          instructions: 'Passo 1\nPasso 2',
+          files: [{ path: 'references/api.md', content: 'GET /a\nGET /b' }],
+        },
+      ),
+    ).workspace
+  }
+
+  it('troca um trecho das instruções do agente sem reenviar tudo', () => {
+    const { workspace } = mustApply(
+      withTeam(),
+      ops({
+        op: 'update_agent',
+        agent: 'revisor',
+        edits: [
+          { oldText: 'docs/api.md', newText: 'docs/contrato.md' },
+          { oldText: 'Revisa diffs.', newText: 'Revisa PRs.', field: 'description' },
+        ],
+      }),
+    )
+    const agent = workspace.agents[0]
+    expect(agent?.instructions).toBe('Leia docs/contrato.md.\nDepois revise.\nFim.')
+    expect(agent?.description).toBe('Revisa PRs.')
+  })
+
+  it('edita SKILL.md e arquivo de apoio da skill', () => {
+    const { workspace } = mustApply(
+      withTeam(),
+      ops({
+        op: 'update_skill',
+        skill: 'doc',
+        edits: [
+          { oldText: 'Passo 2', newText: 'Passo 2\nPasso 3' },
+          { path: 'references/api.md', oldText: 'GET /b', newText: 'POST /b' },
+        ],
+      }),
+    )
+    const skill = workspace.skills[0]
+    expect(skill?.instructions).toBe('Passo 1\nPasso 2\nPasso 3')
+    expect(skill?.files[0]?.content).toBe('GET /a\nPOST /b')
+  })
+
+  it('recusa trecho ausente ou repetido e não grava nada', () => {
+    const ws = withTeam()
+    const missing = applyOps(
+      ws,
+      ops({ op: 'update_agent', agent: 'revisor', edits: [{ oldText: 'nada', newText: 'x' }] }),
+    )
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) {
+      expect(missing.error.code).toBe('edit-not-found')
+      expect(missing.error.message).toContain('edits[0]')
+    }
+    const repeated = applyOps(
+      ws,
+      ops({
+        op: 'update_skill',
+        skill: 'doc',
+        edits: [
+          { oldText: 'Passo 1', newText: 'Passo um' },
+          { oldText: 'Passo', newText: 'Etapa' },
+        ],
+      }),
+    )
+    expect(repeated.ok).toBe(false)
+    if (!repeated.ok) {
+      expect(repeated.error.code).toBe('edit-ambiguous')
+      expect(repeated.error.message).toContain('edits[1]')
+      expect(repeated.error.message).toContain('2 times')
+    }
+  })
+
+  it('aponta os arquivos existentes quando o path da edição não existe', () => {
+    const result = applyOps(
+      withTeam(),
+      ops({
+        op: 'update_skill',
+        skill: 'doc',
+        edits: [{ path: 'refs/x.md', oldText: 'a', newText: 'b' }],
+      }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.candidates).toEqual(['references/api.md'])
+  })
+
+  it('pede set ou edits quando a atualização vem vazia', () => {
+    const result = applyOps(withTeam(), ops({ op: 'update_agent', agent: 'revisor', edits: [] }))
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.code).toBe('empty-update')
+  })
+})

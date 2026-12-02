@@ -5,7 +5,7 @@ import { isValidSlug, slugify, uniqueSlug } from '../slug'
 import type { AgentRole, Skill, Workspace } from '../types'
 import { cleanLine, cleanText, withFinalNewline } from './text'
 
-const EDITING_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'])
+const EDITING_TOOLS = new Set(['Edit', 'MultiEdit', 'NotebookEdit'])
 
 export interface TeamFile {
   path: string
@@ -21,11 +21,13 @@ export interface TeamSkill {
 }
 
 export interface TeamAgent {
+  id: string
   slug: string
   name: string
   description: string
   instructions: string
   model: string
+  tools: string[]
   role: AgentRole
   isRoot: boolean
   edits: boolean
@@ -71,7 +73,11 @@ function supportFiles(skill: Skill): TeamFile[] {
 }
 
 function editsFiles(tools: readonly string[]): boolean {
-  return tools.length === 0 || tools.some((tool) => EDITING_TOOLS.has(tool))
+  return tools.some((tool) => EDITING_TOOLS.has(tool))
+}
+
+export function entryAgents(plan: TeamPlan): TeamAgent[] {
+  return plan.agents.filter((agent) => agent.isRoot || agent.role === 'agent')
 }
 
 export function planTeam(workspace: Workspace): TeamPlan {
@@ -89,6 +95,7 @@ export function planTeam(workspace: Workspace): TeamPlan {
   }))
 
   const agents = workspace.agents.map((agent) => ({
+    id: agent.id,
     slug: slugOfAgent(agent.id),
     name: cleanLine(agent.name),
     description: cleanLine(agent.description),
@@ -96,6 +103,7 @@ export function planTeam(workspace: Workspace): TeamPlan {
     model: cleanLine(agent.model),
     role: analysis.roles.get(agent.id) ?? 'agent',
     isRoot: analysis.roots.includes(agent.id),
+    tools: agent.tools.map(cleanLine).filter((tool) => tool.length > 0),
     edits: editsFiles(agent.tools.map(cleanLine).filter((tool) => tool.length > 0)),
     skills: [
       ...new Set(

@@ -52,7 +52,8 @@ function registeredIdRoutes(): string[] {
     .filter(
       (route) =>
         (route.path.startsWith('/api/workflows/:id') ||
-          route.path.startsWith('/api/projects/:id')) &&
+          route.path.startsWith('/api/projects/:id') ||
+          route.path.startsWith('/api/live/:id')) &&
         route.method !== 'ALL',
     )
     .map((route) => `${route.method} ${route.path}`)
@@ -77,7 +78,9 @@ async function workflowRow(id: string) {
 describe('isolamento por dono', () => {
   it('toda rota de workflow com :id tem um caso de negação neste teste', () => {
     const covered = new Set(
-      [...CASES, ...PROJECT_CASES].map((item) => `${item.method} ${item.path}`),
+      [...CASES, ...PROJECT_CASES, { method: 'POST', path: '/api/live/:id/dismiss' }].map(
+        (item) => `${item.method} ${item.path}`,
+      ),
     )
     const missing = registeredIdRoutes().filter((route) => !covered.has(route))
     expect(missing).toEqual([])
@@ -249,5 +252,25 @@ describe('autenticação obrigatória', () => {
   it('cookie inventado responde 401', async () => {
     const response = await t.call('/api/workflows', { cookie: 'agentis.session_token=abc.def' })
     expect(response.status).toBe(401)
+  })
+})
+
+describe('isolamento da sala ao vivo', () => {
+  it('POST /api/live/:id/dismiss: outro usuário recebe 404 e a execução fica', async () => {
+    const run = t.services.live.start(owner.id, {
+      title: 'Privada',
+      goal: '',
+      workflowId: null,
+      clientName: 'x',
+      demo: false,
+      team: null,
+    })
+    const response = await t.call(`/api/live/${run.id}/dismiss`, {
+      method: 'POST',
+      cookie: intruder.cookie,
+      json: {},
+    })
+    expect(response.status).toBe(404)
+    expect(t.services.live.get(owner.id, run.id)?.status).toBe('running')
   })
 })

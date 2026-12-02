@@ -372,3 +372,16 @@ Código: `packages/core/src/team-skill`, `apps/api/src/mcp/skills`, `docs/mcp.md
 - O link é `/app/comunidade/<id da listagem>`. Sem login, vai ao login e volta. Listagem desligada ou inexistente: "Este workflow não está disponível na comunidade." (404 na API, sem dizer de quem é).
 
 Código: `apps/api/src/community`, `packages/core/src/community`, `apps/web/src/features/community`.
+
+## RN-54 Sala ao vivo
+
+- A IA abre uma execução com `live_start`, relata com `live_report` e fecha com `live_finish` (MCP, escopos `read` e `write`). A página Ao vivo mostra as execuções do próprio usuário; outro usuário não vê nem relata (o `runId` dele responde "Run not found").
+- Com `workflowId` (precisa ser do dono do token), a execução nasce com o time do workflow em repouso e só aceita agentes dele, pelo slug ou pelo nome (sem acento e sem caixa). Sem `workflowId`, cada agente novo entra com a próxima cor da paleta.
+- Relato sem agente precisa de `note`. `status` omitido vira `working` na primeira vez. `done` leva o progresso a 100; `progress` é limitado a 0..100.
+- Um relato pode levar vários agentes (`agents`), aplicados em ordem e gravados juntos: se um falha, nada é gravado. Nota sem agente não muda o status de ninguém. Agente fora do time é recusado com os slugs válidos e, se só um combinar com as palavras do nome enviado, com a sugestão dele.
+- Ao concluir: quem estava `working` ou `waiting` vira `done` (execução concluída), `failed` (falhou) ou volta a `idle` (cancelada). Execução concluída não aceita mais relato.
+- Limites por usuário: 20 execuções guardadas (as concluídas mais antigas saem primeiro), 8 em andamento (a mais antiga é cancelada para abrir espaço), 300 entradas e 40 agentes por execução, textos cortados em 600 caracteres. Execuções sem atividade há 24 h somem.
+- Na página, "Fechar" (concluída), "Encerrar simulação" ou "Parar de acompanhar" (em andamento) tiram a execução da sala; sem execuções, a página volta ao estado vazio.
+- Tudo fica em memória na API: reiniciar apaga as execuções. Vale para uma instância da API.
+
+Código: `packages/core/src/live`, `apps/api/src/live`, `apps/api/src/mcp/tools/live.ts`, `apps/web/src/features/live`.

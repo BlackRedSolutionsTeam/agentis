@@ -11,8 +11,11 @@ import { allowedWebOrigins } from './env'
 import type { AppEnv, SessionUser } from './http/context'
 import { createErrorHandler, createNotFoundHandler } from './http/errors'
 import { parseJsonText } from './http/validate'
+import { liveRoutes } from './live/routes'
 import { mcpRoutes } from './mcp/route'
 import { mcpTokenRoutes } from './mcp-tokens/routes'
+import { mcpDownloadRoutes } from './mcp-downloads/routes'
+import { mcpUploadRoutes } from './mcp-uploads/routes'
 import { projectRoutes } from './projects/routes'
 import { CLIENT_IP_HEADER } from './security/clientIp'
 import { limitBy, mutationGuard, sizeLimit } from './security/guards'
@@ -57,6 +60,8 @@ export function createApp(deps: AppDeps): CreatedApp {
     onUserDeleting: (userId) => services.community.forgetUser(userId),
     onUserDeleted: (userId) => {
       events.closeUser(userId)
+      services.liveDemo.stopUser(userId)
+      services.live.closeUser(userId)
       return Promise.resolve()
     },
   })
@@ -78,7 +83,7 @@ export function createApp(deps: AppDeps): CreatedApp {
     logger.info('request', {
       requestId,
       method: context.req.method,
-      path: context.req.path,
+      path: redactSecrets(context.req.path),
       status: context.res.status,
       ms: Math.round(performance.now() - startedAt),
       ...(user === undefined ? {} : { userId: user.id }),
@@ -113,6 +118,12 @@ export function createApp(deps: AppDeps): CreatedApp {
     workflowRoutes({ service: services.workflows, events, limiter, resolveUser }),
   )
 
+  app.use('/live/*', ...guarded, noStore)
+  app.route(
+    '/live',
+    liveRoutes({ hub: services.live, demo: services.liveDemo, limiter, resolveUser }),
+  )
+
   app.use('/community/*', ...guarded, noStore)
   app.route('/community', communityRoutes({ service: services.community, limiter }))
 
@@ -126,8 +137,31 @@ export function createApp(deps: AppDeps): CreatedApp {
       logger,
       limiter,
       mcpTokens: services.mcpTokens,
+      mcpUploads: services.mcpUploads,
+      mcpDownloads: services.mcpDownloads,
       workflows: services.workflows,
       projects: services.projects,
+      live: services.live,
+    }),
+  )
+
+  app.use('/uploads/*', noStore)
+  app.route(
+    '/uploads',
+    mcpUploadRoutes({
+      service: services.mcpUploads,
+      limiter,
+      clientIp: services.clientIp,
+    }),
+  )
+
+  app.use('/downloads/*', noStore)
+  app.route(
+    '/downloads',
+    mcpDownloadRoutes({
+      service: services.mcpDownloads,
+      limiter,
+      clientIp: services.clientIp,
     }),
   )
 
@@ -135,6 +169,10 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.route('/mcp-tokens', mcpTokenRoutes({ service: services.mcpTokens, limiter }))
 
   return { app, services }
+}
+
+function redactSecrets(path: string): string {
+  return path.replace(/^\/api\/(uploads|downloads)\/[^/]+/, '/api/$1/:secret')
 }
 
 function withClientIp(context: Context, services: Services): Request {

@@ -22,6 +22,27 @@
       "when": 1796181839145,
       "tag": "0002_community",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796212922096,
+      "tag": "0003_mcp_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796233066052,
+      "tag": "0004_workflow_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796236028252,
+      "tag": "0005_mcp_downloads",
+      "breakpoints": true
     }
   ]
 }

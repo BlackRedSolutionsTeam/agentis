@@ -4,7 +4,7 @@ export { ProjectDot } from './ProjectBits'
 export { ProjectMenu } from './ProjectMenu'
 export { ProjectPicker } from './ProjectPicker'
 export { ProjectSection } from './ProjectSection'
-export { ProjectSidebar } from './ProjectSidebar'
+export { ProjectNav } from './ProjectNav'
 export {
   filterKey,
   filterProjectId,
@@ -12,6 +12,7 @@ export {
   isStaleFilter,
   NO_PROJECT_LABEL,
   parseProjectFilter,
+  projectFilterPath,
   sameFilter,
   workflowsInFilter,
   writeProjectFilter,

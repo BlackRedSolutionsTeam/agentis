@@ -12,7 +12,16 @@ describe('exportOptions', () => {
       sessionTimeoutMinutes: 15,
       allowedCommands: [],
       codexSandboxNetwork: false,
+      maxConcurrency: 3,
     })
+  })
+
+  it.each([0, 17, 1.5])('recusa maxConcurrency %j', (maxConcurrency) => {
+    expect(mergeExportOptions(DEFAULT_EXPORT_OPTIONS, { maxConcurrency }).ok).toBe(false)
+  })
+
+  it.each([1, 16])('aceita maxConcurrency %j', (maxConcurrency) => {
+    expect(mergeExportOptions(DEFAULT_EXPORT_OPTIONS, { maxConcurrency }).ok).toBe(true)
   })
 
   it.each([1, 11, 2.5])('recusa maxDepth %j', (maxDepth) => {

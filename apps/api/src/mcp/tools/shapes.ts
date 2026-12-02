@@ -57,6 +57,25 @@ export const workflowSummaryShape = z.object({
   community: communityShape,
 })
 
+export const skillExposureShape = z.object({
+  skillName: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Name of the workflow skill on this connection (/agentis:<skillName>), or null.'),
+  skillPublished: z
+    .boolean()
+    .optional()
+    .describe('Whether this connection offers the workflow as a skill right now.'),
+  skillNote: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Why the skill is not offered, or which large files were left out of it.'),
+})
+
+export const workflowListItemShape = workflowSummaryShape.extend(skillExposureShape.shape)
+
 export const issueShape = z.object({
   code: z.string(),
   severity: z.enum(['error', 'warning']),

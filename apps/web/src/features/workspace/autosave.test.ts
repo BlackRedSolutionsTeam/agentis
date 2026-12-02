@@ -12,6 +12,7 @@ function doc(name: string): Workspace {
     links: [],
     delegations: [],
     exportOptions: DEFAULT_EXPORT_OPTIONS,
+    inputs: [],
     viewport: { x: 0, y: 0, zoom: 1 },
     createdAt: '2026-11-30T12:00:00.000Z',
     updatedAt: '2026-11-30T12:00:00.000Z',

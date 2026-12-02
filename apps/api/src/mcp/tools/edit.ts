@@ -1,19 +1,26 @@
 import {
+  MAX_EDITS_PER_OP,
   MAX_OPS_PER_BATCH,
+  agentEditSchema,
   agentPatchSchema,
+  checkOps,
   delegationStepSchema,
   opSchema,
   organizeAll,
   placeNodes,
+  skillEditSchema,
   skillFileSchema,
   skillPatchSchema,
   unplacedNodeIds,
   type CreatedItem,
   type Op,
 } from '@agentis/core/commands'
-import { ok } from '@agentis/core'
+import { ok, type Workspace } from '@agentis/core'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { ProblemError } from '../../http/problem'
+import { checkWorkspaceDocument } from '../../workflows/documentCodec'
+import { linkedProblem } from '../../workflows/service'
 import type { McpContext } from '../context'
 import { runTool, success } from '../toolKit'
 import { mutateWithOps, mutateWorkspace, type OpsOutcome } from './mutate'
@@ -42,6 +49,92 @@ function itemOf(created: CreatedItem) {
 }
 
 const revisionOnly = z.object({ revision: z.number(), notes: z.array(z.string()) })
+
+const opErrorShape = z.object({
+  index: z.number(),
+  op: z.string(),
+  code: z.string(),
+  message: z.string(),
+  candidates: z.array(z.string()).optional(),
+})
+
+interface DryRunArgs {
+  workflowId: string
+  ops: Op[]
+  expectedRevision?: number | undefined
+  autoLayout: boolean
+}
+
+function countsOf(workspace: Workspace) {
+  return {
+    agents: workspace.agents.length,
+    skills: workspace.skills.length,
+    links: workspace.links.length,
+    delegations: workspace.delegations.length,
+  }
+}
+
+async function dryRunOps(context: McpContext, args: DryRunArgs) {
+  const snapshot = await context.workflows.read(context.principal.userId, args.workflowId)
+  if (snapshot.community?.kind === 'copy') throw linkedProblem()
+  if (args.expectedRevision !== undefined && args.expectedRevision !== snapshot.revision) {
+    throw new ProblemError('revision_conflict', 'Revisão diferente.', {
+      current: {
+        revision: snapshot.revision,
+        updatedAt: snapshot.updatedAt,
+        lastEditSource: snapshot.lastEditSource,
+      },
+    })
+  }
+  const checked = checkOps(snapshot.workspace, args.ops, { autoLayout: args.autoLayout })
+  const errors = checked.errors.map((error) => ({
+    index: error.index,
+    op: error.op,
+    code: error.code,
+    message: error.message,
+    ...(error.candidates === undefined || error.candidates.length === 0
+      ? {}
+      : { candidates: error.candidates }),
+  }))
+  if (errors.length === 0) {
+    const document = checkWorkspaceDocument({ ...checked.workspace, id: args.workflowId })
+    if (!document.ok) {
+      errors.push({
+        index: -1,
+        op: 'document',
+        code: 'invalid_document',
+        message: `The batch would produce an invalid workflow: ${document.errors
+          .slice(0, 5)
+          .map((error) => error.message)
+          .join(' | ')}`,
+      })
+    }
+  }
+  const problems = summarizeProblems(checked.workspace, 20)
+  const listed = errors
+    .slice(0, 10)
+    .map((error) => `ops[${error.index}] (${error.op}): ${error.message}`)
+    .join(' ')
+  const verdict =
+    errors.length === 0
+      ? `Dry run: all ${args.ops.length} ops would apply. Nothing was saved.`
+      : `Dry run: ${errors.length} of ${args.ops.length} ops would fail. Nothing was saved. ${listed}`
+  return success(
+    `${verdict} ${problems.errors} errors and ${problems.warnings} warnings would remain.`,
+    {
+      dryRun: true,
+      ok: errors.length === 0,
+      errors,
+      revision: snapshot.revision,
+      applied: checked.applied,
+      created: checked.created,
+      notes: checked.notes,
+      counts: countsOf(checked.workspace),
+      problems,
+      laidOut: 0,
+    },
+  )
+}
 
 export function registerEditTools(server: McpServer, context: McpContext): void {
   server.registerTool(
@@ -81,11 +174,12 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     {
       title: 'Update agent',
       description:
-        'Change fields of an agent. "agent" is the id, slug or exact name. "set" holds only the fields to change (name, slug, description, instructions, model, color, icon, tools, position). Example: {"workflowId":"...","agent":"reviewer","set":{"model":"opus","tools":["Read","Grep"]}}.',
+        'Change fields of an agent. "agent" is the id, slug or exact name. "set" holds only the fields to change (name, slug, description, instructions, model, color, icon, tools, position). To change part of a long text, use "edits" instead of resending it: each {oldText, newText, field?} replaces oldText, which must occur exactly once, in "instructions" (default) or "description"; edits run in order after "set", all or nothing. Example: {"workflowId":"...","agent":"reviewer","set":{"model":"opus"},"edits":[{"oldText":"docs/api.md","newText":"docs/contract.md"}]}.',
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         agent: REF,
-        set: agentPatchSchema,
+        set: agentPatchSchema.optional(),
+        edits: z.array(agentEditSchema).max(MAX_EDITS_PER_OP).optional(),
         expectedRevision: expectedRevisionSchema,
       }),
       outputSchema: revisionOnly,
@@ -97,7 +191,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
         'update_agent',
         { access: 'write', workflowId: args.workflowId },
         async () => {
-          const op: Op = { op: 'update_agent', agent: args.agent, set: args.set }
+          const op: Op = { op: 'update_agent', agent: args.agent, set: args.set, edits: args.edits }
           const outcome = await mutateWithOps(context, {
             workflowId: args.workflowId,
             expectedRevision: args.expectedRevision,
@@ -183,13 +277,14 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     {
       title: 'Update skill',
       description:
-        'Change a skill. "set" holds fields to change (name, slug, description, instructions, position). "upsertFiles" adds supporting files or overwrites the ones with the same path; "removeFiles" lists paths to delete. Example: {"workflowId":"...","skill":"code-review","upsertFiles":[{"path":"references/api.md","content":"..."}],"removeFiles":["old.md"]}.',
+        'Change a skill. "set" holds fields to change (name, slug, description, instructions, position). "upsertFiles" adds supporting files or overwrites the ones with the same path; "removeFiles" lists paths to delete. To change part of a long text, use "edits": each {oldText, newText, field?, path?} replaces oldText, which must occur exactly once, in "instructions" (the SKILL.md body, default), "description" or the supporting file at "path"; edits run in order after the other changes, all or nothing. For a large file on disk, use create_file_upload instead of "upsertFiles". Example: {"workflowId":"...","skill":"code-review","edits":[{"oldText":"Step 2","newText":"Step 2\\nStep 3"},{"path":"references/api.md","oldText":"GET /a","newText":"GET /b"}],"removeFiles":["old.md"]}.',
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         skill: REF,
         set: skillPatchSchema.optional(),
         upsertFiles: z.array(skillFileSchema).max(20).optional(),
         removeFiles: z.array(z.string()).max(20).optional(),
+        edits: z.array(skillEditSchema).max(MAX_EDITS_PER_OP).optional(),
         expectedRevision: expectedRevisionSchema,
       }),
       outputSchema: revisionOnly,
@@ -207,6 +302,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
             set: args.set,
             upsertFiles: args.upsertFiles,
             removeFiles: args.removeFiles,
+            edits: args.edits,
           }
           const outcome = await mutateWithOps(context, {
             workflowId: args.workflowId,
@@ -339,12 +435,16 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     'apply_ops',
     {
       title: 'Apply operations',
-      description: `Apply many operations in ONE atomic call (all or nothing, up to ${MAX_OPS_PER_BATCH}). Use it to build or reshape a whole team. Ops run in order; label something you create with "ref" and point to it later as "$label". Existing items are referenced by id, slug or exact name. Op names: create_agent, update_agent, delete_agent, create_skill, update_skill, delete_skill, link_skill, unlink_skill, delegate, undelegate, update_workflow. Nodes without "position" are arranged in layers (orchestrator -> sub-agents -> skills) unless autoLayout is false. On failure the error names the op index and nothing is saved. Example: {"workflowId":"...","ops":[{"op":"create_agent","ref":"orq","name":"Orchestrator","description":"Plans and delegates.","instructions":"..."},{"op":"create_agent","ref":"rev","name":"Reviewer","description":"Reviews.","instructions":"..."},{"op":"create_skill","ref":"cr","name":"Code review","description":"Use for diffs.","instructions":"..."},{"op":"delegate","from":"$orq","to":"$rev"},{"op":"link_skill","agent":"$rev","skill":"$cr"}]}.`,
+      description: `Apply many operations in ONE atomic call (all or nothing, up to ${MAX_OPS_PER_BATCH}). Use it to build or reshape a whole team. Ops run in order; label something you create with "ref" and point to it later as "$label". Existing items are referenced by id, slug or exact name. Op names: create_agent, update_agent, delete_agent, create_skill, update_skill, delete_skill, link_skill, unlink_skill, delegate, undelegate, update_workflow. Nodes without "position" are arranged in layers (orchestrator -> sub-agents -> skills) unless autoLayout is false. On failure the error names the op index and nothing is saved. Pass dryRun true to check a batch without saving: every op runs, the ones that fail are skipped, and the answer lists ALL errors (index, op, code, message, candidates) plus the problems the workflow would have. Slugs renamed earlier in the batch resolve to the new slug (with a note); unlink_skill and undelegate of something deleted earlier in the batch are no-ops. update_workflow also sets "inputs" (the team skill parameters) and exportOptions.maxConcurrency (1-16, default 3). Example: {"workflowId":"...","ops":[{"op":"create_agent","ref":"orq","name":"Orchestrator","description":"Plans and delegates.","instructions":"..."},{"op":"create_agent","ref":"rev","name":"Reviewer","description":"Reviews.","instructions":"..."},{"op":"create_skill","ref":"cr","name":"Code review","description":"Use for diffs.","instructions":"..."},{"op":"delegate","from":"$orq","to":"$rev"},{"op":"link_skill","agent":"$rev","skill":"$cr"}]}.`,
       inputSchema: z.object({
         workflowId: workflowIdSchema,
         ops: z.array(opSchema).min(1).max(MAX_OPS_PER_BATCH),
         expectedRevision: expectedRevisionSchema,
         autoLayout: z.boolean().default(true).describe('Place nodes created without a position.'),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe('Check the batch without saving and return every error at once.'),
       }),
       outputSchema: z.object({
         revision: z.number(),
@@ -362,11 +462,15 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
         counts: countsShape,
         problems: problemsShape,
         laidOut: z.number(),
+        dryRun: z.boolean().optional(),
+        ok: z.boolean().optional(),
+        errors: z.array(opErrorShape).optional(),
       }),
       annotations: { ...WRITE_HINTS },
     },
     (args) =>
       runTool(context, 'apply_ops', { access: 'write', workflowId: args.workflowId }, async () => {
+        if (args.dryRun === true) return dryRunOps(context, args)
         const outcome = await mutateWithOps(context, {
           workflowId: args.workflowId,
           expectedRevision: args.expectedRevision,
@@ -429,6 +533,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
               moved = laid.moved
               return ok(laid.workspace)
             },
+            `organize_layout ${args.scope}`,
           )
           return success(`Moved ${moved} nodes; revision ${result.summary.revision}.`, {
             revision: result.summary.revision,

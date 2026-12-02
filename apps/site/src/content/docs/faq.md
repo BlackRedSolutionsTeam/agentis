@@ -57,7 +57,7 @@ Só você, a menos que você o compartilhe na [Comunidade](/docs/comunidade). Ne
 
 ## Mais de um agente pode editar os mesmos arquivos ao mesmo tempo?
 
-Agentes que editam arquivos devem rodar em série. A skill gerada pelo MCP já orienta isso no mapa de delegação. Use as etapas de delegação para definir a ordem.
+Agentes que editam arquivos devem rodar em série. Para o Agentis, edita arquivos quem tem `Edit`, `MultiEdit` ou `NotebookEdit` nas ferramentas; agente sem lista de ferramentas, só com `Bash` ou só com `Write` (que grava o próprio arquivo de saída) roda em paralelo com os da mesma etapa. A skill gerada pelo MCP já orienta isso no mapa de delegação. Use as etapas de delegação para definir a ordem.
 
 ## Como apago a conta?
 

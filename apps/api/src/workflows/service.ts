@@ -34,6 +34,7 @@ import {
   clearDeleted,
   countActive,
   countOwnedActive,
+  findManyOwned,
   findOwned,
   findRestorable,
   insertWorkflow,
@@ -49,18 +50,62 @@ import {
   type WorkflowRecord,
   type WorkflowRow,
 } from './repository'
+import {
+  REVISIONS_KEPT,
+  findRevision,
+  listRevisions,
+  recordRevisions,
+  type RevisionEntry,
+  type RevisionMeta,
+} from './revisions'
 import { buildThumbnail, workspaceCounts } from './summary'
 
 export interface EditMeta {
   source: LastEditSource
   clientId?: string
   clientName?: string
+  summary?: string
+}
+
+const DEFAULT_SUMMARIES: Record<LastEditSource, string> = {
+  web: 'Edição no app',
+  mcp: 'Edição pelo MCP',
+  import: 'Importação',
+  community: 'Atualização do original da comunidade',
+}
+
+const CREATED_SUMMARIES: Record<LastEditSource, string> = {
+  web: 'Criado no app',
+  mcp: 'Criado pelo MCP',
+  import: 'Importado',
+  community: 'Importado da comunidade',
+}
+
+export function revisionMetaOf(meta: EditMeta): RevisionMeta {
+  return {
+    source: meta.source,
+    clientName: meta.clientName ?? null,
+    summary: meta.summary ?? DEFAULT_SUMMARIES[meta.source],
+  }
+}
+
+export class RevisionNotKeptError extends Error {
+  readonly revision: number
+  readonly current: number
+
+  constructor(revision: number, current: number) {
+    super(`Revisão ${revision} não está guardada.`)
+    this.name = 'RevisionNotKeptError'
+    this.revision = revision
+    this.current = current
+  }
 }
 
 export const WEB_EDIT: EditMeta = { source: 'web' }
 
 export interface ProjectOption {
   projectId?: string | null | undefined
+  summary?: string | undefined
 }
 
 interface ProjectTarget {
@@ -258,6 +303,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       assertSize(result.computed.sizeBytes)
       await assertQuota(tx, userId, result.computed.sizeBytes - row.sizeBytes)
       const updated = await updateWorkflow(tx, userId, id, changesFor(result.computed, meta))
+      await recordRevisions(tx, [id], revisionMetaOf(meta))
       return { ok: true as const, row: updated, workspace: result.computed.workspace }
     })
     if (outcome.ok) {
@@ -305,6 +351,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
     valid: ValidWorkspace,
     source: LastEditSource,
     target: ProjectTarget = NO_PROJECT,
+    summary: string = CREATED_SUMMARIES[source],
   ): Promise<WorkflowRow> {
     assertSize(valid.sizeBytes)
     const { workspace } = valid
@@ -313,7 +360,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       const projectId = await projectIdFor(tx, userId, target)
       await assertBelowWorkflowLimit(tx, userId)
       await assertQuota(tx, userId, valid.sizeBytes)
-      return insertWorkflow(tx, {
+      const row = await insertWorkflow(tx, {
         id: workspace.id,
         ownerId: userId,
         documentVersion: CURRENT_AGENT_FILE_VERSION,
@@ -326,6 +373,8 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
         description: workspace.description,
         ...workspaceCounts(workspace),
       })
+      await recordRevisions(tx, [row.id], { source, clientName: null, summary })
+      return row
     })
   }
 
@@ -395,6 +444,7 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
           validated({ ...workspace, id: newId() }),
           source,
           targetOf(options),
+          options.summary,
         ),
       )
     },
@@ -458,6 +508,42 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
         ...(loaded.migratedFrom === undefined ? {} : { migratedFrom: loaded.migratedFrom }),
       }
     },
+
+    async readMany(userId: string, ids: readonly string[]): Promise<Map<string, Workspace>> {
+      const rows = await findManyOwned(db, userId, ids)
+      return new Map(rows.map((row) => [row.id, loadWorkspace(row).workspace]))
+    },
+
+    async revisions(
+      userId: string,
+      id: string,
+      limit: number,
+    ): Promise<{ revision: number; items: RevisionEntry[] }> {
+      const row = await findPulled(userId, id)
+      return { revision: row.revision, items: await listRevisions(db, userId, id, limit) }
+    },
+
+    async readRevision(
+      userId: string,
+      id: string,
+      revision: number,
+    ): Promise<{ workspace: Workspace; entry: RevisionEntry; current: number }> {
+      const row = await findPulled(userId, id)
+      const stored = await findRevision(db, userId, id, revision)
+      if (stored === undefined) throw new RevisionNotKeptError(revision, row.revision)
+      const check = checkWorkspaceDocument(stored.document, stored.documentVersion)
+      if (!check.ok) throw new Error(`Revisão ${revision} inválida no workflow ${id}.`)
+      const entry: RevisionEntry = {
+        revision: stored.revision,
+        createdAt: stored.createdAt,
+        source: stored.source,
+        clientName: stored.clientName,
+        summary: stored.summary,
+      }
+      return { workspace: { ...check.workspace, id }, entry, current: row.revision }
+    },
+
+    revisionsKept: REVISIONS_KEPT,
 
     async head(userId: string, id: string): Promise<RevisionHead> {
       return headOf(await findPulled(userId, id))
@@ -548,7 +634,15 @@ export function createWorkflowService(deps: { db: Database; events: WorkflowEven
       const copy = domainOrThrow(duplicateWorkspace(loadWorkspace(row).workspace, copyName))
       const target: ProjectTarget =
         options.projectId === undefined ? { id: row.projectId, strict: false } : targetOf(options)
-      return toSummary(await createRow(userId, validated(copy), source, target))
+      return toSummary(
+        await createRow(
+          userId,
+          validated(copy),
+          source,
+          target,
+          options.summary ?? `Cópia de "${row.name}"`,
+        ),
+      )
     },
 
     async remove(userId: string, id: string): Promise<void> {

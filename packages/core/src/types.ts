@@ -108,6 +108,14 @@ export interface ExportOptions {
   sessionTimeoutMinutes: number
   allowedCommands: string[]
   codexSandboxNetwork: boolean
+  maxConcurrency: number
+}
+
+export interface WorkflowInput {
+  name: string
+  description: string
+  required: boolean
+  example: string
 }
 
 export type AgentRole = 'orchestrator' | 'subagent' | 'agent'
@@ -121,6 +129,7 @@ export interface Workspace {
   links: Link[]
   delegations: Delegation[]
   exportOptions: ExportOptions
+  inputs: WorkflowInput[]
   viewport: Viewport
   createdAt: string
   updatedAt: string
@@ -149,6 +158,10 @@ export type IssueCode =
   | 'delegation-cycle'
   | 'delegation-cut'
   | 'workspace-empty'
+  | 'nested-delegation'
+  | 'fan-in-conclusion'
+  | 'large-reference'
+  | 'heavy-agent-prompt'
 
 export interface IssueTarget {
   kind: 'agent' | 'skill' | 'workspace'

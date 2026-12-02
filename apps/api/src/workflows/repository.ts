@@ -277,3 +277,15 @@ export async function activeIdsInProject(
 export async function lockOwner(db: Transaction, ownerId: string): Promise<void> {
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${ownerId}))`)
 }
+
+export async function findManyOwned(
+  db: Executor,
+  ownerId: string,
+  ids: readonly string[],
+): Promise<WorkflowRecord[]> {
+  if (ids.length === 0) return []
+  return db
+    .select()
+    .from(workflows)
+    .where(activeOf(ownerId, inArray(workflows.id, [...ids])))
+}

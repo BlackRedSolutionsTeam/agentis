@@ -12,6 +12,7 @@ import {
 } from '../contract'
 import type { UserResolver } from '../auth/requireUser'
 import type { AppEnv } from '../http/context'
+import { sleep } from '../http/sleep'
 import { parseInput, parseJsonText, readJsonBody } from '../http/validate'
 import { limitBy, rateLimited, sizeLimitFor } from '../security/guards'
 import type { RateLimiter } from '../security/rateLimit'
@@ -39,20 +40,6 @@ function workflowId(context: Context<AppEnv>): string {
 function editMeta(context: Context<AppEnv>): EditMeta {
   const clientId = context.req.header('x-agentis-client')?.trim().slice(0, CLIENT_ID_MAX)
   return { source: 'web', ...(clientId === undefined || clientId === '' ? {} : { clientId }) }
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
-  })
 }
 
 function isBigBody(context: Context<AppEnv>): boolean {

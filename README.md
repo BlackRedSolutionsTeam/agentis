@@ -8,10 +8,13 @@ Site com um canvas de nós para criar times de agentes de IA. Agentes e skills s
 - Um servidor MCP deixa Claude Code, Cursor, Codex e Claude Desktop montar os fluxos por conversa. Se o workflow estiver aberto no canvas, a mudança da IA aparece ao vivo.
 - Pelo mesmo servidor MCP, cada workflow vira uma skill do Claude Code (`/agentis:<workflow>`), sem exportar arquivo nenhum.
 
-## Domínios
+## Endereços
 
-- `https://agentis.blackred.com.br`: site público (`apps/site`, Astro) com a landing e a documentação em `/docs`.
-- `https://app.agentis.blackred.com.br`: o app (`apps/web`) e a API em `/api` (inclusive o MCP em `/api/mcp`).
+Tudo em `https://agentis.blackred.com.br`:
+
+- `/` e `/docs`: site público (`apps/site`, Astro) com a landing e a documentação.
+- `/app` e as telas de login: o app (`apps/web`).
+- `/api`: a API (inclusive o MCP em `/api/mcp`).
 
 Rode o site local com `npm run dev:site` (http://localhost:4321).
 
@@ -100,7 +103,7 @@ claude mcp add --transport http --scope user agentis http://localhost:3000/api/m
   --header "Authorization: Bearer $AGENTIS_TOKEN"
 ```
 
-Codex (`~/.codex/config.toml`): `[mcp_servers.agentis]` com `url` e `bearer_token_env_var = "AGENTIS_TOKEN"`. Cursor (`.cursor/mcp.json`) e Claude Desktop (ponte `mcp-remote`) têm trechos prontos na página "Conectar IA" e em [docs/mcp.md](docs/mcp.md), que também lista as 26 ferramentas, o recurso `agentis://guide`, o prompt `build_agent_team` e os erros.
+Codex (`~/.codex/config.toml`): `[mcp_servers.agentis]` com `url` e `bearer_token_env_var = "AGENTIS_TOKEN"`. Cursor (`.cursor/mcp.json`) e Claude Desktop (ponte `mcp-remote`) têm trechos prontos na página "Conectar IA" e em [docs/mcp.md](docs/mcp.md), que também lista as 29 ferramentas, o recurso `agentis://guide`, o prompt `build_agent_team` e os erros.
 
 3. Peça à IA, por exemplo: "monte um time de revisão de código com um orquestrador e dois sub-agentes". Se o workflow estiver aberto no canvas, as mudanças aparecem ao vivo.
 
@@ -149,3 +152,7 @@ O documento do workflow é JSON versionado (`format: "agentis.agent"`, `version:
 - [docs/mcp.md](docs/mcp.md): servidor MCP (conexão por cliente, workflows como skills, ferramentas, erros, segurança).
 - [docs/MOTION.md](docs/MOTION.md): tokens e padrões de movimento.
 - [docs/formato-agent.md](docs/formato-agent.md): schema, versões e migração do documento do workflow.
+
+## Licença
+
+Código aberto para uso não comercial, com créditos obrigatórios a Vagner Araújo (BlackRed). Comercializar (vender, oferecer como serviço pago, embutir em produto pago) exige pedir antes ao autor e ter autorização por escrito. Texto completo em [LICENSE](LICENSE). Veja também [CONTRIBUTING.md](CONTRIBUTING.md) e [SECURITY.md](SECURITY.md).

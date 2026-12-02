@@ -1,0 +1,338 @@
+@property --live-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.live-stage {
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 50%, rgb(34 211 238 / 0.07), transparent 70%),
+    radial-gradient(ellipse 80% 70% at 50% 120%, rgb(167 139 250 / 0.08), transparent 60%),
+    linear-gradient(180deg, rgb(14 20 34 / 0.92), rgb(6 8 15 / 0.96));
+}
+
+.live-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(163 176 201 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(163 176 201 / 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, black 30%, transparent 75%);
+}
+
+.live-aurora {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  filter: blur(60px);
+  opacity: 0.55;
+}
+
+.live-aurora > span {
+  position: absolute;
+  width: 38%;
+  height: 46%;
+  border-radius: 9999px;
+  animation: live-drift 18s ease-in-out infinite alternate;
+}
+
+.live-aurora > span:nth-child(1) {
+  left: 10%;
+  top: 15%;
+  background: rgb(34 211 238 / 0.22);
+}
+
+.live-aurora > span:nth-child(2) {
+  right: 8%;
+  top: 30%;
+  background: rgb(167 139 250 / 0.22);
+  animation-duration: 23s;
+  animation-delay: -6s;
+}
+
+.live-aurora > span:nth-child(3) {
+  left: 35%;
+  bottom: 5%;
+  background: rgb(244 114 182 / 0.16);
+  animation-duration: 27s;
+  animation-delay: -12s;
+}
+
+@keyframes live-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, -6%, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-6%, 8%, 0) scale(0.94);
+  }
+}
+
+.live-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--live-color);
+  opacity: 0;
+  animation: live-ripple 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
+  pointer-events: none;
+}
+
+.live-ripple[data-delay] {
+  animation-delay: 1.2s;
+}
+
+@keyframes live-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.live-orbit {
+  position: absolute;
+  inset: -7px;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--live-color) 70deg,
+    transparent 140deg
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 2px));
+  animation: live-spin 1.6s linear infinite;
+  pointer-events: none;
+}
+
+.live-orbit[data-slow] {
+  background: repeating-conic-gradient(var(--live-color) 0deg 12deg, transparent 12deg 24deg);
+  animation-duration: 9s;
+  opacity: 0.8;
+}
+
+@keyframes live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.live-node-core {
+  background: conic-gradient(from var(--live-angle), #22d3ee, #a78bfa, #f472b6, #34d399, #22d3ee);
+  animation: live-angle 6s linear infinite;
+}
+
+@keyframes live-angle {
+  to {
+    --live-angle: 360deg;
+  }
+}
+
+.live-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.live-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--color-border);
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.live-border[data-active]::before {
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--live-angle),
+    transparent 0deg,
+    var(--live-color, #22d3ee) 60deg,
+    #a78bfa 120deg,
+    transparent 200deg,
+    transparent 360deg
+  );
+  animation: live-angle 3.2s linear infinite;
+}
+
+.live-border[data-active]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  box-shadow: 0 0 40px -12px var(--live-color, #22d3ee);
+  pointer-events: none;
+}
+
+.live-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.live-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  transform: translateX(-100%);
+  animation: live-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes live-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.live-on-air {
+  animation: live-on-air 1.2s ease-in-out infinite;
+}
+
+@keyframes live-on-air {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgb(251 113 133 / 0.6);
+  }
+  50% {
+    opacity: 0.6;
+    box-shadow: 0 0 0 6px rgb(251 113 133 / 0);
+  }
+}
+
+.live-dash {
+  stroke-dasharray: 6 10;
+  animation: live-dash 0.9s linear infinite;
+}
+
+@keyframes live-dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+.live-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: live-caret 0.9s steps(1) infinite;
+}
+
+@keyframes live-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.live-shake {
+  animation: live-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+
+@keyframes live-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.live-radar {
+  background: conic-gradient(from 0deg, rgb(34 211 238 / 0.35), transparent 70deg);
+  animation: live-spin 3.6s linear infinite;
+  mask: radial-gradient(circle, black 0 69%, transparent 70%);
+}
+
+.live-radar-ring {
+  border: 1px solid rgb(34 211 238 / 0.18);
+}
+
+.live-blip {
+  animation: live-blip 3.6s ease-out infinite;
+}
+
+@keyframes live-blip {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 0;
+  }
+}
+
+.live-confetti {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: live-confetti var(--fall, 2.4s) cubic-bezier(0.2, 0.6, 0.4, 1) var(--delay, 0s) 1
+    forwards;
+  pointer-events: none;
+}
+
+@keyframes live-confetti {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -20px, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 0px), 520px, 0) rotate(var(--spin, 540deg));
+  }
+}
+
+.live-text-gradient {
+  background: linear-gradient(90deg, #22d3ee, #a78bfa 45%, #f472b6);
+  background-clip: text;
+  color: transparent;
+}
+
+.live-timeline-track {
+  background: rgb(163 176 201 / 0.08);
+}
+
+.live-timeline-wait {
+  background: repeating-linear-gradient(135deg, rgb(163 176 201 / 0.28) 0 3px, transparent 3px 6px);
+}
+
+.live-timeline-grid {
+  background: rgb(163 176 201 / 0.07);
+}
+
+.live-timeline-flag {
+  color: #fbbf24;
+  background: rgb(251 191 36 / 0.1);
+  border: 1px solid rgb(251 191 36 / 0.3);
+}
+
+.live-timeline-critical {
+  outline: 1px solid rgb(251 191 36 / 0.7);
+  outline-offset: 1px;
+}

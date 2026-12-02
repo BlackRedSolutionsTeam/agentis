@@ -6,7 +6,7 @@ Monorepo npm (apps/web React 19 + Vite, apps/site Astro com landing e docs públ
 
 - `cp .env.example .env` e `npm install` na primeira vez. Docker precisa estar rodando.
 - `npm run dev`: sobe o Postgres (Docker), aplica migrations e inicia API (3000) e app (5173). Abra http://localhost:5173.
-- `npm run dev:site`: landing e docs (Astro) em http://localhost:4321. Botão "Entrar no app" usa `PUBLIC_APP_URL`; sem ela, `http://localhost:5173` no dev e `https://app.agentis.blackred.com.br` no build. Não crie `apps/site/.env` com localhost: o `deploy/deploy.sh` builda local e levaria o link errado.
+- `npm run dev:site`: landing e docs (Astro) em http://localhost:4321. Botão "Entrar no app" usa `PUBLIC_APP_URL`; sem ela, `http://localhost:5173` no dev e `https://agentis.blackred.com.br` no build. Não crie `apps/site/.env` com localhost: o `deploy/deploy.sh` builda local e levaria o link errado.
 - `npm run check`: typecheck, lint, format:check, testes de core, web e api, e build. Rode antes de dar algo por pronto.
 - `npm test` (core, web e api; sobe o banco), `npm run test:changed` (só o que a mudança afeta), `npm run test:unit` (core e web, sem Docker).
 - `npm run lint`, `npm run typecheck`, `npm run format`.
@@ -30,7 +30,7 @@ Monorepo npm (apps/web React 19 + Vite, apps/site Astro com landing e docs públ
 - Toda rota da API confere o dono do recurso (outro dono responde 404) e tem teste de negação. Escrita em workflow leva `revision`.
 - Mudou o schema do documento do workflow: nova versão, migração e fixture (`docs/formato-agent.md`). Mudou o schema do banco: `npm run db:generate`.
 - Mudou o contrato da API: atualize os schemas de resposta em `packages/core/src/contract` (o web importa por `@agentis/core/contract` e `apps/api/test/contract.test.ts` valida as respostas reais contra eles), os schemas de entrada em `apps/api/src/contract` e `docs/api.md`.
-- Domínios: `agentis.blackred.com.br` = site (apps/site, landing + `/docs`); `app.agentis.blackred.com.br` = app (apps/web) + `/api`.
+- Produção num domínio só, `agentis.blackred.com.br`: site (apps/site) em `/` e `/docs`; app (apps/web) em `/app` e nas rotas de login (`/entrar`, `/cadastro`, `/esqueci-senha`, `/redefinir-senha`, `/verificar-email`); API em `/api`. Rota nova de primeiro nível no app exige incluir no regex do `deploy/nginx/agentis.blackred.com.br.conf`.
 - Docs públicas em `apps/site/src/content/docs/*.md` (frontmatter `title`, `description`, `section`, `order`). Mudou recurso visível ao usuário: atualize a doc e, se for destaque, a landing.
 - Sem app desktop.
 - `motion/react`: use `useIsPresent`, nunca `usePresence` (trava a saída do `AnimatePresence`; o ESLint barra).

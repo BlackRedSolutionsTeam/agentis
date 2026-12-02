@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { exportOptionsPatchSchema } from '../exportOptions'
-import { LIMITS } from '../limits'
+import { workflowInputSchema } from '../workflowInputs'
+import { LIMITS, WORKFLOW_INPUT_LIMITS } from '../limits'
 import { AGENT_COLORS, AGENT_ICONS } from '../types'
 
 export const MAX_OPS_PER_BATCH = 200
@@ -72,6 +73,48 @@ const skillFields = z.object({
 export const agentPatchSchema = agentFields.partial()
 export const skillPatchSchema = skillFields.partial()
 
+export const MAX_EDITS_PER_OP = 50
+
+const editTexts = {
+  oldText: z
+    .string()
+    .min(1)
+    .max(LIMITS.fileContent)
+    .describe('Exact text to replace. It must occur exactly once in the target.'),
+  newText: z.string().max(LIMITS.fileContent).describe('Replacement text; empty deletes oldText.'),
+}
+
+const editField = z
+  .enum(['instructions', 'description'])
+  .optional()
+  .describe('Field to edit. Defaults to "instructions".')
+
+export const agentEditSchema = z.object({ ...editTexts, field: editField })
+
+export const skillEditSchema = z.object({
+  ...editTexts,
+  field: editField,
+  path: z
+    .string()
+    .max(LIMITS.filePath)
+    .optional()
+    .describe(
+      'Supporting file to edit, for example "references/api.md". Takes the place of field.',
+    ),
+})
+
+const agentEdits = z
+  .array(agentEditSchema)
+  .max(MAX_EDITS_PER_OP)
+  .optional()
+  .describe('Partial text replacements, applied in order after "set". All or nothing.')
+
+const skillEdits = z
+  .array(skillEditSchema)
+  .max(MAX_EDITS_PER_OP)
+  .optional()
+  .describe('Partial text replacements, applied in order after "set" and the file changes.')
+
 const createAgentOp = agentFields
   .partial()
   .required({ name: true })
@@ -80,7 +123,8 @@ const createAgentOp = agentFields
 const updateAgentOp = z.object({
   op: z.literal('update_agent'),
   agent: itemRef,
-  set: agentPatchSchema.describe('Only the fields to change.'),
+  set: agentPatchSchema.optional().describe('Only the fields to change.'),
+  edits: agentEdits,
 })
 
 const deleteAgentOp = z.object({
@@ -107,6 +151,7 @@ const updateSkillOp = z.object({
     .optional()
     .describe('Supporting files to add, or to overwrite when the path already exists.'),
   removeFiles: z.array(z.string()).max(LIMITS.filesPerSkill).optional(),
+  edits: skillEdits,
 })
 
 const deleteSkillOp = z.object({
@@ -158,7 +203,14 @@ const updateWorkflowOp = z.object({
     exportOptions: exportOptionsPatchSchema
       .optional()
       .describe(
-        'Delegation options stored with the workflow, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork.',
+        'Delegation options stored with the workflow, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork, maxConcurrency (1-16, default 3: how many agents of the same step the orchestrator runs at once).',
+      ),
+    inputs: z
+      .array(workflowInputSchema)
+      .max(WORKFLOW_INPUT_LIMITS.max)
+      .optional()
+      .describe(
+        'Parameters of the team skill (/agentis:<name> --name=value), up to 20. Replaces the whole list; send [] to clear. Names are unique.',
       ),
   }),
 })
@@ -182,3 +234,5 @@ export type OpName = Op['op']
 export type AgentPatchInput = z.infer<typeof agentPatchSchema>
 export type SkillPatchInput = z.infer<typeof skillPatchSchema>
 export type SkillFileInput = z.infer<typeof skillFileSchema>
+export type AgentEditInput = z.infer<typeof agentEditSchema>
+export type SkillEditInput = z.infer<typeof skillEditSchema>

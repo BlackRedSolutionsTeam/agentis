@@ -18,6 +18,7 @@ export {
   moveNodes,
   setExportOptions,
   setViewport,
+  setWorkflowInputs,
   updateWorkspace,
 } from './ops/workspace'
 export {
