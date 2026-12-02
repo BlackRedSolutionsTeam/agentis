@@ -126,10 +126,16 @@ const READ_TOOLS = [
   'get_skill',
   'list_problems',
   'search_workflow',
+  'get_agent_bundle',
+  'get_run_plan',
+  'list_revisions',
+  'diff_revisions',
   'list_projects',
   'live_start',
   'live_report',
+  'live_report_batch',
   'live_finish',
+  'get_run_report',
 ]
 
 const WRITE_TOOLS = [
@@ -153,6 +159,7 @@ const WRITE_TOOLS = [
   'create_project',
   'update_project',
   'move_workflow',
+  'restore_revision',
 ]
 
 const TEAM_OPS = [
@@ -961,6 +968,11 @@ describe('segurança', () => {
       ['get_skill', { skill: 'x' }],
       ['list_problems', {}],
       ['search_workflow', { text: 'x' }],
+      ['get_agent_bundle', { agent: 'x' }],
+      ['get_run_plan', {}],
+      ['list_revisions', {}],
+      ['diff_revisions', { from: 1 }],
+      ['restore_revision', { revision: 1 }],
       ['rename_workflow', { name: 'Roubado' }],
       ['duplicate_workflow', {}],
       ['delete_workflow', { confirmName: 'Novo workflow' }],

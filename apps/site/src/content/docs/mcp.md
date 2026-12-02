@@ -16,10 +16,10 @@ O servidor MCP do Agentis deixa uma IA ler e montar os seus workflows por conver
 2. Escolha nome, validade (7, 30, 90 ou 365 dias) e escopo.
 3. Copie o token. Ele aparece **uma única vez**.
 
-| Escopo                      | O que permite                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| Só leitura (`read`)         | As 7 ferramentas de leitura e as 3 da sala Ao vivo. As de escrita nem aparecem. |
-| Leitura e escrita (`write`) | Todas as 29 ferramentas.                                                        |
+| Escopo                      | O que permite                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| Só leitura (`read`)         | As 12 ferramentas de leitura e as 5 da sala Ao vivo. As de escrita nem aparecem. |
+| Leitura e escrita (`write`) | Todas as 35 ferramentas.                                                         |
 
 Cada conta tem até 20 tokens ativos. A lista mostra o último uso e o cliente, e revogar vale na hora. Trocar a senha ou excluir a conta revoga todos.
 
@@ -124,16 +124,17 @@ claude mcp add --transport http --scope user agentis https://agentis.blackred.co
   --header "Authorization: Bearer $AGENTIS_TOKEN" --header "X-Agentis-Project: vendas"
 ```
 
-A sessão assume o agente de entrada (o orquestrador) e aciona os sub-agentes conforme o mapa de delegação. Cada skill traz:
+A sessão assume o agente de entrada (o orquestrador) e aciona os sub-agentes conforme o mapa de delegação. O prompt de cada sub-agente vem de uma chamada só (`get_agent_bundle`), e os agentes da mesma etapa rodam juntos, no máximo `maxConcurrency` (padrão 3) ao mesmo tempo. Cada skill traz:
 
-- `SKILL.md`: o time, os agentes, por onde começar e o mapa de delegação.
+- `SKILL.md`: o time, os agentes, por onde começar, o mapa de delegação, o plano de execução por etapas e, se o workflow tiver parâmetros (`inputs`), a forma de uso `/agentis:<nome> --<parâmetro>=<valor>`.
 - `agents/<slug>.md`: instruções de cada agente, as skills dele e para quem pode pedir trabalho.
 - `skills/<slug>.md` e arquivos de apoio em `skills/<slug>/`.
 
 Regras:
 
 - Nomes: minúsculas, números e hífen, até 64 caracteres. Acento e espaço viram hífen; nome repetido ganha `-2`, `-3`.
-- Limites do Claude Code: até 100 skills por servidor (as 100 primeiras por data de criação), 100 KB por arquivo e 400 KB por skill. Workflow acima disso fica fora da lista.
+- Limites do Claude Code: até 100 skills por servidor (as 100 primeiras por data de criação), 100 KB por arquivo e 400 KB por skill. Arquivo de apoio grande demais fica fora do pacote, a skill continua publicada e o `SKILL.md` diz como buscá-lo pelo MCP.
+- `list_workflows` e `get_workflow` mostram o nome da skill (`skillName`), se ela está publicada nesta conexão (`skillPublished`) e por quê não (`skillNote`): por exemplo, workflow fora do projeto do cabeçalho `X-Agentis-Project`.
 - A lista é guardada por 60 segundos. Para forçar a atualização, reconecte em `/mcp`.
 - O recurso é beta no Claude Code: não funciona em `claude -p`, no Agent SDK nem em sessões na nuvem. Em planos Team e Enterprise, a organização precisa ligar "Skills over MCP".
 - Cópias vinculadas da Comunidade aparecem como qualquer workflow, mas são só leitura.
@@ -144,16 +145,20 @@ Nomes em `snake_case`. Em itens de workflow (`agent`, `skill`, `from`, `to`) val
 
 ### Leitura
 
-| Ferramenta           | Para quê                                                               |
-| -------------------- | ---------------------------------------------------------------------- |
-| `list_workflows`     | Lista workflows (busca, ordem, filtro por projeto, até 50 por página). |
-| `get_workflow`       | Metadados, projeto, contagens e resumo de problemas.                   |
-| `get_workflow_graph` | Agentes, skills, papéis, ligações e delegações.                        |
-| `get_agent`          | Agente completo, com instruções.                                       |
-| `get_skill`          | Skill completa, com arquivos de apoio.                                 |
-| `list_problems`      | Erros, avisos e profundidade da cadeia de delegação.                   |
-| `search_workflow`    | Linhas de agentes e skills (e arquivos de apoio) que citam um texto.   |
-| `list_projects`      | Projetos na ordem do painel, com contagem de workflows.                |
+| Ferramenta           | Para quê                                                                |
+| -------------------- | ----------------------------------------------------------------------- |
+| `list_workflows`     | Lista workflows (busca, ordem, filtro por projeto, até 50 por página).  |
+| `get_workflow`       | Metadados, projeto, contagens e resumo de problemas.                    |
+| `get_workflow_graph` | Agentes, skills, papéis, ligações e delegações.                         |
+| `get_agent`          | Agente completo, com instruções (`fields` escolhe os campos).           |
+| `get_skill`          | Skill, com os arquivos de apoio que `files` pedir.                      |
+| `get_agent_bundle`   | Prompt pronto de um agente com as skills dele, numa chamada.            |
+| `get_run_plan`       | Plano de execução: entrada, etapas, sob demanda e delegações aninhadas. |
+| `list_problems`      | Erros, avisos e profundidade da cadeia de delegação.                    |
+| `search_workflow`    | Linhas que citam um texto, com `scope` para limitar a busca.            |
+| `list_revisions`     | Histórico das 30 últimas revisões, com origem e resumo.                 |
+| `diff_revisions`     | O que mudou entre duas revisões.                                        |
+| `list_projects`      | Projetos na ordem do painel, com contagem de workflows.                 |
 
 ### Escrita
 
@@ -162,12 +167,15 @@ Nomes em `snake_case`. Em itens de workflow (`agent`, `skill`, `from`, `to`) val
 | `create_workflow`, `rename_workflow`, `duplicate_workflow`, `delete_workflow` | Ciclo de vida do workflow. A exclusão exige `confirmName` com o nome exato. |
 | `create_agent`, `update_agent`, `delete_agent`                                | Agentes. `update_agent` troca trechos com `edits`.                          |
 | `create_skill`, `update_skill`, `delete_skill`                                | Skills e arquivos de apoio. `update_skill` troca trechos com `edits`.       |
-| `create_file_upload`                                                          | Link de uso único para enviar um arquivo de apoio do disco com `PUT`.       |
+| `create_file_upload`                                                          | Links de uso único para enviar arquivos de apoio do disco com `PUT`.        |
 | `link_skill`, `unlink_skill`                                                  | Dá ou tira acesso de uma skill a um agente.                                 |
 | `add_delegation`, `remove_delegation`                                         | Delegação entre agentes, com `step` opcional (1 a 20).                      |
-| `apply_ops`                                                                   | Lote atômico de até 200 operações: monta um time inteiro numa chamada.      |
+| `apply_ops`                                                                   | Lote atômico de até 200 operações; `dryRun` confere sem gravar.             |
+| `restore_revision`                                                            | Volta o workflow a uma revisão antiga, gravando uma revisão nova.           |
 | `organize_layout`                                                             | Reposiciona os nós (`unplaced` ou `all`).                                   |
 | `create_project`, `update_project`, `move_workflow`                           | Projetos e mover workflows (1 a 100 por vez).                               |
+
+`list_problems` também avisa quando um sub-agente delega (`nested-delegation`: no Claude Code só o orquestrador aciona agentes, então mova a delegação para ele com `step`), quando um agente recebe trabalho de 3 ou mais sub-agentes, quando um arquivo de apoio grande é usado por muitos agentes e quando o prompt de um agente passa de 60 mil caracteres.
 
 Não existem ferramentas para excluir projeto, restaurar workflow excluído nem mexer na Comunidade: isso é feito no app. Conta, senha e tokens também não são acessíveis pelo MCP.
 
@@ -190,7 +198,7 @@ Para mudar uma linha sem reenviar a instrução inteira, `update_agent` e `updat
 
 ### Enviar arquivo grande do disco
 
-`create_file_upload` (`workflowId`, `skill`, `path`) devolve um link e o comando pronto. A IA envia o arquivo direto do disco, sem passar o conteúdo pela conversa:
+`create_file_upload` (`workflowId`, `skill`, `path`) devolve um link e o comando pronto; com `paths` (até 20) devolve um link por arquivo. A IA envia o arquivo direto do disco, sem passar o conteúdo pela conversa:
 
 ```bash
 curl -sS --fail-with-body -X PUT --data-binary @references/api.md 'https://agentis.blackred.com.br/api/uploads/agu_...'
@@ -200,7 +208,7 @@ O link vale uma vez, por 15 minutos, e só enquanto o token que o criou estiver 
 
 ### `apply_ops`
 
-Tudo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) failed: ...`) e nada é gravado. Operações: `create_agent`, `update_agent`, `delete_agent`, `create_skill`, `update_skill`, `delete_skill`, `link_skill`, `unlink_skill`, `delegate`, `undelegate`, `update_workflow`. Um item criado com `"ref": "orq"` é citado depois como `"$orq"`. Nós sem posição são organizados em camadas automaticamente.
+Tudo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) failed: ...`) e nada é gravado. Com `dryRun: true` nada é gravado e a resposta traz todos os erros do lote de uma vez. `update_workflow` também define os parâmetros da skill (`inputs`) e `exportOptions.maxConcurrency` (1 a 16). Operações: `create_agent`, `update_agent`, `delete_agent`, `create_skill`, `update_skill`, `delete_skill`, `link_skill`, `unlink_skill`, `delegate`, `undelegate`, `update_workflow`. Um item criado com `"ref": "orq"` é citado depois como `"$orq"`. Nós sem posição são organizados em camadas automaticamente.
 
 ```json
 {
@@ -235,18 +243,22 @@ Tudo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) 
 
 ## Prompts e recursos
 
-- Recurso `agentis://guide` (Markdown): conceitos, papéis, regras, limites e o fluxo recomendado (ler, `apply_ops`, `list_problems`). A IA deve lê-lo primeiro.
+- Recurso `agentis://guide` (Markdown): conceitos, papéis, regras, limites, como o time roda (etapas, `maxConcurrency`, parâmetros), a sala Ao vivo, o histórico e o fluxo recomendado (ler, `apply_ops`, `list_problems`). A IA deve lê-lo primeiro.
 - Prompt `build_agent_team` (`goal`, `workflowId?`): conduz a IA a desenhar o time, criar tudo com um `apply_ops` e validar com `list_problems`.
 
 ## Sala Ao vivo
 
-A página **Ao vivo** do app mostra em tempo real o trabalho da IA: a constelação do time com os agentes acionados acendendo, o que cada um está fazendo, o progresso e o diário com cada passo. A IA conversa com essa sala por três ferramentas, que funcionam com token de leitura ou de escrita:
+A página **Ao vivo** do app mostra em tempo real o trabalho da IA: a constelação do time com os agentes acionados acendendo, o que cada um está fazendo, o progresso e o diário com cada passo. A IA conversa com essa sala por cinco ferramentas, que funcionam com token de leitura ou de escrita:
 
-| Ferramenta    | Para quê                                                                                                                      |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `live_start`  | Abre a execução (`title`, `goal`, `workflowId` do time) e devolve o `runId`.                                                  |
-| `live_report` | Relata um agente (`agent`, `status`, `task`, `progress` de 0 a 100), vários de uma vez (`agents`) ou deixa uma nota (`note`). |
-| `live_finish` | Fecha com `done`, `failed` ou `cancelled` e um resumo.                                                                        |
+| Ferramenta          | Para quê                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `live_start`        | Abre a execução (`title`, `goal`, `workflowId` do time) e devolve o `runId`.                                                  |
+| `live_report`       | Relata um agente (`agent`, `status`, `task`, `progress` de 0 a 100), vários de uma vez (`agents`) ou deixa uma nota (`note`). |
+| `live_report_batch` | Relata uma rodada inteira de agentes numa chamada (`reports`).                                                                |
+| `live_finish`       | Fecha com `done`, `failed` ou `cancelled` e um resumo.                                                                        |
+| `get_run_report`    | Números da execução: duração por agente e por etapa, espera e caminho crítico.                                                |
+
+Quem coordena o time relata por todos os sub-agentes que dispara e, ao fechar cada um, pode mandar `metrics` (duração, tokens de entrada e saída, chamadas de ferramenta).
 
 Quando a execução vem de um workflow, cada agente aparece no lugar em que você o deixou no canvas, ligado aos sub-agentes por curvas. A câmera acompanha o trabalho: aproxima de quem foi acionado, abre o enquadramento quando vários agentes trabalham ao mesmo tempo e mostra o time inteiro quando ninguém está ativo ou a execução termina.
 
@@ -264,6 +276,7 @@ Falha de ferramenta volta como resultado com `isError: true` e um texto que diz 
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | Workflow not found              | Workflow inexistente ou de outro dono. Chame `list_workflows`.                       |
 | Revision conflict               | O workflow mudou: releia e repita com a `revision` indicada.                         |
+| Revision N is not kept          | Só as 30 últimas revisões ficam guardadas. Chame `list_revisions`.                   |
 | `ops[i] failed`                 | Uma operação do lote falhou; nada foi gravado.                                       |
 | Linked copy / `workflow_linked` | Cópia vinculada da Comunidade é só leitura. Duplique ou desvincule no app.           |
 | Limite de 200 workflows         | A conta chegou ao teto.                                                              |

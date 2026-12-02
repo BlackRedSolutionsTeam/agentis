@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { API_LIMITS, PROJECT_FILTER_NONE } from '../../contract'
 import type { McpContext } from '../context'
+import { skillExposures, type SkillExposure } from '../skills/catalog'
 import { ToolInputError, runTool, success } from '../toolKit'
 import {
   expectedRevisionSchema,
@@ -13,6 +14,7 @@ import {
   summarizeProblems,
   toWorkflowView,
   workflowIdSchema,
+  workflowListItemShape,
   workflowSummaryShape,
 } from './shapes'
 
@@ -23,6 +25,10 @@ function countsOf(ws: Workspace) {
     links: ws.links.length,
     delegations: ws.delegations.length,
   }
+}
+
+function exposureOf(exposure: SkillExposure | undefined): SkillExposure {
+  return exposure ?? { skillName: null, skillPublished: false, skillNote: null }
 }
 
 function plural(count: number, noun: string): string {
@@ -37,7 +43,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
     {
       title: 'List workflows',
       description:
-        'List the workflows (agent teams) of the connected account, newest first, each with its project (or null). Use it to find a workflowId. Filter by project with projectId (see list_projects) or "none". Example: {"query":"review","limit":10}.',
+        'List the workflows (agent teams) of the connected account, newest first, each with its project (or null). Use it to find a workflowId. Filter by project with projectId (see list_projects) or "none". Each item also says whether this connection offers it as the skill /agentis:<skillName> (skillPublished) and, when not or when large files were left out, why (skillNote). Example: {"query":"review","limit":10}.',
       inputSchema: z.object({
         query: z
           .string()
@@ -56,7 +62,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
             'Only workflows of this project (id from list_projects), or "none" for workflows without a project.',
           ),
       }),
-      outputSchema: z.object({ items: z.array(workflowSummaryShape), total: z.number() }),
+      outputSchema: z.object({ items: z.array(workflowListItemShape), total: z.number() }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     (args) =>
@@ -70,7 +76,15 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
           project: args.projectId,
         })
         const index = await loadProjectIndex(context)
-        const items = list.items.map((item) => toWorkflowView(item, index))
+        const workspaces = await workflows.readMany(
+          principal.userId,
+          list.items.map((item) => item.id),
+        )
+        const exposures = await skillExposures(context, workspaces)
+        const items = list.items.map((item) => ({
+          ...toWorkflowView(item, index),
+          ...exposureOf(exposures.get(item.id)),
+        }))
         return success(
           `${plural(list.total, 'workflow')} found, showing ${items.length} from offset ${args.offset}.`,
           { items, total: list.total },
@@ -83,9 +97,9 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
     {
       title: 'Get workflow',
       description:
-        'Read the metadata, counts and a summary of problems of one workflow. Use get_workflow_graph to see its agents and skills.',
+        'Read the metadata, counts and a summary of problems of one workflow, and whether this connection offers it as the skill /agentis:<skillName> (skillPublished, skillNote). Use get_workflow_graph to see its agents and skills.',
       inputSchema: z.object({ workflowId: workflowIdSchema }),
-      outputSchema: workflowSummaryShape.extend({ problems: problemsShape }),
+      outputSchema: workflowListItemShape.extend({ problems: problemsShape }),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     (args) =>
@@ -98,6 +112,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
           const { workspace } = snapshot
           const problems = summarizeProblems(workspace, 10)
           const index = await loadProjectIndex(context)
+          const exposures = await skillExposures(context, new Map([[workspace.id, workspace]]))
           return success(
             `"${workspace.name}" at revision ${snapshot.revision}: ${plural(workspace.agents.length, 'agent')}, ${plural(workspace.skills.length, 'skill')}, ${problems.errors} errors, ${problems.warnings} warnings.`,
             {
@@ -110,6 +125,7 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
               lastEditSource: snapshot.lastEditSource,
               project: projectRefOf(snapshot.projectId, index),
               community: snapshot.community,
+              ...exposureOf(exposures.get(workspace.id)),
               problems,
             },
           )
@@ -148,7 +164,7 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
           principal.userId,
           described.value,
           'mcp',
-          { projectId: args.projectId },
+          { projectId: args.projectId, summary: 'create_workflow' },
         )
         const index = await loadProjectIndex(context)
         return success(
@@ -188,7 +204,7 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
             principal.userId,
             args.workflowId,
             { name: args.name, description: args.description, revision: args.expectedRevision },
-            { source: 'mcp', clientName: context.clientName },
+            { source: 'mcp', clientName: context.clientName, summary: 'rename_workflow' },
           )
           const index = await loadProjectIndex(context)
           return success(`Updated "${summary.name}", now at revision ${summary.revision}.`, {

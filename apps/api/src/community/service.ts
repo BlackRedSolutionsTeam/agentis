@@ -13,6 +13,7 @@ import { ProblemError, notFound } from '../http/problem'
 import { requireOwnProject } from '../projects/service'
 import { checkWorkspaceDocument } from '../workflows/documentCodec'
 import { findOwned, insertWorkflow, lockOwner, type Transaction } from '../workflows/repository'
+import { recordRevisions } from '../workflows/revisions'
 import {
   assertBelowWorkflowLimit,
   assertQuota,
@@ -193,7 +194,7 @@ export function createCommunityService(deps: { db: Database; workflows: Workflow
         await assertBelowWorkflowLimit(tx, userId)
         await assertQuota(tx, userId, check.sizeBytes)
         const { workspace } = check
-        return insertWorkflow(tx, {
+        const inserted = await insertWorkflow(tx, {
           id,
           ownerId: userId,
           name: workspace.name,
@@ -208,6 +209,12 @@ export function createCommunityService(deps: { db: Database; workflows: Workflow
           sourceRevision: original.revision,
           ...workspaceCounts(workspace),
         })
+        await recordRevisions(tx, [inserted.id], {
+          source: 'import',
+          clientName: null,
+          summary: 'Importado da comunidade',
+        })
+        return inserted
       })
       return toSummary(row)
     },

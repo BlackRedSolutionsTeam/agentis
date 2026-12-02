@@ -30,8 +30,8 @@ packages/core/       domínio puro compartilhado (@agentis/core)
     workspaceOps.ts  porta pública das operações
     compositeOps.ts, example.ts, appInfo.ts
     commands/        applyOps: lote atômico de operações (usado pelo MCP), schema das operações, referências e posicionamento
-    agent-file/      schema do documento do workflow: schemaV1 a V4 (os antigos congelados), migrations, parse, integridade, mensagens, fixtures
-    team-skill/      workflow vira skill do MCP: nomes (`names.ts`), plano do time (`plan.ts`) e arquivos `SKILL.md`, `agents/` e `skills/` (`render.ts`), limites do Claude Code
+    agent-file/      schema do documento do workflow: schemaV1 a V5 (os antigos congelados), migrations, parse, integridade, mensagens, fixtures
+    team-skill/      workflow vira skill do MCP: nomes (`names.ts`), plano do time (`plan.ts`), plano de execução por etapas (`runPlan.ts`), prompt pronto de um agente (`agentBundle.ts`) e arquivos `SKILL.md`, `agents/` e `skills/` (`render.ts`), limites do Claude Code (arquivo de apoio grande fica fora do pacote, `teamSkillStatus`)
     contract/        schemas zod das respostas da API (web e testes da API usam os mesmos)
     community/       listingPreview (agentes e skills sem instruções) e canShare
     layout/          organizeLayout e placement
@@ -56,11 +56,11 @@ apps/api/            Node + Hono
     env.ts           zod do process.env, falha no boot com mensagem
     logger.ts        única exceção ao no-console
     auth/            Better Auth (config, política de senha, requireUser), gancho de conta
-    workflows/       rotas, serviço, repositório, miniatura, eventos em tempo real (SSE)
+    workflows/       rotas, serviço, repositório, histórico de revisões (`revisions.ts`, as 30 últimas por workflow), miniatura, eventos em tempo real (SSE)
     community/       listagens compartilhadas, estrelas, importação e sincronização por puxada das cópias vinculadas (rotas, serviço, repositório)
     mcp-tokens/      rotas, serviço e middleware mcpBearerAuth (token só como hash)
     mcp/             rota POST /api/mcp, servidor, ferramentas, recurso e prompt
-      skills/        catálogo de skills por requisição (workflows do dono, cabeçalho X-Agentis-Project) pela extensão de skills do MCP
+      skills/        catálogo de skills por requisição (`catalog.ts`: workflows do dono, cabeçalho X-Agentis-Project, nome e se está publicada) pela extensão de skills do MCP
     mail/            interface Mailer, mailer de console e de memória, templates
     http/            formato de erro (problem+json), validação de entrada e contexto da requisição
     security/        limite de uso, origem e tipo de conteúdo, hash de token, IP do cliente
@@ -77,6 +77,7 @@ apps/api/            Node + Hono
 - Regra de negócio nova: `packages/core/src` e `docs/regras-de-negocio.md` no mesmo PR. Canvas, API e MCP chamam as mesmas funções.
 - Mudança no schema do documento do workflow: nova versão em `packages/core/src/agent-file` com migração e fixture (ver `docs/formato-agent.md`).
 - Mudou o que a skill do MCP leva (arquivos, nomes, mapa de delegação): `packages/core/src/team-skill` (puro) e `apps/api/src/mcp/skills` (catálogo), com teste em `packages/core/src/team-skill/teamSkill.test.ts` e `apps/api/test/mcpSkills.test.ts`, e `docs/mcp.md`.
+- Gravação de workflow: sempre por `createRow`/`lockedUpdate` do serviço (ou pelos caminhos da comunidade que chamam `recordRevisions`), para cada `revision` ficar no histórico `workflow_revisions` na mesma transação.
 - Rota da API: `apps/api/src/<assunto>`, com teste de integração em `apps/api/test` (inclui o caso de negação por dono) e `docs/api.md`.
 - Ferramenta MCP: `apps/api/src/mcp/tools`, entrada validada com zod, escrita só por `mutateWorkflow` e `applyOps`, e `docs/mcp.md`.
 - Migration: mude o schema em `apps/api/src/db/schema`, rode `npm run db:generate` e confira o SQL.

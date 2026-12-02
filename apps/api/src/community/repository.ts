@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { communityListings, communityStars, users, workflows } from '../db/schema'
 import type { ListCommunityQuery } from '../contract'
 import type { Executor, Transaction, WorkflowRecord } from '../workflows/repository'
+import { recordRevisions } from '../workflows/revisions'
 
 export type ListingRecord = typeof communityListings.$inferSelect
 
@@ -41,7 +42,7 @@ export async function syncCopies(
   ownerId: string,
   workflowId?: string,
 ): Promise<SyncedCopy[]> {
-  return db
+  const synced = await db
     .update(workflows)
     .set({
       name: sql`${original.name}`,
@@ -73,6 +74,12 @@ export async function syncCopies(
       ),
     )
     .returning({ id: workflows.id, revision: workflows.revision, updatedAt: workflows.updatedAt })
+  await recordRevisions(
+    db,
+    synced.map((copy) => copy.id),
+    { source: 'community', clientName: null, summary: 'Atualização do original da comunidade' },
+  )
+  return synced
 }
 
 const copyCount = sql<number>`(select count(*)::int from ${workflows} as c where c.source_listing_id = "community_listings"."id" and c.deleted_at is null)`

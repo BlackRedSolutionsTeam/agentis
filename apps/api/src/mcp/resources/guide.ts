@@ -1,4 +1,4 @@
-import { AGENT_COLORS, AGENT_ICONS, LIMITS } from '@agentis/core'
+import { AGENT_COLORS, AGENT_ICONS, EXPORT_OPTION_LIMITS, LIMITS } from '@agentis/core'
 import { MAX_OPS_PER_BATCH } from '@agentis/core/commands'
 import type { McpServer } from '@modelcontextprotocol/server'
 
@@ -29,11 +29,29 @@ Workflows can be grouped in **projects** (one level, a workflow is in at most on
 - Colors: ${AGENT_COLORS.join(', ')}. Icons: ${AGENT_ICONS.join(', ')}.
 - Every write returns the new revision. Pass it back as expectedRevision to detect that someone (the user in the canvas, another AI) changed the workflow meanwhile. A conflict changes nothing: re-read with get_workflow_graph and retry.
 - Writes appear live in a canvas the user has open.
-- apply_ops takes up to ${MAX_OPS_PER_BATCH} ops and is all-or-nothing.
+- apply_ops takes up to ${MAX_OPS_PER_BATCH} ops and is all-or-nothing. With \`dryRun: true\` it saves nothing and lists every error of the batch at once. Inside a batch, a slug renamed by an earlier op still resolves (with a note), and unlink_skill or undelegate of something deleted earlier is a no-op.
 
 ## Delegation depth
 
 A chain counts agents from the orchestrator down. list_problems warns when the longest chain passes \`exportOptions.maxDepth\` (default 5, range 2 to 10) and reports the cycles. Set it with update_workflow (\`set.exportOptions.maxDepth\`).
+
+## Running a team (the workflow skill)
+
+- \`exportOptions.delegationMode\`: "central" (default) means the main session is the orchestrator and dispatches every sub-agent itself; in Claude Code a sub-agent cannot start another agent. list_problems warns with \`nested-delegation\` when a sub-agent delegates: move that delegation to the orchestrator as a later step. The warning is not raised in "sessions" mode.
+- \`exportOptions.maxConcurrency\` (${EXPORT_OPTION_LIMITS.maxConcurrency.min} to ${EXPORT_OPTION_LIMITS.maxConcurrency.max}, default ${EXPORT_OPTION_LIMITS.maxConcurrency.default}): how many agents of the same step run at once. Agents that edit files still run one at a time.
+- \`inputs\`: parameters of the skill, \`/agentis:<name> --<input>=<value>\`. Each is { name (kebab-case), description, required, example }, up to 20. Set the whole list with update_workflow (\`set.inputs\`, [] clears it).
+- get_run_plan returns the entry agent, the stages in order, the sub-agents called on demand and the nested delegations, plus the same plan as Markdown.
+- get_agent_bundle returns, in ONE call, the prompt to hand to a sub-agent: the agent, every linked skill and the supporting files you ask for in "files". Use it instead of get_agent plus one get_skill per skill.
+- Other warnings: \`fan-in-conclusion\` (an agent called by 3 or more sub-agents: make it a later step of the orchestrator), \`large-reference\` (a supporting file over 40000 characters in a skill used by 3 or more agents: split it by section), \`heavy-agent-prompt\` (agent plus skill instructions over 60000 characters).
+- list_workflows and get_workflow say whether this connection offers the workflow as a skill (\`skillPublished\`, \`skillName\`) and why not (\`skillNote\`). Large supporting files are left out of the skill package and fetched on demand.
+
+## Live page
+
+While running a team, open a run with live_start (pass the workflowId), report with live_report (one agent) or live_report_batch (a round: \`reports: [...]\`) and close with live_finish. The orchestrator reports for EVERY sub-agent it dispatches; sub-agents never call live_*. Send \`metrics\` (durationMs, tokensIn, tokensOut, toolCalls) when an agent finishes, if you know them. get_run_report returns the durations per agent and per stage, the waits and the critical path.
+
+## History
+
+Every save keeps a revision (the last 30 per workflow). list_revisions shows them with source, client and summary, diff_revisions compares two of them and restore_revision brings an old one back as a new revision (ask the user first).
 
 ## Recommended flow
 
@@ -44,9 +62,10 @@ A chain counts agents from the orchestrator down. list_problems warns when the l
 
 ## Finding and changing text
 
-- search_workflow returns every line that contains a text (agents, skills, supporting files) in one call. Use it instead of reading each agent and skill.
+- search_workflow returns every line that contains a text (agents, skills, supporting files) in one call. Use it instead of reading each agent and skill. \`scope\` narrows it (kind, slug, field "instructions", "description" or "file").
+- get_skill takes \`files\` ("all", "index", "none" or a list of paths) and \`fields\`; get_agent takes \`fields\` (["description"] skips the instructions).
 - To change part of a long text, pass "edits" to update_agent / update_skill (or their apply_ops ops): [{"oldText": "...", "newText": "..."}]. oldText must occur exactly once; "field" picks description instead of instructions and, in a skill, "path" picks a supporting file. Do not resend the whole instructions for a small change.
-- For a large supporting file that is on disk, call create_file_upload and run the returned curl command (HTTP PUT with the raw file). The link works once, for a few minutes.
+- For a large supporting file that is on disk, call create_file_upload and run the returned curl command (HTTP PUT with the raw file). The link works once, for a few minutes. \`paths\` gives one link per file for several files of the same skill.
 5. Tell the user what you built. Do not delete workflows, agents or skills unless the user asked.
 
 ## Writing good agents

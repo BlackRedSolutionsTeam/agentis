@@ -1,6 +1,7 @@
 import {
   LIVE_LIMITS,
   liveRunProgress,
+  liveRunReport,
   liveTeamOf,
   unfinishedLiveAgents,
   type LiveReport,
@@ -66,13 +67,76 @@ function noteReminder(run: LiveRun): string {
   return ` A note changes no agent on the page. Not finished yet: ${listed}${more}. When agents start or finish, report them with agents: [{ agent, status, task }] in one call.`
 }
 
+const metricSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional()
+
+const metricsSchema = z
+  .object({
+    durationMs: metricSchema.describe('How long the agent worked, in milliseconds.'),
+    tokensIn: metricSchema.describe('Input tokens the agent used.'),
+    tokensOut: metricSchema.describe('Output tokens the agent produced.'),
+    toolCalls: metricSchema.describe('How many tool calls the agent made.'),
+  })
+  .optional()
+  .describe(
+    'Numbers of the agent run, sent when it finishes (done or failed) if you know them. The last value sent wins per field.',
+  )
+
 const reportItemSchema = z.object({
   agent: z.string().trim().min(1).max(LIVE_LIMITS.agentRefChars).describe('Agent slug or name.'),
   status: agentStatusSchema.optional(),
   task: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
   progress: z.number().min(0).max(100).optional(),
   note: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
+  metrics: metricsSchema,
 })
+
+const batchItemSchema = reportItemSchema.omit({ note: true })
+
+const nullableMs = z.number().nullable()
+
+const runReportShape = z.object({
+  runId: z.string(),
+  title: z.string(),
+  status: z.string(),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  durationMs: nullableMs,
+  agents: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      step: z.number().nullable(),
+      status: z.string(),
+      startedAt: z.string().nullable(),
+      finishedAt: z.string().nullable(),
+      durationMs: nullableMs,
+      waitMs: nullableMs,
+      metrics: z
+        .object({
+          durationMs: nullableMs,
+          tokensIn: nullableMs,
+          tokensOut: nullableMs,
+          toolCalls: nullableMs,
+        })
+        .nullable(),
+    }),
+  ),
+  stages: z.array(
+    z.object({
+      step: z.number().nullable(),
+      startedAt: z.string().nullable(),
+      finishedAt: z.string().nullable(),
+      durationMs: nullableMs,
+      agents: z.array(z.string()),
+    }),
+  ),
+  criticalPath: z.object({ agents: z.array(z.string()), durationMs: z.number() }),
+  totals: z.object({ tokensIn: nullableMs, tokensOut: nullableMs, toolCalls: nullableMs }),
+})
+
+function seconds(ms: number | null): string {
+  return ms === null ? '?' : `${Math.round(ms / 100) / 10}s`
+}
 
 async function teamFor(
   context: McpContext,
@@ -140,13 +204,14 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
     {
       title: 'Report live progress',
       description:
-        'Tell the "Ao vivo" page what agents are doing now. For one agent send agent (slug or name) with status, task (one sentence about the current work) and progress (0-100) when known. When several agents start or finish together (a round of parallel agents), send them all in agents: [{ agent, status, task, progress }] in one call. Call it whenever an agent starts, changes step, waits, finishes or fails: only agent reports move the team on the page. A note alone is a comment from you and changes no agent, so never use it instead of reporting the agents. If you split one agent\'s work into parts, report the parts under that agent\'s own slug, with progress per part and done only after the last part.',
+        'Tell the "Ao vivo" page what agents are doing now. For one agent send agent (slug or name) with status, task (one sentence about the current work) and progress (0-100) when known. When several agents start or finish together (a round of parallel agents), use live_report_batch (or agents: [...] here) in one call. When an agent finishes, send metrics (durationMs, tokensIn, tokensOut, toolCalls) if you know them. You report for every sub-agent you dispatch: sub-agents do not call live_*. Call it whenever an agent starts, changes step, waits, finishes or fails: only agent reports move the team on the page. A note alone is a comment from you and changes no agent, so never use it instead of reporting the agents. If you split one agent\'s work into parts, report the parts under that agent\'s own slug, with progress per part and done only after the last part.',
       inputSchema: z.object({
         runId: runIdSchema,
         agent: z.string().trim().min(1).max(LIVE_LIMITS.agentRefChars).optional(),
         status: agentStatusSchema.optional(),
         task: z.string().trim().max(LIVE_LIMITS.textChars).optional(),
         progress: z.number().min(0).max(100).optional(),
+        metrics: metricsSchema,
         agents: z
           .array(reportItemSchema)
           .min(1)
@@ -176,6 +241,7 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
                   task: args.task,
                   progress: args.progress,
                   note: args.note,
+                  metrics: args.metrics,
                 },
               ]
             : [
@@ -188,6 +254,71 @@ export function registerLiveTools(server: McpServer, context: McpContext): void 
         const noteOnly = reports.every((report) => report.agent === undefined)
         const reminder = noteOnly ? noteReminder(result.value) : ''
         return Promise.resolve(success(`Reported. Run at ${view.progress}%.${reminder}`, view))
+      }),
+  )
+
+  server.registerTool(
+    'live_report_batch',
+    {
+      title: 'Report a round of agents',
+      description:
+        'Report several agents in ONE call: a round of parallel agents starting, or the agents of a stage finishing. Each report is { agent, status?, task?, progress?, metrics? } and they apply in order, all or nothing (an unknown agent rejects the whole batch). Send metrics (durationMs, tokensIn, tokensOut, toolCalls) for the agents that finish, when known. Example: {"runId":"...","reports":[{"agent":"reviewer","status":"done","task":"Revisão entregue","metrics":{"durationMs":42000,"tokensIn":12000,"tokensOut":1800,"toolCalls":14}},{"agent":"judge","status":"working","task":"Consolida as revisões"}]}.',
+      inputSchema: z.object({
+        runId: runIdSchema,
+        reports: z.array(batchItemSchema).min(1).max(LIVE_LIMITS.agentsPerRun),
+        note: z
+          .string()
+          .trim()
+          .max(LIVE_LIMITS.textChars)
+          .optional()
+          .describe('Optional comment written to the diary after the reports.'),
+      }),
+      outputSchema: runShape,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    (args) =>
+      runTool(context, 'live_report_batch', { access: 'read' }, () => {
+        const reports: LiveReport[] = [
+          ...args.reports,
+          ...(args.note === undefined || args.note.length === 0 ? [] : [{ note: args.note }]),
+        ]
+        const result = live.reportMany(principal.userId, args.runId, reports)
+        if (!result.ok) return Promise.resolve(failure(describeError(result.error)))
+        const view = runView(result.value)
+        return Promise.resolve(
+          success(`Reported ${args.reports.length} agents. Run at ${view.progress}%.`, view),
+        )
+      }),
+  )
+
+  server.registerTool(
+    'get_run_report',
+    {
+      title: 'Get live run report',
+      description:
+        'Numbers of a live run, usually after live_finish: duration of the run, of each agent (with the wait for the previous stage) and of each stage, the critical path (the longest agent of each stage) and the token and tool call totals from the metrics you reported. Example: {"runId":"..."}.',
+      inputSchema: z.object({ runId: runIdSchema }),
+      outputSchema: runReportShape,
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    (args) =>
+      runTool(context, 'get_run_report', { access: 'read' }, () => {
+        const run = live.get(principal.userId, args.runId)
+        if (run === undefined) {
+          return Promise.resolve(
+            failure(
+              'Live run not found. It may belong to another account or be gone (finished runs are kept for a while). Start one with live_start.',
+            ),
+          )
+        }
+        const report = liveRunReport(run)
+        const path = report.criticalPath.agents.join(' -> ')
+        return Promise.resolve(
+          success(
+            `Run ${report.status} in ${seconds(report.durationMs)}; ${report.stages.length} stages; critical path ${path === '' ? 'empty' : path} (${seconds(report.criticalPath.durationMs)}).`,
+            report,
+          ),
+        )
       }),
   )
 

@@ -145,7 +145,7 @@ export function createMcpUploadService(deps: { db: Database; workflows: Workflow
           )
           return applied.ok ? ok(applied.value.workspace) : err(applied.error)
         },
-        { source: 'mcp', clientName },
+        { source: 'mcp', clientName, summary: `create_file_upload ${ticket.path}` },
       )
       if (!outcome.ok) {
         throw new ProblemError('validation_failed', outcome.error.message, {

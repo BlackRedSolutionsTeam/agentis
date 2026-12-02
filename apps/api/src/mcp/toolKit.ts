@@ -1,6 +1,7 @@
 import type { ApplyOpsFailure } from '@agentis/core/commands'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { ProblemError } from '../http/problem'
+import { RevisionNotKeptError } from '../workflows/service'
 import type { McpContext, ToolAccess } from './context'
 
 export const MAX_TOOL_TEXT_CHARS = 256_000
@@ -100,6 +101,11 @@ function describeOpsFailure(error: OpsFailedError): string {
 export function toToolError(error: unknown, context: McpContext): CallToolResult {
   if (error instanceof OpsFailedError) return failure(describeOpsFailure(error))
   if (error instanceof ToolInputError) return failure(error.message)
+  if (error instanceof RevisionNotKeptError) {
+    return failure(
+      `Revision ${error.revision} is not kept: the workflow is at revision ${error.current} and only the most recent revisions are stored. Call list_revisions to see the ones you can use. Nothing was changed.`,
+    )
+  }
   if (error instanceof ProblemError) return failure(describeProblem(error))
   context.logger.error('Falha inesperada em ferramenta MCP', {
     name: error instanceof Error ? error.name : typeof error,

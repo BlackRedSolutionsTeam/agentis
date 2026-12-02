@@ -131,6 +131,8 @@ Sincronização por puxada (RN-50): ao listar, abrir (`GET /api/workflows/:id`),
 
 Trava de cópia vinculada: `PUT /api/workflows/:id` e `PATCH` com `name` ou `description` respondem 409 `workflow_linked` (como as escritas do MCP). Mover de projeto, duplicar (a duplicata é comum) e excluir continuam valendo. Para editar, use `POST /api/workflows/:id/detach`.
 
+Histórico: toda gravação do documento (criação, `PUT`, `PATCH` de nome ou descrição, escrita pelo MCP, envio de arquivo, importação e sincronização da comunidade) grava, na mesma transação, uma linha em `workflow_revisions` com o documento daquela `revision`, a origem, o cliente e um resumo (web: `Edição no app`; MCP: ferramenta e alvo, ou `apply_ops: 3 update_agent, 2 delete_agent`). Ficam as 30 últimas por workflow. Não há rota REST para o histórico: ele é lido e restaurado pelo MCP (`list_revisions`, `diff_revisions`, `restore_revision`, ver `docs/mcp.md`).
+
 `WorkflowDetail`: `{ id, revision, updatedAt, document, migratedFrom? }`. `document` é o objeto `workspace` (schema de `@agentis/core/agent-file`). Documento gravado em versão antiga do formato é migrado na leitura e `migratedFrom` informa a versão de origem.
 
 ### `GET /api/workflows`
@@ -203,7 +205,7 @@ Execuções narradas pela IA (ferramentas MCP `live_*`, ver `docs/mcp.md`) e lid
 
 ### `GET /api/live`
 
-`200 { runs: LiveRun[] }`, da mais nova para a mais antiga. `LiveRun`: `id`, `title`, `goal`, `workflowId`, `clientName`, `demo`, `status` (`running`, `done`, `failed`, `cancelled`), `summary`, `startedAt`, `updatedAt`, `finishedAt`, `agents[]` (`key`, `name`, `color`, `icon`, `role`, `status`, `task`, `progress`, `startedAt`, `updatedAt`, `finishedAt`, `position`: `{ x, y }` do canvas ou `null`), `edges[]` (`from`, `to`) e `entries[]` (`id`, `at`, `kind`: `run_started`, `agent`, `note` ou `run_finished`, `agent`, `status`, `text`).
+`200 { runs: LiveRun[] }`, da mais nova para a mais antiga. `LiveRun`: `id`, `title`, `goal`, `workflowId`, `clientName`, `demo`, `status` (`running`, `done`, `failed`, `cancelled`), `summary`, `startedAt`, `updatedAt`, `finishedAt`, `agents[]` (`key`, `name`, `color`, `icon`, `role`, `status`, `task`, `progress`, `startedAt`, `updatedAt`, `finishedAt`, `position`: `{ x, y }` do canvas ou `null`, `step`: etapa do agente na delegação do orquestrador de entrada ou `null`, `metrics`: `{ durationMs, tokensIn, tokensOut, toolCalls }` com cada campo inteiro ou `null`, ou `null` quando a IA não mandou números), `edges[]` (`from`, `to`) e `entries[]` (`id`, `at`, `kind`: `run_started`, `agent`, `note` ou `run_finished`, `agent`, `status`, `text`).
 
 ### `GET /api/live/events` (SSE)
 
