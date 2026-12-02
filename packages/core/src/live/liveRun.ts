@@ -28,6 +28,8 @@ export const LIVE_LIMITS = {
   goalChars: 600,
   textChars: 600,
   agentRefChars: 80,
+  minInstance: 2,
+  maxInstance: 99,
   staleAfterMs: 24 * 60 * 60 * 1000,
 } as const
 
@@ -143,6 +145,7 @@ function idleAgent(agent: LiveTeamAgent): LiveAgent {
     position: agent.position ?? null,
     step: agent.step ?? null,
     metrics: null,
+    instanceOf: null,
     status: 'idle',
     task: '',
     progress: null,
@@ -233,10 +236,94 @@ export function suggestLiveAgent(run: LiveRun, ref: string): string | null {
   const wanted = meaningfulWords(ref)
   if (wanted.length === 0) return null
   const matches = run.agents.filter((agent) => {
+    if (agent.instanceOf !== null) return false
     const own = [...meaningfulWords(agent.key), ...meaningfulWords(agent.name)]
     return wanted.every((word) => own.some((item) => item.startsWith(word)))
   })
   return matches.length === 1 ? (matches[0]?.key ?? null) : null
+}
+
+interface InstanceRef {
+  base: string
+  index: number
+}
+
+const INSTANCE_REF = /^(.*\S)\s*#\s*(\d{1,3})$/
+
+export function parseInstanceRef(ref: string): InstanceRef | null {
+  const match = INSTANCE_REF.exec(ref.trim())
+  if (match === null) return null
+  const base = match[1] ?? ''
+  const index = Number(match[2])
+  return base.length === 0 || !Number.isInteger(index) ? null : { base, index }
+}
+
+export function instanceKey(baseKey: string, index: number): string {
+  return `${baseKey}#${index}`
+}
+
+export function instanceNumber(agent: Pick<LiveAgent, 'key' | 'instanceOf'>): number | null {
+  if (agent.instanceOf === null) return null
+  const parsed = parseInstanceRef(agent.key)
+  return parsed === null ? null : parsed.index
+}
+
+function instanceAgent(base: LiveAgent, index: number): LiveAgent {
+  return {
+    ...idleAgent({
+      key: instanceKey(base.key, index),
+      name: clip(`${base.name} #${index}`, LIVE_LIMITS.agentRefChars),
+      color: base.color,
+      icon: base.icon,
+      role: base.role,
+      position: null,
+      step: base.step,
+    }),
+    instanceOf: base.key,
+  }
+}
+
+function unknownAgent(run: LiveRun, ref: string, parsed: InstanceRef | null): LiveError {
+  const baseSuggestion = parsed === null ? null : suggestLiveAgent(run, parsed.base)
+  return {
+    code: 'unknown_agent',
+    message: `No agent "${ref}" in this team.`,
+    candidates: run.agents.map((agent) => agent.key),
+    suggestion:
+      parsed === null
+        ? suggestLiveAgent(run, ref)
+        : baseSuggestion === null
+          ? null
+          : instanceKey(baseSuggestion, parsed.index),
+  }
+}
+
+const AGENT_LIMIT: LiveError = {
+  code: 'agent_limit',
+  message: `A run holds at most ${LIVE_LIMITS.agentsPerRun} agents.`,
+}
+
+function resolveInstance(
+  run: LiveRun,
+  ref: string,
+  parsed: InstanceRef,
+): Result<{ agent: LiveAgent; added: boolean }, LiveError> | null {
+  const base = findLiveAgent(run, parsed.base)
+  if (base === undefined || base.instanceOf !== null) return null
+  if (parsed.index === 1) return ok({ agent: base, added: false })
+  if (parsed.index < LIVE_LIMITS.minInstance || parsed.index > LIVE_LIMITS.maxInstance) {
+    return err({
+      code: 'unknown_agent',
+      message: `No agent "${ref}": instance numbers go from ${LIVE_LIMITS.minInstance} to ${LIVE_LIMITS.maxInstance}.`,
+      candidates: run.agents.map((agent) => agent.key),
+      suggestion: null,
+    })
+  }
+  const key = instanceKey(base.key, parsed.index)
+  const existing = run.agents.find((agent) => agent.key === key)
+  if (existing !== undefined) return ok({ agent: existing, added: false })
+  if (run.agents.length >= LIVE_LIMITS.agentsPerRun) return err(AGENT_LIMIT)
+  return ok({ agent: instanceAgent(base, parsed.index), added: true })
 }
 
 function resolveAgent(
@@ -245,21 +332,36 @@ function resolveAgent(
 ): Result<{ agent: LiveAgent; added: boolean }, LiveError> {
   const found = findLiveAgent(run, ref)
   if (found !== undefined) return ok({ agent: found, added: false })
+  const parsed = parseInstanceRef(ref)
+  if (parsed !== null) {
+    const instance = resolveInstance(run, ref, parsed)
+    if (instance !== null) return instance
+  }
   if (run.workflowId !== null && run.agents.length > 0) {
-    return err({
-      code: 'unknown_agent',
-      message: `No agent "${ref}" in this team.`,
-      candidates: run.agents.map((agent) => agent.key),
-      suggestion: suggestLiveAgent(run, ref),
-    })
+    return err(unknownAgent(run, ref, parsed))
   }
-  if (run.agents.length >= LIVE_LIMITS.agentsPerRun) {
-    return err({
-      code: 'agent_limit',
-      message: `A run holds at most ${LIVE_LIMITS.agentsPerRun} agents.`,
-    })
-  }
+  if (run.agents.length >= LIVE_LIMITS.agentsPerRun) return err(AGENT_LIMIT)
   return ok({ agent: adHocAgent(ref, run), added: true })
+}
+
+function insertAgent(agents: readonly LiveAgent[], added: LiveAgent): LiveAgent[] {
+  if (added.instanceOf === null) return [...agents, added]
+  let at = -1
+  agents.forEach((agent, index) => {
+    if (agent.key === added.instanceOf || agent.instanceOf === added.instanceOf) at = index
+  })
+  if (at < 0) return [...agents, added]
+  return [...agents.slice(0, at + 1), added, ...agents.slice(at + 1)]
+}
+
+function edgesWith(edges: readonly LiveEdge[], added: LiveAgent): LiveEdge[] {
+  const base = added.instanceOf
+  if (base === null) return [...edges]
+  const origins = edges.filter((edge) => edge.to === base).map((edge) => edge.from)
+  const fresh = origins
+    .filter((from) => !edges.some((edge) => edge.from === from && edge.to === added.key))
+    .map((from) => ({ from, to: added.key }))
+  return [...edges, ...fresh]
 }
 
 function clampProgress(progress: number): number {
@@ -351,9 +453,11 @@ export function applyLiveReport(
   const resolved = resolveAgent(run, clip(report.agent, LIVE_LIMITS.agentRefChars))
   if (!resolved.ok) return resolved
   const updated = nextAgent(resolved.value.agent, report, stamp.now)
-  const agents = resolved.value.added
-    ? [...run.agents, updated]
+  const added = resolved.value.added
+  const agents = added
+    ? insertAgent(run.agents, updated)
     : run.agents.map((agent) => (agent.key === updated.key ? updated : agent))
+  const edges = added ? edgesWith(run.edges, updated) : run.edges
   const entry: LiveEntry = {
     id: stamp.entryId,
     at: stamp.now,
@@ -362,7 +466,7 @@ export function applyLiveReport(
     status: updated.status,
     text: agentEntryText(updated, report),
   }
-  return ok({ run: withEntry({ ...run, agents, updatedAt: stamp.now }, entry), entry })
+  return ok({ run: withEntry({ ...run, agents, edges, updatedAt: stamp.now }, entry), entry })
 }
 
 export function applyLiveReports(

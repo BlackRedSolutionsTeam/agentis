@@ -23,6 +23,7 @@ function agent(key: string, status: LiveAgent['status'] = 'idle'): LiveAgent {
     finishedAt: null,
     step: null,
     metrics: null,
+    instanceOf: null,
     position: null,
   }
 }

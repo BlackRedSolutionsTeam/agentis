@@ -1,3 +1,4 @@
+import { instanceNumber } from '@agentis/core'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Hourglass, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -6,6 +7,7 @@ import { SPRING } from '@/shared/motion'
 import { AGENT_COLOR_HEX, AGENT_ICON_COMPONENT } from '@/shared/ui/agentVisuals'
 import { cn } from '@/shared/ui/cn'
 import { ProgressRing } from './LiveBits'
+import { displayName } from './liveLabels'
 import {
   STAGE_H,
   STAGE_W,
@@ -66,15 +68,21 @@ interface NodeProps {
   point: StagePoint
   big: boolean
   reduced: boolean
+  origin: StagePoint | undefined
 }
 
-function StageNode({ agent, point, big, reduced }: NodeProps) {
+function StageNode({ agent, point, big, reduced, origin }: NodeProps) {
   const [hovered, setHovered] = useState(false)
   const color = AGENT_COLOR_HEX[agent.color]
   const Icon = AGENT_ICON_COMPONENT[agent.icon]
   const size = big ? 76 : 60
   const busy = isBusy(agent)
   const position = { left: point.x, top: point.y }
+  const instance = instanceNumber(agent)
+  const entry =
+    origin === undefined
+      ? { opacity: 0, scale: 0.4 }
+      : { opacity: 0, scale: 0.4, left: origin.x, top: origin.y }
 
   return (
     <motion.div
@@ -89,7 +97,7 @@ function StageNode({ agent, point, big, reduced }: NodeProps) {
       onPointerLeave={() => {
         setHovered(false)
       }}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
+      initial={reduced ? { opacity: 0 } : entry}
       animate={{ opacity: 1, scale: 1, left: position.left, top: position.top }}
       transition={SPRING.node}
     >
@@ -168,6 +176,18 @@ function StageNode({ agent, point, big, reduced }: NodeProps) {
             />
           )}
         </motion.div>
+        {instance !== null && (
+          <motion.span
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING.snappy}
+            className="border-void bg-surface-2 tabular absolute -top-1 -left-1 grid h-5 min-w-5 place-items-center rounded-full border-2 px-1 font-mono text-[10px] font-semibold"
+            style={{ color }}
+            aria-hidden="true"
+          >
+            #{instance}
+          </motion.span>
+        )}
         <AnimatePresence>
           {(agent.status === 'done' || agent.status === 'failed' || agent.status === 'waiting') && (
             <motion.span
@@ -199,7 +219,7 @@ function StageNode({ agent, point, big, reduced }: NodeProps) {
             agent.status === 'idle' ? 'text-text-3' : 'text-text',
           )}
         >
-          {agent.name}
+          {displayName(agent)}
         </span>
         {agent.progress !== null && agent.status !== 'idle' && (
           <span className="tabular font-mono text-[10.5px]" style={{ color }}>
@@ -401,6 +421,7 @@ export function LiveStage({ run, reduced }: LiveStageProps) {
               point={point}
               big={agent.key === centerKey}
               reduced={reduced}
+              origin={agent.instanceOf === null ? undefined : layout.nodes.get(agent.instanceOf)}
             />
           )
         })}

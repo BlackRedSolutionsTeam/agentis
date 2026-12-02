@@ -1,10 +1,11 @@
+import { instanceNumber } from '@agentis/core'
 import { AnimatePresence, motion } from 'motion/react'
 import type { LiveAgent } from '@/shared/api/contract'
 import { SPRING } from '@/shared/motion'
 import { AGENT_COLOR_HEX, AGENT_ICON_COMPONENT } from '@/shared/ui/agentVisuals'
 import { cn } from '@/shared/ui/cn'
 import { StatusPill, Typewriter } from './LiveBits'
-import { AGENT_STATUS_LABEL } from './liveLabels'
+import { AGENT_STATUS_LABEL, displayName } from './liveLabels'
 import { formatElapsed } from './liveState'
 
 const ROLE_LABEL: Record<LiveAgent['role'], string> = {
@@ -31,6 +32,7 @@ function AgentCard({ agent, now, reduced }: AgentCardProps) {
   const color = AGENT_COLOR_HEX[agent.color]
   const Icon = AGENT_ICON_COMPONENT[agent.icon]
   const busy = agent.status === 'working' || agent.status === 'waiting'
+  const instance = instanceNumber(agent)
   const statusColor = agent.status === 'working' ? color : undefined
   const duration =
     agent.startedAt === null
@@ -65,7 +67,21 @@ function AgentCard({ agent, now, reduced }: AgentCardProps) {
           <Icon size={19} style={{ color }} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13.5px] font-semibold">{agent.name}</p>
+          <p className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold">
+            <span className="truncate">{displayName(agent)}</span>
+            {instance !== null && (
+              <motion.span
+                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={SPRING.snappy}
+                className="tabular shrink-0 rounded-full px-1.5 font-mono text-[10.5px]"
+                style={{ background: `${color}24`, color }}
+                aria-label={`instância ${instance}`}
+              >
+                #{instance}
+              </motion.span>
+            )}
+          </p>
           <p className="text-text-3 truncate font-mono text-[11px]">
             {ROLE_LABEL[agent.role]} · {agent.key}
           </p>
@@ -126,7 +142,9 @@ export function AgentCards({
   reduced: boolean
 }) {
   const ordered = [...agents].sort(
-    (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name),
+    (a, b) =>
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      a.name.localeCompare(b.name, 'pt-BR', { numeric: true }),
   )
   if (agents.length === 0) return null
   return (

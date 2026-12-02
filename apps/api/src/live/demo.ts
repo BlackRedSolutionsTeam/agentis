@@ -147,13 +147,30 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     report: {
       agent: 'revisor',
       status: 'working',
-      task: 'Conferindo contraste, textos e versão mobile',
+      task: 'Conferindo contraste e versão mobile',
       progress: 20,
+    },
+  },
+  {
+    at: 22_300,
+    report: {
+      agent: 'revisor#2',
+      status: 'working',
+      task: 'Conferindo acessibilidade e textos alternativos',
+      progress: 15,
     },
   },
   {
     at: 23_800,
     report: { agent: 'revisor', progress: 65, task: 'Achou 2 ajustes de espaçamento no celular' },
+  },
+  {
+    at: 24_400,
+    report: {
+      agent: 'revisor#2',
+      progress: 55,
+      task: 'Revisando 3 de 5 imagens sem texto alternativo',
+    },
   },
   {
     at: 25_000,
@@ -169,6 +186,14 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     report: { agent: 'dev', status: 'done', task: 'Landing pronta, sem avisos no build' },
   },
   {
+    at: 27_200,
+    report: {
+      agent: 'revisor#2',
+      status: 'done',
+      task: 'Acessibilidade aprovada, textos alternativos completos',
+    },
+  },
+  {
     at: 27_800,
     report: { agent: 'revisor', status: 'done', task: 'Tudo certo: aprovado para publicar' },
   },
@@ -181,7 +206,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     finish: {
       status: 'done',
       summary:
-        'Landing page pronta: pesquisa, texto, código e revisão feitos por quatro agentes em paralelo.',
+        'Landing page pronta: pesquisa, texto, código e revisão feitos em paralelo, com dois revisores ao mesmo tempo.',
     },
   },
 ]

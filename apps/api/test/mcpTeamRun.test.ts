@@ -656,4 +656,86 @@ describe('ao vivo com métricas', () => {
     })
     expect(foreignBatch.isError).toBe(true)
   })
+
+  it('instâncias slug#n: dois juízes juntos, nome, arestas, erro com sugestão e relatório', async () => {
+    const client = await writer()
+    const workflowId = await stagedTeam(client)
+    const tools = await client.listTools()
+    for (const name of ['live_start', 'live_report', 'live_report_batch']) {
+      const description = tools.tools.find((tool) => tool.name === name)?.description ?? ''
+      expect(description).toContain('"agent":"juiz-de-achados#2"')
+    }
+    const started = await callOk(client, 'live_start', { title: 'Revisão', workflowId })
+    const runId = String(started.runId)
+    const batch = await callOk(client, 'live_report_batch', {
+      runId,
+      reports: [
+        { agent: 'juiz', status: 'working', task: 'Julga estilo', progress: 10 },
+        { agent: 'juiz#2', status: 'working', task: 'Julga segurança', progress: 10 },
+      ],
+    })
+    const agents = z
+      .array(z.object({ key: z.string(), name: z.string(), status: z.string() }))
+      .parse(batch.agents)
+    expect(agents.find((agent) => agent.key === 'juiz#2')).toMatchObject({
+      name: 'Juiz #2',
+      status: 'working',
+    })
+    await callOk(client, 'live_report', {
+      runId,
+      agent: 'Juiz #2',
+      status: 'done',
+      metrics: { durationMs: 5000, tokensIn: 70 },
+    })
+    await callOk(client, 'live_report', {
+      runId,
+      agent: 'juiz',
+      status: 'done',
+      metrics: { durationMs: 3000 },
+    })
+
+    const unknown = await call(client, 'live_report', { runId, agent: 'jui#2', status: 'working' })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.text).toContain('Did you mean "juiz#2"?')
+    expect(unknown.text).toContain('<slug>#<n>')
+    const invented = await call(client, 'live_report', { runId, agent: 'agente-1' })
+    expect(invented.isError).toBe(true)
+    const outOfRange = await call(client, 'live_report', { runId, agent: 'juiz#100' })
+    expect(outOfRange.isError).toBe(true)
+
+    const report = await callOk(client, 'get_run_report', { runId })
+    const stages = z
+      .array(z.object({ step: z.number().nullable(), agents: z.array(z.string()) }))
+      .parse(report.stages)
+    expect(stages.find((stage) => stage.step === 2)?.agents).toEqual(['juiz', 'juiz#2'])
+    expect(z.object({ agents: z.array(z.string()) }).parse(report.criticalPath).agents).toContain(
+      'juiz#2',
+    )
+
+    const live = await t.call('/api/live', { cookie: user.cookie })
+    const body = z
+      .object({
+        runs: z.array(
+          z.looseObject({
+            id: z.string(),
+            agents: z.array(
+              z.looseObject({
+                key: z.string(),
+                instanceOf: z.string().nullable(),
+                step: z.number().nullable(),
+              }),
+            ),
+            edges: z.array(z.object({ from: z.string(), to: z.string() })),
+          }),
+        ),
+      })
+      .parse(await live.json())
+    const run = body.runs.find((item) => item.id === runId)
+    expect(run?.agents.find((agent) => agent.key === 'juiz#2')).toMatchObject({
+      instanceOf: 'juiz',
+      step: 2,
+    })
+    expect(run?.agents.find((agent) => agent.key === 'juiz')?.instanceOf).toBeNull()
+    expect(run?.edges).toContainEqual({ from: 'orquestrador', to: 'juiz#2' })
+  })
 })
