@@ -1,9 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
-import { FileUp, FolderInput, Plus, WifiOff, X } from 'lucide-react'
+import { FolderInput, Plus, WifiOff, X } from 'lucide-react'
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -14,9 +12,8 @@ import {
 } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { LIMITS } from '@agentis/core'
-import { parseAgentFile } from '@agentis/core/agent-file'
 import { authClient } from '@/features/auth'
-import { DropOverlay, ImportDialog, type PendingImport } from '@/features/import'
+import { isLinkedCopy, ShareDialogHost, useCommunityUi } from '@/features/community'
 import {
   ALL_FILTER,
   filterKey,
@@ -37,27 +34,17 @@ import {
   writeProjectFilter,
   type ProjectFilter,
 } from '@/features/projects'
-import {
-  AGENT_FILE_FILTERS,
-  documentToWorkspace,
-  getBrowserStorage,
-  getFileGateway,
-  listLegacyWorkflows,
-  useWorkspaceStore,
-  type LegacyWorkflow,
-} from '@/features/workspace'
 import { workflowPath } from '@/app/appNav'
 import { preloadEditorWhenIdle } from '@/app/preloadEditor'
 import type { WorkflowSummary } from '@/shared/api/contract'
 import { errorMessage } from '@/shared/api/http'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { mcpTokensApi } from '@/shared/api/mcpTokensApi'
-import { describeImportFailure, workflowsApi } from '@/shared/api/workflowsApi'
 import { SPRING, useEffectsLevel, variants } from '@/shared/motion'
 import { Button } from '@/shared/ui/Button'
 import { confirm } from '@/shared/ui/confirmStore'
 import { ErrorBlock } from '@/shared/ui/ErrorBlock'
-import { toast, useToastStore } from '@/shared/ui/toastStore'
+import { toast } from '@/shared/ui/toastStore'
 import { useLayer } from '@/shared/ui/layerStore'
 import { useMediaQuery } from '@/shared/ui/useMediaQuery'
 import { useNow } from '@/shared/ui/useNow'
@@ -75,16 +62,11 @@ import {
 } from './dashboardParams'
 import { CardSkeletons, EmptyDashboard, NoResults } from './DashboardStates'
 import { useDelayedFlag } from '@/shared/ui/useDelayedFlag'
-import { LegacyImportBanner } from './LegacyImportBanner'
 import { NewWorkflowDialog, type NewWorkflowInput } from './NewWorkflowDialog'
 import { Toolbar } from './Toolbar'
 import { useWorkflowActions, useWorkflowList } from './useWorkflows'
 import { WorkflowCard } from './WorkflowCard'
 import { WorkflowRow } from './WorkflowRow'
-
-const ExportDialog = lazy(() =>
-  import('@/features/export').then((module) => ({ default: module.ExportDialog })),
-)
 
 const VIEW_KEY = 'agentis:v1:dashboard-view'
 const STRIP_KEY = 'agentis:v1:connect-ai-dismissed'
@@ -170,6 +152,7 @@ export function DashboardPage() {
   const projects = projectList.data?.items
   const wide = useMediaQuery(WIDE_QUERY)
   const openMove = useProjectUi((state) => state.openMove)
+  const openShare = useCommunityUi((state) => state.openShare)
   const deletedIds = useProjectUi((state) => state.deletedIds)
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set())
   const [selectionScope, setSelectionScope] = useState(() => filterKey(filter))
@@ -184,12 +167,8 @@ export function DashboardPage() {
   const [dialogOpenState, setDialogOpen] = useState(false)
   const dialogOpen = dialogOpenState || search.get('novo') === '1'
   const [dialogError, setDialogError] = useState<string | null>(null)
-  const [pending, setPending] = useState<PendingImport | null>(null)
   const [freshIds, setFreshIds] = useState<ReadonlySet<string>>(new Set())
   const [renameSignals, setRenameSignals] = useState<Record<string, number>>({})
-  const [exportOpen, setExportOpen] = useState(false)
-  const [exportMounted, setExportMounted] = useState(false)
-  const [legacy, setLegacy] = useState<LegacyWorkflow[]>([])
   const [stripDismissed, setStripDismissed] = useState(() => readStored(STRIP_KEY) === '1')
   const gridRef = useRef<HTMLDivElement>(null)
 
@@ -214,7 +193,7 @@ export function DashboardPage() {
     return params.q.trim() === '' ? all : all.filter((group) => group.items.length > 0)
   }, [sectioned, projects, arranged, params.q])
   const morph = !reduced && (items?.length ?? 0) <= MORPH_LIMIT
-  const busy = actions.create.isPending || actions.importFile.isPending
+  const busy = actions.create.isPending
   const openProjectId = filterProjectId(filter)
 
   const setFilter = useCallback(
@@ -269,18 +248,6 @@ export function DashboardPage() {
       { replace: true },
     )
   }, [setSearch])
-
-  useEffect(() => {
-    let cancelled = false
-    void listLegacyWorkflows(getBrowserStorage())
-      .then((entries) => {
-        if (!cancelled) setLegacy(entries)
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   useEffect(() => preloadEditorWhenIdle(), [])
 
@@ -376,78 +343,6 @@ export function DashboardPage() {
     actions.remove.mutate(workflow.id)
   }
 
-  async function exportWorkflow(workflow: WorkflowSummary): Promise<void> {
-    const preparing = toast('Preparando exportação…', { durationMs: 2000 })
-    try {
-      const detail = await workflowsApi.get(workflow.id)
-      const converted = documentToWorkspace(detail.document)
-      if (!converted.ok) throw new Error('O documento deste workflow não pôde ser lido.')
-      useWorkspaceStore.getState().open(converted.workspace)
-      setExportMounted(true)
-      setExportOpen(true)
-    } catch (cause) {
-      toast(errorMessage(cause, 'Não foi possível exportar.'), { kind: 'error' })
-    } finally {
-      useToastStore.getState().dismiss(preparing)
-    }
-  }
-
-  const importText = useCallback(async (text: string, byteLength: number): Promise<void> => {
-    const parsed = parseAgentFile(text, byteLength)
-    if (!parsed.ok) {
-      await confirm({
-        title: 'Não foi possível importar',
-        message: parsed.errors
-          .slice(0, 5)
-          .map((error) => `• ${error.message}`)
-          .join('\n'),
-        details: 'Nada foi alterado.',
-        confirmLabel: 'Entendi',
-        tone: 'neutral',
-        hideCancel: true,
-      })
-      return
-    }
-    setPending({
-      text,
-      byteLength,
-      workspace: parsed.workspace,
-      migratedFrom: parsed.migratedFrom ?? null,
-    })
-  }, [])
-
-  const importFromDialog = useCallback(async (): Promise<void> => {
-    const opened = await getFileGateway().openTextFile({
-      filters: AGENT_FILE_FILTERS,
-      maxBytes: LIMITS.agentFileBytes,
-    })
-    if (opened !== null) await importText(opened.text, opened.byteLength)
-  }, [importText])
-
-  async function confirmImport(): Promise<void> {
-    if (pending === null) return
-    try {
-      const result = await actions.importFile.mutateAsync({
-        text: pending.text,
-        projectId: openProjectId,
-      })
-      setPending(null)
-      markFresh(result.summary.id)
-      toast(`Workflow «${result.summary.name}» importado`, { kind: 'success' })
-    } catch (cause) {
-      await confirm({
-        title: 'Não foi possível importar',
-        message: describeImportFailure(cause)
-          .map((line) => `• ${line}`)
-          .join('\n'),
-        details: 'Nada foi alterado.',
-        confirmLabel: 'Entendi',
-        tone: 'neutral',
-        hideCancel: true,
-      })
-    }
-  }
-
   function renameWorkflow(workflow: WorkflowSummary, name: string): void {
     actions.rename.mutate({ id: workflow.id, name })
   }
@@ -469,6 +364,10 @@ export function DashboardPage() {
       openMove(idsFor(workflow.id))
     } else if (event.key === 'F2') {
       event.preventDefault()
+      if (isLinkedCopy(workflow.community)) {
+        toast('Cópia da comunidade: desvincule para renomear.')
+        return
+      }
       setRenameSignals((current) => ({
         ...current,
         [workflow.id]: (current[workflow.id] ?? 0) + 1,
@@ -557,7 +456,9 @@ export function DashboardPage() {
                 onMove: () => {
                   openMove(idsFor(workflow.id))
                 },
-                onExport: () => void exportWorkflow(workflow),
+                onShare: () => {
+                  openShare(workflow.id)
+                },
                 onDelete: () => void remove(workflow),
               }}
             />
@@ -688,15 +589,6 @@ export function DashboardPage() {
           {hasAny && (
             <div className="flex items-center gap-2">
               <Button
-                variant="ghost"
-                disabled={!online || busy}
-                onClick={() => void importFromDialog()}
-                className="h-10 px-0 md:px-3 pointer-coarse:h-11"
-              >
-                <FileUp size={14} aria-hidden="true" />
-                Importar .agent
-              </Button>
-              <Button
                 variant="accent"
                 disabled={!online || busy}
                 onClick={openDialog}
@@ -723,15 +615,6 @@ export function DashboardPage() {
               <WifiOff size={15} aria-hidden="true" />
               Sem conexão. Mostrando a última lista.
             </motion.div>
-          )}
-          {legacy.length > 0 && (
-            <LegacyImportBanner
-              key="legacy"
-              entries={legacy}
-              onDone={() => {
-                setLegacy([])
-              }}
-            />
           )}
           {showStrip && (
             <ConnectAiStrip
@@ -831,7 +714,6 @@ export function DashboardPage() {
             busy={busy || !online}
             onCreate={openDialog}
             onExample={() => void createExample()}
-            onImport={() => void importFromDialog()}
           />
         ) : noMatch ? (
           <NoResults
@@ -868,38 +750,12 @@ export function DashboardPage() {
           onClose={closeDialog}
           onCreate={(input) => void create(input)}
         />
-        <ImportDialog
-          pending={pending}
-          currentName=""
-          modes={['new']}
-          onConfirm={confirmImport}
-          onCancel={() => {
-            setPending(null)
-          }}
-        />
-        <DropOverlay
-          onAgentFile={(text, byteLength) => {
-            void importText(text, byteLength)
-          }}
-        />
-        {exportMounted && (
-          <Suspense fallback={null}>
-            <ExportDialog
-              open={exportOpen}
-              initialMode="zip"
-              onClose={() => {
-                setExportOpen(false)
-                useWorkspaceStore.getState().close()
-              }}
-              onFocusNode={() => undefined}
-            />
-          </Suspense>
-        )}
         <ProjectDialogs
           onCreated={(project) => {
             setFilter({ kind: 'project', id: project.id })
           }}
         />
+        <ShareDialogHost />
       </div>
     </div>
   )

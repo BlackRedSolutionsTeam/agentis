@@ -59,6 +59,7 @@ describe('senha', () => {
 describe('nextPath', () => {
   it('só aceita destinos dentro do app', () => {
     expect(nextPath('/app/w/123')).toBe('/app/w/123')
+    expect(nextPath('/app/comunidade/0193-abc')).toBe('/app/comunidade/0193-abc')
     expect(nextPath(null)).toBe('/app')
     expect(nextPath('https://mal.com')).toBe('/app')
     expect(nextPath('//mal.com')).toBe('/app')

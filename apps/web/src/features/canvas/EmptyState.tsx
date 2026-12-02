@@ -9,17 +9,11 @@ interface EmptyStateProps {
   onCreateAgent: () => void
   onCreateSkill: () => void
   onLoadExample: () => void
-  onImport: () => void
 }
 
 const GHOST_PATH = 'M 148 56 C 224 56, 224 88, 300 88'
 
-export function EmptyState({
-  onCreateAgent,
-  onCreateSkill,
-  onLoadExample,
-  onImport,
-}: EmptyStateProps) {
+export function EmptyState({ onCreateAgent, onCreateSkill, onLoadExample }: EmptyStateProps) {
   const reduced = useEffectsLevel() === 'reduced'
   return (
     <motion.div
@@ -78,13 +72,6 @@ export function EmptyState({
           Carregar exemplo
         </Button>
       </div>
-      <button
-        type="button"
-        onClick={onImport}
-        className="text-text-3 hover:text-text-2 text-xs underline-offset-4 transition-colors duration-(--dur-fast) hover:underline"
-      >
-        ou arraste um arquivo .agent aqui
-      </button>
     </motion.div>
   )
 }

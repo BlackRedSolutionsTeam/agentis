@@ -76,8 +76,14 @@ export function SkillLibrary() {
   const collapsed = useCanvasUi((state) => state.libraryCollapsed)
   const setCollapsed = useCanvasUi((state) => state.setLibraryCollapsed)
   const ws = useWorkspaceStore((state) => state.workspace)
+  const readOnly = useWorkspaceStore((state) => state.readOnly)
   const commands = useCanvasCommands()
   if (ws === null) return null
+  const onCreate = readOnly
+    ? null
+    : () => {
+        commands.addNode('skill')
+      }
 
   return (
     <motion.aside
@@ -95,9 +101,7 @@ export function SkillLibrary() {
             onExpand={() => {
               setCollapsed(false)
             }}
-            onCreate={() => {
-              commands.addNode('skill')
-            }}
+            onCreate={onCreate}
           />
         ) : (
           <LibraryPanel
@@ -106,9 +110,7 @@ export function SkillLibrary() {
             onCollapse={() => {
               setCollapsed(true)
             }}
-            onCreate={() => {
-              commands.addNode('skill')
-            }}
+            onCreate={onCreate}
           />
         )}
       </AnimatePresence>
@@ -125,7 +127,7 @@ const swap = {
 interface LibraryRailProps {
   count: number
   onExpand: () => void
-  onCreate: () => void
+  onCreate: (() => void) | null
 }
 
 function LibraryRail({ count, onExpand, onCreate }: LibraryRailProps) {
@@ -150,13 +152,15 @@ function LibraryRail({ count, onExpand, onCreate }: LibraryRailProps) {
           </span>
         </button>
       </Tooltip>
-      <IconButton
-        label="Nova skill"
-        shortcut="S"
-        icon={<Plus size={16} aria-hidden="true" />}
-        tooltipSide="bottom"
-        onClick={onCreate}
-      />
+      {onCreate !== null && (
+        <IconButton
+          label="Nova skill"
+          shortcut="S"
+          icon={<Plus size={16} aria-hidden="true" />}
+          tooltipSide="bottom"
+          onClick={onCreate}
+        />
+      )}
     </motion.div>
   )
 }
@@ -164,7 +168,7 @@ function LibraryRail({ count, onExpand, onCreate }: LibraryRailProps) {
 interface LibraryPanelProps {
   ws: Workspace
   onCollapse: () => void
-  onCreate: () => void
+  onCreate: (() => void) | null
 }
 
 function LibraryPanel({ ws, onCollapse, onCreate }: LibraryPanelProps) {
@@ -195,12 +199,14 @@ function LibraryPanel({ ws, onCollapse, onCreate }: LibraryPanelProps) {
             Skills
             <span className="text-text-3 tabular ml-2 text-xs font-medium">{ws.skills.length}</span>
           </h2>
-          <IconButton
-            label="Nova skill"
-            shortcut="S"
-            icon={<Plus size={16} aria-hidden="true" />}
-            onClick={onCreate}
-          />
+          {onCreate !== null && (
+            <IconButton
+              label="Nova skill"
+              shortcut="S"
+              icon={<Plus size={16} aria-hidden="true" />}
+              onClick={onCreate}
+            />
+          )}
           <IconButton
             label="Recolher skills"
             icon={<PanelLeftClose size={16} aria-hidden="true" />}
@@ -232,7 +238,9 @@ function LibraryPanel({ ws, onCollapse, onCreate }: LibraryPanelProps) {
           />
         </label>
         <p className="text-text-3 px-1 text-xs leading-relaxed">
-          {targetAgent === undefined ? (
+          {onCreate === null ? (
+            'Cópia da comunidade: as skills ficam só para leitura.'
+          ) : targetAgent === undefined ? (
             'Arraste uma skill até um agente para dar acesso.'
           ) : (
             <>
@@ -248,13 +256,15 @@ function LibraryPanel({ ws, onCollapse, onCreate }: LibraryPanelProps) {
           <div className="text-text-3 border-border m-2 flex flex-col items-center gap-2 rounded-lg border border-dashed px-3 py-5 text-center text-xs">
             <FileText size={18} className="text-skill" aria-hidden="true" />
             Nenhuma skill ainda.
-            <button
-              type="button"
-              onClick={onCreate}
-              className="text-skill font-medium hover:underline"
-            >
-              Criar a primeira skill
-            </button>
+            {onCreate !== null && (
+              <button
+                type="button"
+                onClick={onCreate}
+                className="text-skill font-medium hover:underline"
+              >
+                Criar a primeira skill
+              </button>
+            )}
           </div>
         ) : groups.length === 0 ? (
           <p className="text-text-3 px-2 py-4 text-xs">Nenhuma skill com «{query.trim()}».</p>
@@ -276,8 +286,9 @@ function LibraryPanel({ ws, onCollapse, onCreate }: LibraryPanelProps) {
                       row={row}
                       agents={agents}
                       selected={selected.has(row.skill.id)}
-                      targetAgentId={targetAgent?.id ?? null}
+                      targetAgentId={onCreate === null ? null : (targetAgent?.id ?? null)}
                       targetAgentName={targetAgent?.name ?? ''}
+                      readOnly={onCreate === null}
                     />
                   ))}
                 </AnimatePresence>
@@ -296,9 +307,17 @@ interface SkillItemProps {
   selected: boolean
   targetAgentId: Id | null
   targetAgentName: string
+  readOnly: boolean
 }
 
-function SkillItem({ row, agents, selected, targetAgentId, targetAgentName }: SkillItemProps) {
+function SkillItem({
+  row,
+  agents,
+  selected,
+  targetAgentId,
+  targetAgentName,
+  readOnly,
+}: SkillItemProps) {
   const { skill, users, issues } = row
   const ref = useRef<HTMLLIElement>(null)
   const dragging = useCanvasUi((state) => state.draggingSkillId === skill.id)
@@ -319,8 +338,9 @@ function SkillItem({ row, agents, selected, targetAgentId, targetAgentName }: Sk
       transition={{ duration: DURATION.base, ease: EASE.standard }}
     >
       <div
-        draggable
+        draggable={!readOnly}
         onDragStart={(event) => {
+          if (readOnly) return
           event.dataTransfer.setData(SKILL_MIME, skill.id)
           event.dataTransfer.effectAllowed = 'link'
           useCanvasUi.getState().startSkillDrag(skill.id)
@@ -335,7 +355,8 @@ function SkillItem({ row, agents, selected, targetAgentId, targetAgentName }: Sk
           useCanvasUi.getState().setHoveredSkill(null)
         }}
         className={cn(
-          'group relative flex cursor-grab items-center gap-2 rounded-lg border border-transparent py-1.5 pr-1.5 pl-1 transition-colors duration-(--dur-fast) active:cursor-grabbing',
+          'group relative flex items-center gap-2 rounded-lg border border-transparent py-1.5 pr-1.5 pl-1 transition-colors duration-(--dur-fast)',
+          !readOnly && 'cursor-grab active:cursor-grabbing',
           'hover:bg-surface-2 hover:border-border',
           selected && 'bg-skill/10 border-skill/35 hover:bg-skill/12',
         )}
@@ -343,7 +364,10 @@ function SkillItem({ row, agents, selected, targetAgentId, targetAgentName }: Sk
         <GripVertical
           size={14}
           aria-hidden="true"
-          className="text-text-3 shrink-0 opacity-0 transition-opacity duration-(--dur-fast) group-hover:opacity-100"
+          className={cn(
+            'text-text-3 shrink-0 opacity-0 transition-opacity duration-(--dur-fast)',
+            !readOnly && 'group-hover:opacity-100',
+          )}
         />
         <button
           type="button"

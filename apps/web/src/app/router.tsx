@@ -9,6 +9,7 @@ import {
   SignUpPage,
   VerifyEmailPage,
 } from '@/features/auth'
+import { CommunityPage, ListingPage } from '@/features/community'
 import { DashboardPage } from '@/features/dashboard'
 import { EditorRoute } from './EditorRoute'
 import { AppLayout } from './AppLayout'
@@ -40,6 +41,8 @@ export const router = createBrowserRouter([
             children: [
               { index: true, Component: DashboardPage },
               { path: 'conta/:secao?', Component: AccountPage },
+              { path: 'comunidade', Component: CommunityPage },
+              { path: 'comunidade/:listingId', Component: ListingPage },
             ],
           },
           { path: 'w/:id', Component: EditorRoute },

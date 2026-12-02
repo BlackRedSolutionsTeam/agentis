@@ -25,6 +25,7 @@ export type DomainErrorCode =
   | 'delegation-step-invalid'
   | 'export-options-invalid'
   | 'position-exhausted'
+  | 'listing-empty'
 
 export interface DomainError {
   code: DomainErrorCode

@@ -158,7 +158,7 @@ const updateWorkflowOp = z.object({
     exportOptions: exportOptionsPatchSchema
       .optional()
       .describe(
-        'Export options, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork.',
+        'Delegation options stored with the workflow, partial: delegationMode (central|sessions), board, maxDepth (2-10), sessionTimeoutMinutes (1-60), allowedCommands, codexSandboxNetwork.',
       ),
   }),
 })

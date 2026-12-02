@@ -164,7 +164,7 @@ export function validateWorkspace(ws: Workspace): Issue[] {
           {
             code: 'workspace-empty',
             severity: 'error',
-            message: 'Crie pelo menos um agente para exportar.',
+            message: 'Crie pelo menos um agente.',
             target: { kind: 'workspace', id: ws.id },
           },
         ]

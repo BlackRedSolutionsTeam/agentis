@@ -47,6 +47,7 @@ export function AgentInspector({
   onFocusNode,
 }: AgentInspectorProps) {
   const workspace = useWorkspaceStore((state) => state.workspace)
+  const readOnly = useWorkspaceStore((state) => state.readOnly)
   const updateAgent = useWorkspaceStore((state) => state.updateAgent)
   const nameFocus = useUiSignals((state) => state.nameFocus)
   const clearNameFocus = useUiSignals((state) => state.clearNameFocus)
@@ -118,12 +119,16 @@ export function AgentInspector({
         accent={AGENT_COLOR_HEX[agent.color]}
         avatar={<Icon size={20} aria-hidden="true" />}
         onClose={onClose}
-        onDelete={onDelete}
+        {...(readOnly ? {} : { onDelete })}
         badge={<RoleBadge role={role} accent={AGENT_COLOR_HEX[agent.color]} size="md" />}
       />
       <IssueList messages={messages} />
       <Tabs label="Seções do agente" tabs={tabs} value={tab} onChange={setTab} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <fieldset
+        disabled={readOnly}
+        aria-label={readOnly ? 'Somente leitura' : undefined}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+      >
         {tab === 'general' && (
           <TabPanel id="general">
             <DraftField
@@ -165,7 +170,7 @@ export function AgentInspector({
               label="Identificador (slug)"
               value={agent.slug}
               mono
-              hint={`Nome do arquivo exportado: agents/${agent.slug}.md`}
+              hint={`Nome do arquivo do agente: agents/${agent.slug}.md`}
               onCommit={(value) => commit({ slug: value })}
               aside={
                 <Button
@@ -243,7 +248,7 @@ export function AgentInspector({
             <ToolsInput tools={agent.tools} onChange={(tools) => commit({ tools })} />
           </TabPanel>
         )}
-      </div>
+      </fieldset>
     </div>
   )
 }

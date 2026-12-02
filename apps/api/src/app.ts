@@ -4,6 +4,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { createAuth } from './auth/auth'
 import { authEmailLimits } from './auth/emailLimits'
 import { createUserResolver, requireUser } from './auth/requireUser'
+import { communityRoutes, workflowCommunityRoutes } from './community/routes'
 import { configRoutes } from './config/routes'
 import { API_LIMITS } from './contract'
 import { allowedWebOrigins } from './env'
@@ -53,6 +54,7 @@ export function createApp(deps: AppDeps): CreatedApp {
     logger,
     rateLimiter: services.authLimiter,
     onPasswordChanged: (userId) => services.mcpTokens.revokeAll(userId),
+    onUserDeleting: (userId) => services.community.forgetUser(userId),
     onUserDeleted: (userId) => {
       events.closeUser(userId)
       return Promise.resolve()
@@ -105,10 +107,14 @@ export function createApp(deps: AppDeps): CreatedApp {
   )
 
   app.use('/workflows/*', ...guarded, noStore)
+  app.route('/workflows', workflowCommunityRoutes({ service: services.community }))
   app.route(
     '/workflows',
     workflowRoutes({ service: services.workflows, events, limiter, resolveUser }),
   )
+
+  app.use('/community/*', ...guarded, noStore)
+  app.route('/community', communityRoutes({ service: services.community, limiter }))
 
   app.use('/projects/*', ...guarded, noStore)
   app.route('/projects', projectRoutes({ service: services.projects, limiter }))

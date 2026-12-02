@@ -49,7 +49,7 @@ export function registerEditTools(server: McpServer, context: McpContext): void 
     {
       title: 'Create agent',
       description:
-        'Add an agent node. Only "name" is required, but export needs "description" (when to use it) and "instructions" (its system prompt). It is placed on the canvas automatically unless you pass "position". To build several things at once use apply_ops. Example: {"workflowId":"...","name":"Reviewer","description":"Reviews diffs for bugs.","instructions":"You review code...","color":"blue","icon":"search"}.',
+        'Add an agent node. Only "name" is required, but a complete agent needs "description" (when to use it) and "instructions" (its system prompt). It is placed on the canvas automatically unless you pass "position". To build several things at once use apply_ops. Example: {"workflowId":"...","name":"Reviewer","description":"Reviews diffs for bugs.","instructions":"You review code...","color":"blue","icon":"search"}.',
       inputSchema: agentPatchSchema.required({ name: true }).extend({
         workflowId: workflowIdSchema,
         expectedRevision: expectedRevisionSchema,

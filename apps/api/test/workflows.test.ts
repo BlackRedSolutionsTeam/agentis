@@ -403,68 +403,31 @@ describe('renomear, duplicar, excluir e restaurar', () => {
   })
 })
 
-describe('importar .agent', () => {
-  it('importa um arquivo v1 migrando para a versão atual, com id novo', async () => {
-    const response = await t.call('/api/workflows/import', {
-      cookie: user.cookie,
-      text: fixture('v1-completo.agent'),
-    })
-    expect(response.status).toBe(201)
-    const result = await readJson(
-      response,
-      z.object({ summary: summarySchema, migratedFrom: z.number().optional() }),
-    )
-    expect(result.migratedFrom).toBe(1)
-    expect(result.summary.lastEditSource).toBe('import')
-    const original = z
-      .object({ workspace: z.object({ id: z.string() }) })
-      .parse(JSON.parse(fixture('v1-completo.agent')))
-    expect(result.summary.id).not.toBe(original.workspace.id)
-    const detail = await readJson(
-      await t.call(`/api/workflows/${result.summary.id}`, { cookie: user.cookie }),
-      detailSchema,
-    )
-    expect(detail.document).toMatchObject({ delegations: [] })
-    expect(detail.migratedFrom).toBeUndefined()
-  })
-
-  it('importa um arquivo v2 com delegações', async () => {
-    const response = await t.call('/api/workflows/import', {
-      cookie: user.cookie,
-      text: fixture('v2-completo.agent'),
-    })
-    expect(response.status).toBe(201)
-    const result = await readJson(response, z.object({ summary: summarySchema }))
-    expect(result.summary.delegationCount).toBeGreaterThan(0)
-  })
+describe('documento em versão antiga', () => {
+  async function insertOld(name: string, version: number): Promise<string> {
+    const envelope = z
+      .object({ workspace: z.record(z.string(), z.unknown()) })
+      .parse(JSON.parse(fixture(name)))
+    const id = crypto.randomUUID()
+    const document = JSON.stringify({ ...envelope.workspace, id })
+    await t.db.execute(sql`
+      insert into workflows (id, owner_id, name, document, document_version, size_bytes)
+      values (${id}, ${user.id}, 'Antigo', ${document}::jsonb, ${version}, ${document.length})
+    `)
+    return id
+  }
 
   it.each([
-    'invalido-json.agent',
-    'invalido-formato.agent',
-    'invalido-campos.agent',
-    'invalido-ligacao-orfa.agent',
-    'invalido-versao-futura.agent',
-    'invalido-delegacao-orfa.agent',
-    'invalido-delegacao-duplicada.agent',
-    'invalido-delegacao-propria.agent',
-  ])('recusa %s com 422 e mensagens legíveis, sem gravar', async (name) => {
-    const response = await t.call('/api/workflows/import', {
-      cookie: user.cookie,
-      text: fixture(name),
-    })
-    expect(response.status).toBe(422)
-    const problem = await problemOf(response)
-    expect(problem.code).toBe('invalid_agent_file')
-    expect(problem.errors?.length).toBeGreaterThan(0)
-    expect(problem.errors?.every((error) => error.message.length > 0)).toBe(true)
-    const list = await readJson(await t.call('/api/workflows', { cookie: user.cookie }), listSchema)
-    expect(list.total).toBe(0)
-  })
-
-  it('recusa corpo vazio como arquivo inválido', async () => {
-    const response = await t.call('/api/workflows/import', { cookie: user.cookie, text: '' })
-    expect(response.status).toBe(422)
-    expect((await problemOf(response)).code).toBe('invalid_agent_file')
+    ['v1-completo.agent', 1],
+    ['v2-completo.agent', 2],
+  ])('migra %s na leitura e informa a versão de origem', async (name, version) => {
+    const id = await insertOld(name, version)
+    const response = await t.call(`/api/workflows/${id}`, { cookie: user.cookie })
+    expect(response.status).toBe(200)
+    const detail = await readJson(response, detailSchema)
+    expect(detail.migratedFrom).toBe(version)
+    expect(detail.document).toMatchObject({ id, exportOptions: { maxDepth: 5 } })
+    expect(Array.isArray(detail.document['delegations'])).toBe(true)
   })
 })
 
@@ -562,17 +525,18 @@ describe('cota de armazenamento por usuário', () => {
     `)
   }
 
-  it('recusa criar, importar e duplicar com 413 quando a cota já está cheia', async () => {
+  it('recusa criar, salvar maior e duplicar com 413 quando a cota já está cheia', async () => {
     const created = await createWorkflow(t, user)
     await fillStorage(user.id, quota)
     const create = await t.call('/api/workflows', { cookie: user.cookie, json: {} })
     expect(create.status).toBe(413)
     expect((await problemOf(create)).code).toBe('storage_quota')
-    const imported = await t.call('/api/workflows/import', {
+    const saved = await t.call(`/api/workflows/${created.id}`, {
+      method: 'PUT',
       cookie: user.cookie,
-      text: fixture('v2-minimo.agent'),
+      json: { revision: 1, document: { ...teamWorkspace('Cheio'), id: created.id } },
     })
-    expect(imported.status).toBe(413)
+    expect(saved.status).toBe(413)
     const duplicated = await t.call(`/api/workflows/${created.id}/duplicate`, {
       cookie: user.cookie,
       json: {},

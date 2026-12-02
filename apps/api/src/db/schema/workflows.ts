@@ -8,9 +8,12 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { users } from './auth'
+import { communityListings } from './community'
 import { projects } from './projects'
 
 export interface ThumbnailNode {
@@ -30,7 +33,7 @@ export interface Thumbnail {
   edges: ThumbnailEdge[]
 }
 
-export const LAST_EDIT_SOURCES = ['web', 'mcp', 'import'] as const
+export const LAST_EDIT_SOURCES = ['web', 'mcp', 'import', 'community'] as const
 export type LastEditSource = (typeof LAST_EDIT_SOURCES)[number]
 
 export const workflows = pgTable(
@@ -52,6 +55,10 @@ export const workflows = pgTable(
     sizeBytes: integer('size_bytes').notNull(),
     thumbnail: jsonb('thumbnail').$type<Thumbnail>(),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    sourceListingId: uuid('source_listing_id').references((): AnyPgColumn => communityListings.id, {
+      onDelete: 'set null',
+    }),
+    sourceRevision: integer('source_revision'),
     lastEditSource: text('last_edit_source').$type<LastEditSource>().notNull().default('web'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -65,7 +72,10 @@ export const workflows = pgTable(
       'workflows_counts_non_negative',
       sql`${table.agentCount} >= 0 and ${table.skillCount} >= 0 and ${table.linkCount} >= 0 and ${table.delegationCount} >= 0`,
     ),
-    check('workflows_last_edit_source', sql`${table.lastEditSource} in ('web', 'mcp', 'import')`),
+    check(
+      'workflows_last_edit_source',
+      sql`${table.lastEditSource} in ('web', 'mcp', 'import', 'community')`,
+    ),
     index('workflows_owner_updated_idx')
       .on(table.ownerId, table.updatedAt.desc(), table.id)
       .where(sql`${table.deletedAt} is null`),
@@ -78,6 +88,12 @@ export const workflows = pgTable(
     index('workflows_owner_project_idx')
       .on(table.ownerId, table.projectId)
       .where(sql`${table.deletedAt} is null`),
+    uniqueIndex('workflows_owner_source_idx')
+      .on(table.ownerId, table.sourceListingId)
+      .where(sql`${table.deletedAt} is null and ${table.sourceListingId} is not null`),
+    index('workflows_source_listing_idx')
+      .on(table.sourceListingId)
+      .where(sql`${table.sourceListingId} is not null`),
     index('workflows_deleted_at_idx')
       .on(table.deletedAt)
       .where(sql`${table.deletedAt} is not null`),

@@ -42,7 +42,7 @@ describe('parseAgentFile', () => {
     })
   })
 
-  it('migra o arquivo v2 para a v3 com as opções de exportação padrão e informa a origem', () => {
+  it('migra o arquivo v2 para a v3 com as opções de delegação padrão e informa a origem', () => {
     for (const fixture of [v2completo, v2minimo]) {
       const result = parseAgentFile(fixture)
       expect(result.ok).toBe(true)
@@ -59,7 +59,7 @@ describe('parseAgentFile', () => {
     }
   })
 
-  it('recusa opções de exportação fora da faixa', () => {
+  it('recusa opções de delegação fora da faixa', () => {
     const envelope = JSON.parse(completo) as { workspace: { exportOptions: { maxDepth: number } } }
     envelope.workspace.exportOptions.maxDepth = 11
     expect(parseAgentFile(JSON.stringify(envelope)).ok).toBe(false)

@@ -5,7 +5,6 @@ import {
   createWorkflowBody,
   duplicateWorkflowBody,
   idParam,
-  importWorkflowQuery,
   listWorkflowsQuery,
   moveWorkflowsBody,
   patchWorkflowBody,
@@ -78,9 +77,7 @@ export function workflowRoutes(deps: WorkflowRouteDeps): Hono<AppEnv> {
   app.use(
     '*',
     sizeLimitFor((context) =>
-      context.req.method === 'PUT' || context.req.path.endsWith('/import')
-        ? API_LIMITS.documentBodyBytes
-        : API_LIMITS.jsonBodyBytes,
+      context.req.method === 'PUT' ? API_LIMITS.documentBodyBytes : API_LIMITS.jsonBodyBytes,
     ),
   )
 
@@ -93,19 +90,6 @@ export function workflowRoutes(deps: WorkflowRouteDeps): Hono<AppEnv> {
     const body = parseInput(createWorkflowBody, await readJsonBody(context.req.raw))
     return context.json(await service.create(context.var.user.id, body), 201)
   })
-
-  app.post(
-    '/import',
-    limitBy(deps.limiter, 'workflow-big-write', BIG_WRITE_RULE, (context) => context.var.user.id),
-    async (context) => {
-      const query = parseInput(importWorkflowQuery, context.req.query())
-      const text = await context.req.text()
-      return context.json(
-        await service.importFile(context.var.user.id, text, { projectId: query.project }),
-        201,
-      )
-    },
-  )
 
   app.post('/move', async (context) => {
     const body = parseInput(moveWorkflowsBody, await readJsonBody(context.req.raw))

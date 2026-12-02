@@ -10,8 +10,14 @@ export interface McpPrincipal {
   scope: McpTokenScope
 }
 
+export interface McpProjectScope {
+  id: string
+  name: string
+}
+
 export interface McpContext {
   principal: McpPrincipal
+  project: McpProjectScope | null
   clientName: string
   workflows: WorkflowService
   projects: ProjectService

@@ -5,6 +5,7 @@ import { preloadEditor } from '@/app/preloadEditor'
 import { cn } from '@/shared/ui/cn'
 import { relativeTime } from '@/shared/ui/relativeTime'
 import { GraphThumb } from '@/shared/ui/GraphThumb'
+import { CommunityBadge, isLinkedCopy } from '@/features/community'
 import { isPickClick, useCardDrag } from './cardDrag'
 import { Count, InlineName, type WorkflowItemProps } from './WorkflowCard'
 import { WorkflowMenu } from './WorkflowMenu'
@@ -87,8 +88,9 @@ export function WorkflowRow({
             onRename={onRename}
             className="font-display text-sm font-semibold"
           />
-          <p className="text-text-3 mt-0.5 truncate text-xs">
-            Atualizado {relativeTime(workflow.updatedAt, now)}
+          <p className="text-text-3 mt-0.5 flex min-w-0 items-center gap-2 text-xs">
+            <span className="truncate">Atualizado {relativeTime(workflow.updatedAt, now)}</span>
+            <CommunityBadge community={workflow.community} />
           </p>
         </div>
         <div className="hidden items-center gap-1.5 sm:flex">
@@ -97,7 +99,12 @@ export function WorkflowRow({
           <Count icon={FileText} value={workflow.skillCount} label="skills" />
         </div>
         <div className="relative z-20">
-          <WorkflowMenu name={workflow.name} readOnly={readOnly} {...handlers} />
+          <WorkflowMenu
+            name={workflow.name}
+            readOnly={readOnly}
+            linked={isLinkedCopy(workflow.community)}
+            {...handlers}
+          />
         </div>
       </div>
     </motion.article>

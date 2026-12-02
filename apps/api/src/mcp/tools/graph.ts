@@ -1,11 +1,5 @@
-import { APP_INFO, analyzeDelegations, type Workspace } from '@agentis/core'
+import { analyzeDelegations, type Workspace } from '@agentis/core'
 import { resolveItem, type RefKind } from '@agentis/core/commands'
-import {
-  buildExportBundle,
-  buildFileTreePreview,
-  byteLength,
-  formatFileTree,
-} from '@agentis/core/export'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import type { McpContext } from '../context'
@@ -13,17 +7,13 @@ import { ToolInputError, runTool, success } from '../toolKit'
 import {
   depthShape,
   describeDepth,
-  issueShape,
   problemsShape,
   summarizeProblems,
-  targetsSchema,
-  toIssueView,
   workflowIdSchema,
 } from './shapes'
 
 const GRAPH_INSTRUCTIONS_CHARS = 600
 const FILE_CONTENT_BUDGET = 100_000
-const PREVIEW_CONTENT_CHARS = 20_000
 const MAX_PROBLEM_ISSUES = 100
 
 function resolveOrThrow(kind: RefKind, ws: Workspace, ref: string) {
@@ -246,13 +236,8 @@ export function registerGraphTools(server: McpServer, context: McpContext): void
     {
       title: 'List problems',
       description:
-        'Validate a workflow like the app does. Errors block export (missing description or instructions, empty workflow). Warnings do not (orphan skill, delegation cycle, chain too deep for a target). Also reports the delegation depth per export target. Example: {"workflowId":"..."}.',
-      inputSchema: z.object({
-        workflowId: workflowIdSchema,
-        targets: targetsSchema
-          .optional()
-          .describe('Limit delegationDepth.byTarget to these targets.'),
-      }),
+        'Validate a workflow like the app does. Errors mark what must be fixed (missing description or instructions, empty workflow). Warnings are advice (orphan skill, delegation cycle, chain deeper than maxDepth). Also reports the longest delegation chain and the cycles. Example: {"workflowId":"..."}.',
+      inputSchema: z.object({ workflowId: workflowIdSchema }),
       outputSchema: problemsShape.extend({
         revision: z.number(),
         delegationDepth: depthShape,
@@ -268,111 +253,9 @@ export function registerGraphTools(server: McpServer, context: McpContext): void
           const snapshot = await workflows.read(principal.userId, args.workflowId)
           const problems = summarizeProblems(snapshot.workspace, MAX_PROBLEM_ISSUES)
           const depth = describeDepth(snapshot.workspace)
-          const wanted = args.targets
-          const byTarget =
-            wanted === undefined
-              ? depth.byTarget
-              : Object.fromEntries(
-                  Object.entries(depth.byTarget).filter(([target]) =>
-                    wanted.some((item) => item === target),
-                  ),
-                )
           return success(
             `${problems.errors} errors, ${problems.warnings} warnings. Longest delegation chain: ${depth.maxChain}.`,
-            { ...problems, revision: snapshot.revision, delegationDepth: { ...depth, byTarget } },
-          )
-        },
-      ),
-  )
-
-  server.registerTool(
-    'preview_export',
-    {
-      title: 'Preview export',
-      description:
-        'Dry run of the export for Claude Code, Codex, Cursor and/or Gemini CLI: the file tree, the file sizes and the warnings (including delegation that the target only approximates). Nothing is written. Pass showFiles (up to 5 paths from the tree) to read their content. If the workflow has blocking errors, "blocked" is true and "issues" lists them. Example: {"workflowId":"...","targets":["claude-code","cursor"],"showFiles":[".claude/agents/reviewer.md"]}.',
-      inputSchema: z.object({
-        workflowId: workflowIdSchema,
-        targets: targetsSchema,
-        showFiles: z.array(z.string().max(300)).max(5).optional(),
-      }),
-      outputSchema: z.object({
-        blocked: z.boolean(),
-        issues: z.array(issueShape),
-        tree: z.string(),
-        files: z.array(z.object({ path: z.string(), bytes: z.number() })),
-        warnings: z.array(
-          z.object({
-            code: z.string(),
-            message: z.string(),
-            target: z.string().optional(),
-            path: z.string().optional(),
-          }),
-        ),
-        contents: z.array(
-          z.object({ path: z.string(), content: z.string(), truncated: z.boolean() }),
-        ),
-      }),
-      annotations: { readOnlyHint: true, idempotentHint: true },
-    },
-    (args) =>
-      runTool(
-        context,
-        'preview_export',
-        { access: 'read', workflowId: args.workflowId },
-        async () => {
-          const { workspace } = await workflows.read(principal.userId, args.workflowId)
-          const built = buildExportBundle(workspace, args.targets, {
-            app: APP_INFO,
-            exportedAt: new Date().toISOString(),
-          })
-          if (!built.ok) {
-            if (built.error.code !== 'blocked') throw new ToolInputError(built.error.message)
-            const issues = built.error.issues.map((issue) => toIssueView(workspace, issue))
-            return success(
-              `Export blocked by ${issues.length} problems. Fix them and preview again.`,
-              {
-                blocked: true,
-                issues,
-                tree: '',
-                files: [],
-                warnings: [],
-                contents: [],
-              },
-            )
-          }
-          const { files, warnings } = built.value
-          const contents = (args.showFiles ?? []).map((path) => {
-            const file = files.find((item) => item.path === path)
-            if (file === undefined) {
-              throw new ToolInputError(
-                `No file "${path}" in this export. Paths: ${files
-                  .slice(0, 20)
-                  .map((item) => item.path)
-                  .join(', ')}.`,
-              )
-            }
-            return {
-              path,
-              content: cut(file.content, PREVIEW_CONTENT_CHARS),
-              truncated: file.content.length > PREVIEW_CONTENT_CHARS,
-            }
-          })
-          return success(
-            `${files.length} files for ${args.targets.join(', ')}; ${warnings.length} warnings.`,
-            {
-              blocked: false,
-              issues: [],
-              tree: formatFileTree(buildFileTreePreview(files)),
-              files: files.map((file) => ({ path: file.path, bytes: byteLength(file.content) })),
-              warnings: warnings.map((warning) => ({
-                code: warning.code,
-                message: warning.message,
-                ...(warning.target === undefined ? {} : { target: warning.target }),
-                ...(warning.path === undefined ? {} : { path: warning.path }),
-              })),
-              contents,
-            },
+            { ...problems, revision: snapshot.revision, delegationDepth: depth },
           )
         },
       ),

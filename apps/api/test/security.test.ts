@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -16,6 +15,7 @@ import {
   createWorkflow,
   problemSchema,
   readJson,
+  type TestUser,
 } from './helpers'
 import { teamWorkspace } from './workspaces'
 
@@ -216,28 +216,40 @@ describe('rate limit da API logada', () => {
 })
 
 describe('limite de escritas grandes', () => {
-  it('a 31ª importação em 1 h recebe 429, e o limite é por usuário', async () => {
+  function bigDocument(id: string) {
+    const ws = teamWorkspace('Grande')
+    const files = Array.from({ length: 6 }, (_, index) => ({
+      id: `arquivo-${index}`,
+      path: `ref/parte-${index}.md`,
+      content: 'x'.repeat(200_000),
+    }))
+    return { ...ws, id, skills: ws.skills.map((skill) => ({ ...skill, files })) }
+  }
+
+  async function saveBig(user: TestUser, id: string, revision: number): Promise<Response> {
+    return limited.call(`/api/workflows/${id}`, {
+      method: 'PUT',
+      cookie: user.cookie,
+      json: { revision, document: bigDocument(id) },
+    })
+  }
+
+  it('o 31º salvamento acima de 1 MB em 1 h recebe 429, e o limite é por usuário', async () => {
     const user = await createUser(limited)
     const other = await createUser(limited)
-    const file = readFileSync(
-      new URL('../../../packages/core/src/agent-file/fixtures/v2-minimo.agent', import.meta.url),
-      'utf8',
-    )
+    const created = await createWorkflow(limited, user)
     const statuses: number[] = []
+    let revision = created.revision
     for (let index = 0; index < 31; index += 1) {
-      const response = await limited.call('/api/workflows/import', {
-        cookie: user.cookie,
-        text: file,
-      })
+      const response = await saveBig(user, created.id, revision)
       statuses.push(response.status)
+      if (response.ok)
+        revision = z.object({ revision: z.number() }).parse(await response.json()).revision
     }
-    expect(statuses.slice(0, 30).every((status) => status === 201)).toBe(true)
+    expect(statuses.slice(0, 30).every((status) => status === 200)).toBe(true)
     expect(statuses[30]).toBe(429)
-    const fromOther = await limited.call('/api/workflows/import', {
-      cookie: other.cookie,
-      text: file,
-    })
-    expect(fromOther.status).toBe(201)
+    const mine = await createWorkflow(limited, other)
+    expect((await saveBig(other, mine.id, mine.revision)).status).toBe(200)
   })
 })
 

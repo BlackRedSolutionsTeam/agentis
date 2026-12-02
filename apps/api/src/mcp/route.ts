@@ -12,6 +12,7 @@ import type { WorkflowService } from '../workflows/service'
 import { clientNameFromUserAgent } from './clientName'
 import type { McpContext } from './context'
 import { createAgentisMcpServer } from './server'
+import { PROJECT_HEADER, resolveProjectScope } from './skills/projectScope'
 
 export const MCP_MAX_BODY_BYTES = 5 * 1024 * 1024
 
@@ -43,6 +44,7 @@ export function mcpRoutes(deps: McpRouteDeps): Hono<AppEnv> {
     const { userId, tokenId, tokenName, scope } = context.var.mcp
     const mcpContext: McpContext = {
       principal: { userId, tokenId, tokenName, scope },
+      project: await resolveProjectScope(deps.projects, userId, context.req.header(PROJECT_HEADER)),
       clientName: clientNameFromUserAgent(context.req.header('user-agent')),
       workflows: deps.workflows,
       projects: deps.projects,

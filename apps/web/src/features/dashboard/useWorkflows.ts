@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '@/shared/api/http'
 import { queryKeys } from '@/shared/api/queryKeys'
-import type { ImportResult } from '@/shared/api/contract'
 import {
   patchWorkflowList,
   replaceWorkflowItem,
@@ -97,14 +96,5 @@ export function useWorkflowActions() {
     },
   })
 
-  const importFile = useMutation({
-    mutationFn: (input: { text: string; projectId: string | null }): Promise<ImportResult> =>
-      workflowsApi.importAgentFile(input.text, input.projectId),
-    onSuccess: (result) => {
-      patchWorkflowList(client, (items) => replaceWorkflowItem(items, result.summary))
-      void client.invalidateQueries({ queryKey: queryKeys.projects })
-    },
-  })
-
-  return { create, rename, duplicate, remove, restore, importFile }
+  return { create, rename, duplicate, remove, restore }
 }

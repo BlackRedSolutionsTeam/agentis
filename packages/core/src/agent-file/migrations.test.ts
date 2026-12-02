@@ -101,7 +101,7 @@ describe('migração v2 para v3', () => {
     codexSandboxNetwork: false,
   }
 
-  it('acrescenta as opções de exportação padrão sem alterar o resto', () => {
+  it('acrescenta as opções de delegação padrão sem alterar o resto', () => {
     const v2 = JSON.parse(v2completo) as Envelope
     const migrated = migrateEnvelope(v2, 2, 3, migrations)
     expect(migrated.version).toBe(3)

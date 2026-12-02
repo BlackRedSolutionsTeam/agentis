@@ -125,8 +125,6 @@ const READ_TOOLS = [
   'get_agent',
   'get_skill',
   'list_problems',
-  'preview_export',
-  'export_agent_file',
   'list_projects',
 ]
 
@@ -135,7 +133,6 @@ const WRITE_TOOLS = [
   'rename_workflow',
   'duplicate_workflow',
   'delete_workflow',
-  'import_agent_file',
   'create_agent',
   'update_agent',
   'delete_agent',
@@ -238,7 +235,7 @@ describe('catálogo do servidor', () => {
     expect(prompts.map((prompt) => prompt.name)).toContain('build_agent_team')
     const prompt = await client.getPrompt({
       name: 'build_agent_team',
-      arguments: { goal: 'Revisar PRs e abrir issues', targets: 'claude-code,cursor' },
+      arguments: { goal: 'Revisar PRs e abrir issues' },
     })
     const first = prompt.messages[0]?.content
     expect(first?.type === 'text' ? first.text : '').toContain('Revisar PRs e abrir issues')
@@ -399,10 +396,6 @@ describe('montar um time com apply_ops', () => {
     expect(shallow.delegationDepth).toMatchObject({
       maxChain: 3,
       longestChain: ['orquestrador', 'testador', 'linter'],
-      byTarget: {
-        'claude-code': { limit: 5, withinLimit: true },
-        cursor: { limit: 5, withinLimit: true },
-      },
     })
     expect(listOf(shallow, 'issues').map((issue) => issue.code)).not.toContain(
       'delegation-too-deep',
@@ -423,10 +416,8 @@ describe('montar um time com apply_ops', () => {
       ],
     })
     const deep = await callOk(client, 'list_problems', { workflowId: created.id })
-    expect(deep.delegationDepth).toMatchObject({
-      maxChain: 4,
-      byTarget: { 'claude-code': { limit: 3, withinLimit: false } },
-    })
+    expect(deep.delegationDepth).toMatchObject({ maxChain: 4 })
+    expect(deep.delegationDepth).not.toHaveProperty('byTarget')
     expect(listOf(deep, 'issues').map((issue) => issue.code)).not.toContain('delegation-too-deep')
 
     const cycle = await callOk(client, 'add_delegation', {
@@ -437,43 +428,6 @@ describe('montar um time com apply_ops', () => {
     expect(listOf(cycle, 'warnings').map((issue) => issue.code)).toContain('delegation-cycle')
     const cyclic = await callOk(client, 'list_problems', { workflowId: created.id })
     expect(cyclic.delegationDepth).toMatchObject({ cycles: [expect.any(Array)] })
-  })
-
-  it('prévia da exportação lista a árvore, os arquivos e os avisos', async () => {
-    const created = await createWorkflow(t, user)
-    const client = await writer()
-    await buildTeam(client, created.id)
-    const preview = await callOk(client, 'preview_export', {
-      workflowId: created.id,
-      targets: ['claude-code', 'cursor'],
-      showFiles: ['.claude/agents/orquestrador.md'],
-    })
-    expect(preview.blocked).toBe(false)
-    const paths = listOf(preview, 'files').map((file) => file.path)
-    expect(paths).toEqual(
-      expect.arrayContaining(['.claude/agents/orquestrador.md', '.claude/agents/linter.md']),
-    )
-    expect(String(preview.tree)).toContain('.claude/')
-    const [shown] = listOf(preview, 'contents')
-    expect(String(shown?.content)).toContain('name: orquestrador')
-    expect(String(shown?.content)).toContain('Agent')
-    const codes = listOf(preview, 'warnings').map((warning) => warning.code)
-    expect(codes).toContain('board-protocol-only')
-    expect(codes).not.toContain('delegation-depth')
-  })
-
-  it('exportação bloqueada devolve os problemas em vez de erro', async () => {
-    const created = await createWorkflow(t, user)
-    const client = await writer()
-    await callOk(client, 'create_agent', { workflowId: created.id, name: 'Rascunho' })
-    const preview = await callOk(client, 'preview_export', {
-      workflowId: created.id,
-      targets: ['codex'],
-    })
-    expect(preview.blocked).toBe(true)
-    expect(listOf(preview, 'issues').map((issue) => issue.code)).toEqual(
-      expect.arrayContaining(['description-missing', 'instructions-missing']),
-    )
   })
 
   it('lote inválido não grava nada e diz o índice da operação', async () => {
@@ -593,7 +547,7 @@ describe('montar um time com apply_ops', () => {
 })
 
 describe('gestão de workflows pelo MCP', () => {
-  it('cria, lista, renomeia, duplica, exporta, importa e exclui', async () => {
+  it('cria, lista, renomeia, duplica e exclui', async () => {
     const client = await writer()
     const created = await callOk(client, 'create_workflow', {
       name: 'Via IA',
@@ -628,27 +582,6 @@ describe('gestão de workflows pelo MCP', () => {
     expect(copyView.id).not.toBe(workflow.id)
     expect(copyView.counts.agents).toBe(4)
 
-    const exported = await callOk(client, 'export_agent_file', { workflowId: workflow.id })
-    expect(String(exported.fileName)).toBe('via-ia-2.agent')
-    const imported = await callOk(client, 'import_agent_file', {
-      content: exported.content,
-      name: 'Importado',
-    })
-    const importedView = z
-      .looseObject({
-        id: z.string(),
-        name: z.string(),
-        counts: z.looseObject({ delegations: z.number() }),
-      })
-      .parse(imported.workflow)
-    expect(importedView).toMatchObject({ name: 'Importado' })
-    expect(importedView.counts.delegations).toBe(3)
-    expect(importedView.id).not.toBe(workflow.id)
-
-    const invalid = await call(client, 'import_agent_file', { content: '{"nada": true}' })
-    expect(invalid.isError).toBe(true)
-    expect(invalid.text).toContain('could not be imported')
-
     const wrongName = await call(client, 'delete_workflow', {
       workflowId: workflow.id,
       confirmName: 'outro nome',
@@ -670,44 +603,6 @@ describe('gestão de workflows pelo MCP', () => {
     const gone = await call(client, 'get_workflow', { workflowId: workflow.id })
     expect(gone.isError).toBe(true)
     expect(gone.text).toContain('Workflow not found')
-  })
-
-  it('migra .agent antigo (v1) ao importar', async () => {
-    const client = await writer()
-    const v1 = JSON.stringify({
-      format: 'agentis.agent',
-      version: 1,
-      savedAt: '2026-11-01T10:00:00.000Z',
-      app: { name: 'Agentis', version: '0.0.1' },
-      workspace: {
-        id: 'ws-1',
-        name: 'Antigo',
-        description: '',
-        agents: [
-          {
-            id: 'a1',
-            slug: 'solo',
-            name: 'Solo',
-            description: 'Sozinho.',
-            instructions: 'Faça.',
-            model: '',
-            tools: [],
-            color: 'red',
-            icon: 'bot',
-            position: { x: 0, y: 0 },
-            createdAt: '2026-11-01T10:00:00.000Z',
-            updatedAt: '2026-11-01T10:00:00.000Z',
-          },
-        ],
-        skills: [],
-        links: [],
-        viewport: { x: 0, y: 0, zoom: 1 },
-        createdAt: '2026-11-01T10:00:00.000Z',
-        updatedAt: '2026-11-01T10:00:00.000Z',
-      },
-    })
-    const imported = await callOk(client, 'import_agent_file', { content: v1 })
-    expect(imported.migratedFrom).toBe(1)
   })
 })
 
@@ -772,17 +667,6 @@ describe('projetos pelo MCP', () => {
         .workflow,
     )
     expect(copyElsewhere.project.id).toBe(beta.id)
-
-    const exported = await callOk(client, 'export_agent_file', { workflowId: inProject.id })
-    const imported = withProject.parse(
-      (
-        await callOk(client, 'import_agent_file', {
-          content: exported.content,
-          projectId: acme.id,
-        })
-      ).workflow,
-    )
-    expect(imported.project.id).toBe(acme.id)
 
     const out = await callOk(client, 'move_workflow', {
       workflowIds: [loose.id],
@@ -870,6 +754,7 @@ describe('segurança', () => {
   it('a guarda de escopo dentro da ferramenta recusa escrita com orientação', async () => {
     const context: McpContext = {
       principal: { userId: user.id, tokenId: 'x', tokenName: 'x', scope: 'read' },
+      project: null,
       clientName: 'teste',
       workflows: t.services.workflows,
       projects: t.services.projects,
@@ -895,8 +780,6 @@ describe('segurança', () => {
       ['get_agent', { agent: 'x' }],
       ['get_skill', { skill: 'x' }],
       ['list_problems', {}],
-      ['preview_export', { targets: ['codex'] }],
-      ['export_agent_file', {}],
       ['rename_workflow', { name: 'Roubado' }],
       ['duplicate_workflow', {}],
       ['delete_workflow', { confirmName: 'Novo workflow' }],
@@ -1003,13 +886,6 @@ describe('segurança', () => {
     expect(agent.instructions).toBe(payload)
     const list = await callOk(client, 'list_workflows', {})
     expect(list.total).toBe(1)
-    const preview = await callOk(client, 'preview_export', {
-      workflowId: created.id,
-      targets: ['claude-code'],
-      showFiles: ['.claude/agents/alvo.md'],
-    })
-    const [file] = listOf(preview, 'contents')
-    expect(String(file?.content).split('---')[1]).not.toContain('hooks')
   })
 
   it('GET e DELETE em /api/mcp respondem 405 e entrada inválida vira erro claro', async () => {
@@ -1071,5 +947,51 @@ describe('tempo real e último uso', () => {
       .parse(await list.json()).items
     expect(items[0]?.lastUsedAt).not.toBeNull()
     expect(items[0]?.lastUsedClient).toBe('cursor/1.5')
+  })
+})
+
+describe('cópia da comunidade', () => {
+  async function linkedCopy(): Promise<{ originalId: string; copyId: string; listingId: string }> {
+    const author = await createUser(t)
+    const created = await createWorkflow(t, author)
+    await buildTeam(await writer(author), created.id)
+    const shared = await t.call(`/api/workflows/${created.id}/community`, {
+      method: 'PUT',
+      cookie: author.cookie,
+      json: { shared: true },
+    })
+    const listingId = z.object({ listingId: z.string() }).parse(await shared.json()).listingId
+    const imported = await t.call(`/api/community/${listingId}/import`, {
+      cookie: user.cookie,
+      json: {},
+    })
+    expect(imported.status).toBe(201)
+    const copyId = z.object({ id: z.string() }).parse(await imported.json()).id
+    return { originalId: created.id, copyId, listingId }
+  }
+
+  it('list_workflows e get_workflow mostram o vínculo', async () => {
+    const { copyId, listingId } = await linkedCopy()
+    const client = await writer()
+    const listed = listOf(await callOk(client, 'list_workflows', {}), 'items')
+    expect(listed[0]?.community).toEqual({ kind: 'copy', listingId, following: true })
+    const read = await callOk(client, 'get_workflow', { workflowId: copyId })
+    expect(read.community).toEqual({ kind: 'copy', listingId, following: true })
+  })
+
+  it('escrever numa cópia vinculada falha com workflow_linked', async () => {
+    const { copyId } = await linkedCopy()
+    const client = await writer()
+    const before = await restDocument(user, copyId)
+    const ops = await call(client, 'apply_ops', {
+      workflowId: copyId,
+      ops: [{ op: 'create_agent', name: 'Intruso' }],
+    })
+    expect(ops.isError).toBe(true)
+    expect(ops.text).toContain('linked copy from the Agentis community')
+    const rename = await call(client, 'rename_workflow', { workflowId: copyId, name: 'Minha' })
+    expect(rename.isError).toBe(true)
+    expect(rename.text).toContain('read-only')
+    expect((await restDocument(user, copyId)).revision).toBe(before.revision)
   })
 })

@@ -7,6 +7,8 @@ describe('navegação do app', () => {
     expect(navKeyOf('/app/conta')).toBe('conta')
     expect(navKeyOf('/app/conta/seguranca')).toBe('conta')
     expect(navKeyOf('/app/conta/ia')).toBe('ia')
+    expect(navKeyOf('/app/comunidade')).toBe('comunidade')
+    expect(navKeyOf('/app/comunidade/abc')).toBe('comunidade')
   })
 
   it('agrupa as rotas para a transição', () => {
@@ -15,12 +17,15 @@ describe('navegação do app', () => {
     expect(routeGroupOf('/app')).toBe('app')
     expect(routeGroupOf('/app/conta/ia')).toBe('app')
     expect(routeGroupOf('/app/w/abc')).toBe('canvas')
+    expect(routeGroupOf('/app/comunidade/abc')).toBe('app')
   })
 
-  it('dentro do painel só troca a página entre painel e conta', () => {
+  it('dentro do painel troca a página entre painel, comunidade e conta', () => {
     expect(pageKeyOf('/app')).toBe('workflows')
     expect(pageKeyOf('/app/conta/ia')).toBe('conta')
     expect(pageKeyOf('/app/conta')).toBe('conta')
+    expect(pageKeyOf('/app/comunidade')).toBe('comunidade')
+    expect(pageKeyOf('/app/comunidade/abc')).toBe('comunidade-item')
   })
 
   it('monta o caminho do canvas', () => {

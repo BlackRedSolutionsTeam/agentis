@@ -94,7 +94,7 @@ max_turns: 10
 - **Config:** `experimental.enableAgents` (padrão ligado) e `agents.overrides` no `settings.json`. Existe também o A2A para subagentes remotos.
 - **Aproximação:** o orquestrador deve ser a sessão principal (instruções no `GEMINI.md`) e os subagentes ficam todos num nível só, sem orquestrador como subagente. Se o grafo tiver sub → sub, incorporar o conteúdo do neto no sub, ou fazer o orquestrador chamar todos diretamente.
 
-## Alinhamento com `docs/exportacao.md`
+## Alinhamento com o antigo `docs/exportacao.md` (removido em 2026-12-02)
 - O projeto hoje só liga agente a skill e não gera nenhuma relação agente → agente. A coluna `tools` está como "só Claude, lista com vírgulas" e nenhuma outra ferramenta recebe vínculo.
 - **Claude:** exportar `tools: Agent, ...` no sub que aciona outros. O `Agent(a, b)` funciona só se esse agente rodar como sessão principal (`claude --agent`). Como subagente a lista é ignorada. O limite padrão de 3 camadas conta a partir da conversa principal.
 - **Codex e Cursor:** sem campo. Incluir uma seção no corpo do agente (como a "Skills deste agente" já existente), por exemplo "Subagentes que você pode acionar", com os nomes. Em Cursor, citar a ferramenta Task.
@@ -103,8 +103,8 @@ max_turns: 10
 
 ## Incertezas
 - Codex: aninhamento e `max_depth` ausentes na doc oficial atual. O padrão 1 só vem de fonte secundária.
-- Cursor: a doc agora vive em docs.grok.com (como o `exportacao.md` já registra). O comportamento real entre IDE, CLI, SDK e cloud diverge entre doc e fórum.
-- Gemini: o `exportacao.md` cita um banner sobre o Antigravity CLI. As páginas que li não têm esse banner, e os caminhos do Antigravity não foram verificados.
+- Cursor: a doc agora vive em docs.grok.com (como o antigo `exportacao.md` já registra). O comportamento real entre IDE, CLI, SDK e cloud diverge entre doc e fórum.
+- Gemini: o antigo `exportacao.md` cita um banner sobre o Antigravity CLI. As páginas que li não têm esse banner, e os caminhos do Antigravity não foram verificados.
 - Claude: li a página inteira, exceto uma parte no meio.
 
 Arquivo lido: `/Users/vagneraraujo/Documents/Github/BlackRed/agentis/docs/exportacao.md`. Nada foi alterado.

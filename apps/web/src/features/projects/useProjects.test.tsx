@@ -63,6 +63,7 @@ function workflow(id: string, projectId: string | null): WorkflowSummary {
     lastEditSource: 'web',
     thumbnail: null,
     projectId,
+    community: null,
   }
 }
 

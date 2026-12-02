@@ -1,6 +1,5 @@
-import { apiJson, apiRequest, ApiError, isApiError } from './http'
+import { apiJson, apiRequest, isApiError } from './http'
 import {
-  importResultSchema,
   revisionConflictSchema,
   saveResultSchema,
   workflowDetailSchema,
@@ -8,7 +7,6 @@ import {
   workflowListSchema,
   workflowMoveResultSchema,
   workflowSummarySchema,
-  type ImportResult,
   type RevisionConflict,
   type SaveResult,
   type SortOrder,
@@ -122,25 +120,9 @@ export const workflowsApi = {
   restore: (id: string): Promise<WorkflowSummary> =>
     apiJson(path(id, '/restore'), workflowSummarySchema, { method: 'POST' }),
 
-  importAgentFile: (text: string, projectId: string | null = null): Promise<ImportResult> =>
-    apiJson(
-      projectId === null
-        ? '/api/workflows/import'
-        : `/api/workflows/import?project=${encodeURIComponent(projectId)}`,
-      importResultSchema,
-      { method: 'POST', text },
-    ),
-
   move: (workflowIds: readonly string[], projectId: string | null): Promise<WorkflowMoveResult> =>
     apiJson('/api/workflows/move', workflowMoveResultSchema, {
       method: 'POST',
       json: { workflowIds, projectId },
     }),
-}
-
-export function describeImportFailure(cause: unknown): string[] {
-  if (cause instanceof ApiError && cause.errors.length > 0) {
-    return cause.errors.map((error) => error.message)
-  }
-  return [cause instanceof Error ? cause.message : 'Não foi possível importar o arquivo.']
 }

@@ -1,6 +1,6 @@
-# Formato `.agent`
+# Schema do documento do workflow
 
-Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato que o Agentis grava no disco do app e o que o usuário exporta e importa de volta.
+O workflow é guardado no banco como um documento JSON (coluna `document`, JSONB, mais `documentVersion`) com a configuração inteira de um workspace. O usuário não baixa nem envia esse arquivo: o schema e as migrações servem para validar e atualizar os documentos que já estão no banco. O envelope se chama `agentis.agent` por herança do formato antigo; o código fica em `packages/core/src/agent-file`.
 
 ## Envelope (versão 4)
 
@@ -33,8 +33,7 @@ Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato qu
 }
 ```
 
-- `JSON.stringify(envelope, null, 2)` com uma quebra de linha no final.
-- As chaves seguem a ordem das interfaces de `packages/core/src/types.ts` (o objeto é montado de forma explícita em `serializeAgentFile`).
+- No banco vai só o objeto `workspace`; a versão fica em `documentVersion` (hoje 4, `CURRENT_AGENT_FILE_VERSION`).
 - Os arrays seguem a ordem de criação.
 - O schema aceita rascunho (descrição e instruções vazias). Completude é tarefa do `validateWorkspace`.
 - Chaves desconhecidas são descartadas na leitura. Ícone desconhecido vira `bot`.
@@ -43,9 +42,9 @@ Arquivo JSON UTF-8 com a configuração inteira de um workspace. É o formato qu
 
 Schemas: `schemaV1.ts` a `schemaV3.ts` (congelados) e `schemaV4.ts` (atual), em zod, em `packages/core/src/agent-file`. Limites: `packages/core/src/limits.ts`.
 
-## Leitura: `parseAgentFile(text, byteLength?, options?)`
+## Leitura e validação
 
-Cada etapa para no primeiro erro, exceto o schema e a integridade, que juntam todos os erros.
+A API valida cada documento gravado e cada documento lido por `checkWorkspaceDocument` (`apps/api/src/workflows/documentCodec.ts`), que monta o envelope com a `documentVersion` da linha e chama `parseAgentFile(text, byteLength?, options?)`. O web faz o mesmo ao receber o documento (`features/workspace/remoteDocument.ts`). Cada etapa para no primeiro erro, exceto o schema e a integridade, que juntam todos os erros.
 
 1. `byteLength` acima de 20 MB: `arquivo-grande` (o conteúdo nem é lido).
 2. JSON inválido: `json-invalido`.
@@ -58,7 +57,7 @@ Cada etapa para no primeiro erro, exceto o schema e a integridade, que juntam to
 6. Integridade (`checkIntegrity`): `id-duplicado` (inclui as delegações), `slug-duplicado`, `ligacao-orfa`, `ligacao-duplicada`, `delegacao-orfa`, `delegacao-duplicada`, `delegacao-propria`, `arquivo-duplicado`.
 7. Sucesso: `{ ok: true, workspace, migratedFrom? }`.
 
-Mensagens em português em `errorMessages.ts`. O diálogo de importação mostra até 20 erros e "e mais N" (`formatErrorsForDialog`).
+Documento fora do schema na gravação responde 422 `invalid_document`. Na leitura, documento de versão antiga é migrado e a resposta traz `migratedFrom` (`docs/api.md`). Mensagens em português em `errorMessages.ts`.
 
 ## Política de versão e migração
 
@@ -67,23 +66,23 @@ Mensagens em português em `errorMessages.ts`. O diálogo de importação mostra
 - A migração é pura, nunca descarta dado do usuário e preenche campos novos com o padrão.
 - Cada versão mantém o próprio `schemaVn.ts` congelado; só a atual valida.
 - Cada migração tem uma fixture `fixtures/vN-completo.agent` e um teste de que ela chega à versão atual sem perda (`migrations.test.ts` mostra o padrão com uma v0 fictícia).
-- Arquivos do app com versão antiga são migrados ao abrir e regravados na versão atual no próximo autosave.
+- Documentos com `documentVersion` antiga são migrados na leitura (`migratedFrom` informa a origem) e regravados na versão atual na próxima gravação.
 
 ## Histórico de versões
 
-| Versão | Mudança                                                                                                              | Migração                                                                                                                      |
-| ------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1      | Primeira versão: agentes, skills e ligações                                                                          |                                                                                                                               |
-| 2      | `workspace.delegations` (delegação agente → agente)                                                                  | `migrations[1]` acrescenta `delegations: []`; um `workspace` que não é objeto segue adiante e o schema acusa `campo-invalido` |
-| 3      | `workspace.exportOptions` (modo de delegação, quadro, profundidade, tempo, comandos liberados, rede do Codex; RN-40) | `migrations[2]` acrescenta as opções padrão                                                                                   |
-| 4      | `delegations[].step` opcional (etapa entre sub-agentes irmãos; RN-21)                                                | `migrations[3]` não muda nada: delegação sem `step` continua válida                                                           |
+| Versão | Mudança                                                                                                                                                                         | Migração                                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1      | Primeira versão: agentes, skills e ligações                                                                                                                                     |                                                                                                                               |
+| 2      | `workspace.delegations` (delegação agente → agente)                                                                                                                             | `migrations[1]` acrescenta `delegations: []`; um `workspace` que não é objeto segue adiante e o schema acusa `campo-invalido` |
+| 3      | `workspace.exportOptions` (modo de delegação, quadro, profundidade, tempo, comandos liberados, rede do Codex; hoje só a profundidade máxima tem uso, no aviso `delegation-cut`) | `migrations[2]` acrescenta as opções padrão                                                                                   |
+| 4      | `delegations[].step` opcional (etapa entre sub-agentes irmãos; RN-21)                                                                                                           | `migrations[3]` não muda nada: delegação sem `step` continua válida                                                           |
 
-Fixtures: `v4-completo.agent` e `v4-minimo.agent` (versão atual, com etapas), `v3-completo.agent` (congelada; o teste prova que chega à v4 sem perda), `v1-completo.agent` e `v1-minimo.agent` (congeladas; o teste prova que migram para a v2 sem perda), `v2-completo.agent` (orquestrador, cadeia de 4 e ciclo de 2), `v2-minimo.agent`, `invalido-delegacao-orfa.agent`, `invalido-delegacao-propria.agent` e `invalido-delegacao-duplicada.agent`. O diálogo de importação avisa "Arquivo migrado da versão N para a 4".
+Fixtures (`packages/core/src/agent-file/fixtures`): `v4-completo.agent` e `v4-minimo.agent` (versão atual, com etapas), `v3-completo.agent` (congelada; o teste prova que chega à v4 sem perda), `v1-completo.agent` e `v1-minimo.agent` (congeladas; o teste prova que migram para a v2 sem perda), `v2-completo.agent` (orquestrador, cadeia de 4 e ciclo de 2), `v2-minimo.agent`, `invalido-delegacao-orfa.agent`, `invalido-delegacao-propria.agent` e `invalido-delegacao-duplicada.agent`.
 
 ## Para subir de versão
 
 1. Congele `schemaV1.ts` e crie `schemaV2.ts`.
 2. Escreva `migrations[1]` (v1 para v2).
-3. Aumente `CURRENT_AGENT_FILE_VERSION` em `limits.ts` e aponte `parseAgentFile` e `serializeAgentFile` para o schema novo.
+3. Aumente `CURRENT_AGENT_FILE_VERSION` em `limits.ts` e aponte `parseAgentFile` para o schema novo.
 4. Guarde a fixture `v1-completo.agent`, crie `v2-completo.agent` e teste a cadeia.
 5. Atualize este arquivo.

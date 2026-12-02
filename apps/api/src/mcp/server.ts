@@ -3,6 +3,7 @@ import { APP_INFO } from '@agentis/core'
 import type { McpContext } from './context'
 import { registerBuildTeamPrompt } from './prompts/buildTeam'
 import { registerGuide } from './resources/guide'
+import { registerTeamSkills } from './skills/teamSkills'
 import { registerEditTools } from './tools/edit'
 import { registerGraphTools } from './tools/graph'
 import { registerProjectReadTools, registerProjectWriteTools } from './tools/projects'
@@ -17,7 +18,8 @@ function instructionsFor(context: McpContext): string {
   const base =
     'Agentis edits teams of AI agents: workflows with agents, skills, skill links and agent-to-agent delegation (orchestrator -> sub-agents). ' +
     'Read the resource agentis://guide first, then list_workflows, get_workflow_graph and build or change a team with apply_ops (atomic batch). ' +
-    'Pass expectedRevision on writes, validate with list_problems and preview_export, and never delete anything the user did not ask you to delete.'
+    'Pass expectedRevision on writes, validate with list_problems, and never delete anything the user did not ask you to delete. ' +
+    'Each workflow with at least one agent is also offered as a skill, invoked as /agentis:<name>.'
   return context.principal.scope === 'write' ? base : `${base}${READ_ONLY_NOTE}`
 }
 
@@ -36,5 +38,6 @@ export function createAgentisMcpServer(context: McpContext): McpServer {
   }
   registerGuide(server)
   registerBuildTeamPrompt(server)
+  registerTeamSkills(server, context)
   return server
 }

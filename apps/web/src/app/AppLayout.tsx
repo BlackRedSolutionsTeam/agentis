@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { LayoutGrid, Plug, Plus, User, type LucideIcon } from 'lucide-react'
+import { Globe, LayoutGrid, Plug, Plus, User, type LucideIcon } from 'lucide-react'
 import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router'
 import { UserMenu } from '@/features/account'
 import { SPRING, useEffectsLevel, variants } from '@/shared/motion'
@@ -20,6 +20,7 @@ interface NavItem {
 
 const ITEMS: readonly NavItem[] = [
   { key: 'workflows', label: 'Workflows', to: '/app', icon: LayoutGrid },
+  { key: 'comunidade', label: 'Comunidade', to: '/app/comunidade', icon: Globe },
   { key: 'ia', label: 'Conectar IA', to: '/app/conta/ia', icon: Plug },
   { key: 'conta', label: 'Conta', to: '/app/conta', icon: User },
 ]
@@ -102,7 +103,7 @@ function BottomNav() {
   return (
     <nav
       aria-label="Principal"
-      className="bg-surface-1 border-border grid shrink-0 grid-cols-3 border-t pb-[env(safe-area-inset-bottom)]"
+      className="bg-surface-1 border-border grid shrink-0 grid-cols-4 border-t pb-[env(safe-area-inset-bottom)]"
       style={{ minHeight: 'var(--bottom-nav-h)' }}
     >
       {ITEMS.map((item) => {

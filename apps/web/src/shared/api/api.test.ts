@@ -51,18 +51,18 @@ describe('erros da API', () => {
   it('converte problem+json em ApiError com código e erros de campo', async () => {
     stubFetch(() =>
       problem(422, {
-        code: 'invalid_agent_file',
-        detail: 'Arquivo inválido.',
+        code: 'validation_failed',
+        detail: 'Documento inválido.',
         requestId: 'r1',
         errors: [{ field: 'workspace', code: 'x', message: 'Falta o nome.' }],
       }),
     )
-    const failure = await workflowsApi.importAgentFile('{}').catch((cause: unknown) => cause)
+    const failure = await workflowsApi.list().catch((cause: unknown) => cause)
     expect(failure).toBeInstanceOf(ApiError)
     expect(failure).toMatchObject({
       status: 422,
-      code: 'invalid_agent_file',
-      message: 'Arquivo inválido.',
+      code: 'validation_failed',
+      message: 'Documento inválido.',
       requestId: 'r1',
     })
     expect((failure as ApiError).errors).toHaveLength(1)
@@ -151,15 +151,6 @@ describe('workflowsApi', () => {
     expect(
       asConflict(new ApiError({ status: 409, code: 'workflow_limit', message: 'x' })),
     ).toBeNull()
-  })
-
-  it('importa mandando o texto do arquivo como JSON', async () => {
-    const fetchMock = stubFetch(() => json({ summary: SUMMARY, migratedFrom: 1 }, 201))
-    const result = await workflowsApi.importAgentFile('{"format":"agentis.agent"}')
-    expect(result.migratedFrom).toBe(1)
-    const init = fetchMock.mock.calls[0]?.[1]
-    expect(init?.body).toBe('{"format":"agentis.agent"}')
-    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
   })
 
   it('exclui e restaura', async () => {

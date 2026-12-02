@@ -38,9 +38,6 @@ export const AGENT_ICONS = [
 ] as const
 export type AgentIcon = (typeof AGENT_ICONS)[number]
 
-export const EXPORT_TARGET_IDS = ['claude-code', 'codex', 'cursor', 'gemini-cli'] as const
-export type ExportTargetId = (typeof EXPORT_TARGET_IDS)[number]
-
 export type Id = string
 
 export interface Position {

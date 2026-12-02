@@ -176,7 +176,7 @@ describe('validateWorkspace: delegação', () => {
     expect(validateWorkspace(deeper).some((issue) => issue.code === 'delegation-cut')).toBe(false)
   })
 
-  it('avisa um ciclo por grupo, no primeiro membro, e não bloqueia a exportação', () => {
+  it('avisa um ciclo por grupo, no primeiro membro, sem virar erro', () => {
     const { ws, ids } = buildTeam(
       ['A', 'B', 'C', 'D', 'E'],
       [

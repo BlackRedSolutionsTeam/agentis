@@ -1,7 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
+  alreadyImportedProblemSchema,
+  communityListingDetailSchema,
+  communityListingPageSchema,
+  communityStarResultSchema,
+  communityStatusResultSchema,
   configSchema,
-  importResultSchema,
   mcpTokenCreatedSchema,
   mcpTokenListSchema,
   projectDeletedSchema,
@@ -16,6 +20,7 @@ import {
   workflowSummarySchema,
 } from '@agentis/core/contract'
 import { createTestApp, createUser, createWorkflow, type TestUser } from './helpers'
+import { teamWorkspace } from './workspaces'
 
 const t = createTestApp()
 let user: TestUser
@@ -67,23 +72,7 @@ describe('respostas reais da API contra os schemas do core que o web usa', () =>
     parse(revisionConflictSchema, problem.current)
   })
 
-  it('importar e tokens MCP', async () => {
-    const created = await createWorkflow(t, user, { example: true })
-    const read = await t.call(`/api/workflows/${created.id}`, { cookie: user.cookie })
-    const detail = parse(workflowDetailSchema, await read.json())
-    const imported = await t.call('/api/workflows/import', {
-      cookie: user.cookie,
-      text: JSON.stringify({
-        format: 'agentis.agent',
-        version: 2,
-        savedAt: new Date().toISOString(),
-        app: { name: 'Agentis', version: '0.1.0' },
-        workspace: detail.document,
-      }),
-    })
-    expect(imported.status).toBe(201)
-    parse(importResultSchema, await imported.json())
-
+  it('tokens MCP', async () => {
     const token = await t.call('/api/mcp-tokens', {
       cookie: user.cookie,
       json: { name: 'Contrato', scope: 'write', expiresInDays: 30 },
@@ -143,5 +132,69 @@ describe('respostas reais da API contra os schemas do core que o web usa', () =>
       cookie: user.cookie,
     })
     parse(projectSummarySchema, await restored.json())
+  })
+
+  it('comunidade: compartilhar, listar, detalhe, estrela, importar e desvincular', async () => {
+    const reader = await createUser(t)
+    const created = await createWorkflow(t, user)
+    await t.call(`/api/workflows/${created.id}`, {
+      method: 'PUT',
+      cookie: user.cookie,
+      json: { revision: 1, document: { ...teamWorkspace('Contrato'), id: created.id } },
+    })
+
+    const before = await t.call(`/api/workflows/${created.id}/community`, { cookie: user.cookie })
+    expect(parse(communityStatusResultSchema, await before.json())).toBeNull()
+    const shared = await t.call(`/api/workflows/${created.id}/community`, {
+      method: 'PUT',
+      cookie: user.cookie,
+      json: { shared: true },
+    })
+    const status = parse(communityStatusResultSchema, await shared.json())
+    if (status === null) throw new Error('Sem listagem.')
+    const { listingId } = status
+
+    const list = await t.call('/api/workflows', { cookie: user.cookie })
+    expect(parse(workflowListSchema, await list.json()).items[0]?.community).toEqual({
+      kind: 'source',
+      listingId,
+      shared: true,
+    })
+
+    const page = await t.call('/api/community?sort=recent', { cookie: reader.cookie })
+    expect(parse(communityListingPageSchema, await page.json()).items[0]?.id).toBe(listingId)
+    const detail = await t.call(`/api/community/${listingId}`, { cookie: reader.cookie })
+    expect(parse(communityListingDetailSchema, await detail.json()).agents).toHaveLength(2)
+
+    const star = await t.call(`/api/community/${listingId}/star`, {
+      method: 'PUT',
+      cookie: reader.cookie,
+    })
+    expect(parse(communityStarResultSchema, await star.json()).starCount).toBe(1)
+    const unstar = await t.call(`/api/community/${listingId}/star`, {
+      method: 'DELETE',
+      cookie: reader.cookie,
+    })
+    expect(parse(communityStarResultSchema, await unstar.json()).starred).toBe(false)
+
+    const imported = await t.call(`/api/community/${listingId}/import`, {
+      cookie: reader.cookie,
+      json: { projectId: null },
+    })
+    expect(imported.status).toBe(201)
+    const copy = parse(workflowSummarySchema, await imported.json())
+    expect(copy.community).toEqual({ kind: 'copy', listingId, following: true })
+
+    const again = await t.call(`/api/community/${listingId}/import`, {
+      cookie: reader.cookie,
+      json: {},
+    })
+    expect(parse(alreadyImportedProblemSchema, await again.json()).workflowId).toBe(copy.id)
+
+    const detached = await t.call(`/api/workflows/${copy.id}/detach`, {
+      method: 'POST',
+      cookie: reader.cookie,
+    })
+    expect(parse(workflowSummarySchema, await detached.json()).community).toBeNull()
   })
 })

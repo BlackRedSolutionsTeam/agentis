@@ -8,9 +8,12 @@ import { useAppStore } from './appStore'
 interface HotkeyHandlers {
   commands: CanvasCommands
   flush: () => Promise<void>
-  importFile: () => Promise<void>
   back: () => void
+  readOnly?: boolean
 }
+
+const READ_ONLY_PLAIN = new Set(['delete', 'backspace', 'a', 's', 'c', 'l'])
+const READ_ONLY_MODIFIED = new Set(['z', 'd'])
 
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -54,17 +57,8 @@ function withModifier(event: KeyboardEvent, handlers: HotkeyHandlers, editable: 
   switch (key) {
     case 's':
       run(() => {
-        if (event.shiftKey) useAppStore.getState().openExportDialog('agent')
-        else void handlers.flush()
+        if (!event.shiftKey) void handlers.flush()
       })
-      return
-    case 'e':
-      run(() => {
-        useAppStore.getState().openExportDialog()
-      })
-      return
-    case 'o':
-      run(() => void handlers.importFile())
       return
     case '/':
       run(() => {
@@ -94,6 +88,7 @@ function withModifier(event: KeyboardEvent, handlers: HotkeyHandlers, editable: 
     default:
   }
   if (editable) return
+  if (handlers.readOnly === true && READ_ONLY_MODIFIED.has(key)) return
   switch (key) {
     case 'z':
       run(event.shiftKey ? store.redo : store.undo)
@@ -110,6 +105,7 @@ function withModifier(event: KeyboardEvent, handlers: HotkeyHandlers, editable: 
 
 function plainKey(event: KeyboardEvent, handlers: HotkeyHandlers): void {
   const { commands } = handlers
+  if (handlers.readOnly === true && READ_ONLY_PLAIN.has(event.key.toLowerCase())) return
   const run = (action: () => void): void => {
     event.preventDefault()
     action()
@@ -183,7 +179,7 @@ export function useHotkeys(handlers: HotkeyHandlers): void {
         return
       }
       const app = useAppStore.getState()
-      const blocked = hasOpenLayer() || app.exportDialogOpen || app.shortcutsOpen
+      const blocked = hasOpenLayer() || app.shortcutsOpen
       const editable = isEditable(event.target)
       if (event.key === 'Escape') {
         if (!blocked) escape(editable || isFlowElement(event.target) ? null : ref.current.back)

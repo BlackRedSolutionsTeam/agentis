@@ -49,10 +49,6 @@ const SNAP_GRID: [number, number] = [12, 12]
 const SEMANTIC_ZOOM = 0.6
 const PRO_OPTIONS = { hideAttribution: true }
 
-interface CanvasViewProps {
-  onImport: () => void
-}
-
 function initialCascade(ws: Workspace): ReadonlyMap<Id, CascadeEntry> {
   const ids = ws.agents.map((agent) => agent.id)
   if (ids.length === 0) return EMPTY_CASCADE
@@ -80,19 +76,21 @@ function selectedSet(ids: readonly Id[]): ReadonlySet<Id> {
   return new Set(ids)
 }
 
-export function CanvasView({ onImport }: CanvasViewProps) {
+export function CanvasView() {
   const ws = useWorkspaceStore((state) => state.workspace)
   if (ws === null) return null
-  return <Canvas ws={ws} onImport={onImport} />
+  return <Canvas ws={ws} />
 }
 
-interface CanvasProps extends CanvasViewProps {
+interface CanvasProps {
   ws: Workspace
 }
 
-function Canvas({ ws, onImport }: CanvasProps) {
+function Canvas({ ws }: CanvasProps) {
   const selection = useWorkspaceStore((state) => state.selection)
   const locked = useCanvasUi((state) => state.locked)
+  const readOnly = useWorkspaceStore((state) => state.readOnly)
+  const frozen = locked || readOnly
   const draggingSkill = useCanvasUi((state) => state.draggingSkillId !== null)
   const layerOpen = useLayerStore((state) => state.stack.length > 0)
   const commands = useCanvasCommands()
@@ -287,8 +285,10 @@ function Canvas({ ws, onImport }: CanvasProps) {
             data-fx-paused={paused ? '' : undefined}
             data-far={farZoom ? '' : undefined}
             data-skill-drag={draggingSkill ? '' : undefined}
+            data-readonly={readOnly ? '' : undefined}
             style={{ '--library-inset': `${leftInset}px` } as CSSProperties}
             onDragOver={(event) => {
+              if (readOnly) return
               if (event.dataTransfer.types.includes(SKILL_MIME)) {
                 event.preventDefault()
                 const target = agentAt(event.clientX, event.clientY)
@@ -305,6 +305,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
               useCanvasUi.getState().setSkillDropTarget(null)
             }}
             onDrop={(event) => {
+              if (readOnly) return
               const skillId = event.dataTransfer.getData(SKILL_MIME)
               if (skillId.length > 0) {
                 event.preventDefault()
@@ -370,8 +371,8 @@ function Canvas({ ws, onImport }: CanvasProps) {
               maxZoom={2}
               onlyRenderVisibleElements
               deleteKeyCode={null}
-              nodesDraggable={!locked}
-              nodesConnectable={!locked}
+              nodesDraggable={!frozen}
+              nodesConnectable={!frozen}
               proOptions={PRO_OPTIONS}
               colorMode="dark"
               className="canvas-flow"
@@ -412,7 +413,7 @@ function Canvas({ ws, onImport }: CanvasProps) {
               <CanvasControls />
             </ReactFlow>
             <AnimatePresence>
-              {empty && (
+              {empty && !readOnly && (
                 <EmptyState
                   key="empty"
                   onCreateAgent={() => {
@@ -422,12 +423,11 @@ function Canvas({ ws, onImport }: CanvasProps) {
                     commands.addNode('skill')
                   }}
                   onLoadExample={commands.loadExample}
-                  onImport={onImport}
                 />
               )}
             </AnimatePresence>
             <ConnectDropMenu />
-            <Dock />
+            {!readOnly && <Dock />}
           </div>
         </RolesContext>
       </IssuesContext>

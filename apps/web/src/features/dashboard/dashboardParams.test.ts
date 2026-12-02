@@ -24,6 +24,7 @@ function item(partial: Partial<WorkflowSummary> & { id: string; name: string }):
     lastEditSource: 'web',
     thumbnail: null,
     projectId: null,
+    community: null,
     ...partial,
   }
 }

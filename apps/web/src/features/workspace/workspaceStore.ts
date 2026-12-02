@@ -31,7 +31,6 @@ import {
   removeSkill,
   removeSkillFile,
   setDelegationStep,
-  setExportOptions,
   setViewport,
   undelegate,
   undelegatePair,
@@ -40,7 +39,6 @@ import {
   updateSkillFile,
   updateWorkspace,
   type AgentPatch,
-  type ExportOptionsPatch,
   type NewAgentInput,
   type NewSkillFileInput,
   type NewSkillInput,
@@ -60,6 +58,7 @@ import {
   undoHistory,
   type History,
 } from './history'
+import { isRemoteWorkspace } from './workflowSync'
 
 export interface Selection {
   nodeIds: Id[]
@@ -77,12 +76,13 @@ export interface WorkspaceState {
   canUndo: boolean
   canRedo: boolean
   revision: number
+  readOnly: boolean
+  setReadOnly: (readOnly: boolean) => void
   open: (workspace: Workspace) => void
   close: () => void
   select: (selection: Partial<Selection>) => void
   clearSelection: () => void
   updateWorkspace: (patch: WorkspacePatch, options?: EditOptions) => Result<Workspace, DomainError>
-  setExportOptions: (patch: ExportOptionsPatch) => Result<Workspace, DomainError>
   addAgent: (input?: NewAgentInput) => Result<Agent, DomainError>
   updateAgent: (id: Id, patch: AgentPatch, options?: EditOptions) => Result<Agent, DomainError>
   removeAgent: (id: Id) => Result<Workspace, DomainError>
@@ -121,6 +121,11 @@ const EMPTY_SELECTION: Selection = { nodeIds: [], linkIds: [] }
 
 const notOpen: DomainError = { code: 'not-found', message: 'Nenhum workspace aberto.' }
 
+export const READ_ONLY_MESSAGE =
+  'Esta é uma cópia da comunidade e só recebe as atualizações do autor. Desvincule para editar.'
+
+const readOnlyError: DomainError = { code: 'not-found', message: READ_ONLY_MESSAGE }
+
 function pruneSelection(selection: Selection, workspace: Workspace): Selection {
   const nodeIds = new Set([
     ...workspace.agents.map((a) => a.id),
@@ -148,17 +153,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
   function historyState(
     history: History<Workspace>,
   ): Pick<WorkspaceState, 'history' | 'workspace' | 'canUndo' | 'canRedo'> {
+    const locked = get().readOnly
     return {
       history,
       workspace: history.present,
-      canUndo: canUndo(history),
-      canRedo: canRedo(history),
+      canUndo: !locked && canUndo(history),
+      canRedo: !locked && canRedo(history),
     }
   }
 
   function commit(next: Workspace, group?: string): void {
-    const { history, selection, revision } = get()
+    const { history, selection, revision, readOnly } = get()
     if (history === null) return
+    if (readOnly && !isRemoteWorkspace(next)) return
     if (contentOf(history.present) === contentOf(next)) return
     const options = group === undefined ? { at: Date.now() } : { at: Date.now(), group }
     const updated = pushHistory(history, next, options)
@@ -174,8 +181,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     next: (value: T) => Workspace,
     group?: string,
   ): Result<T, DomainError> {
-    const { workspace } = get()
+    const { workspace, readOnly } = get()
     if (workspace === null) return err(notOpen)
+    if (readOnly) return err(readOnlyError)
     const result = run(workspace)
     if (!result.ok) return result
     commit(next(result.value), group)
@@ -185,8 +193,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
   function createdTogether(
     run: (workspace: Workspace) => Result<CreatedConnected, DomainError>,
   ): Result<CreatedConnected, DomainError> {
-    const { workspace } = get()
+    const { workspace, readOnly } = get()
     if (workspace === null) return err(notOpen)
+    if (readOnly) return err(readOnlyError)
     const result = run(workspace)
     if (!result.ok) return result
     commit(result.value.workspace)
@@ -200,7 +209,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     canUndo: false,
     canRedo: false,
     revision: 0,
+    readOnly: false,
 
+    setReadOnly: (readOnly) => {
+      const { history } = get()
+      set({
+        readOnly,
+        canUndo: !readOnly && history !== null && canUndo(history),
+        canRedo: !readOnly && history !== null && canRedo(history),
+      })
+    },
     open: (workspace) => {
       set({
         ...historyState(createHistory(workspace)),
@@ -215,6 +233,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         selection: EMPTY_SELECTION,
         canUndo: false,
         canRedo: false,
+        readOnly: false,
         revision: get().revision + 1,
       })
     },
@@ -237,16 +256,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         options?.group ?? groupKey('workspace', 'self', patch),
       ),
 
-    setExportOptions: (patch) =>
-      mutate(
-        (ws) => setExportOptions(ws, patch),
-        (ws) => ws,
-        groupKey('export-options', 'self', patch),
-      ),
-
     addAgent: (input) => {
-      const { workspace } = get()
+      const { workspace, readOnly } = get()
       if (workspace === null) return err(notOpen)
+      if (readOnly) return err(readOnlyError)
       const result = addAgent(workspace, input)
       if (!result.ok) return result
       commit(result.value.workspace)
@@ -271,8 +284,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       ),
 
     addSkill: (input) => {
-      const { workspace } = get()
+      const { workspace, readOnly } = get()
       if (workspace === null) return err(notOpen)
+      if (readOnly) return err(readOnlyError)
       const result = addSkill(workspace, input)
       if (!result.ok) return result
       commit(result.value.workspace)
@@ -297,8 +311,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       ),
 
     addSkillFile: (skillId, input) => {
-      const { workspace } = get()
+      const { workspace, readOnly } = get()
       if (workspace === null) return err(notOpen)
+      if (readOnly) return err(readOnlyError)
       const result = addSkillFile(workspace, skillId, input)
       if (!result.ok) return result
       commit(result.value.workspace)
@@ -317,8 +332,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       ),
 
     connect: (agentId, skillId) => {
-      const { workspace } = get()
+      const { workspace, readOnly } = get()
       if (workspace === null) return err(notOpen)
+      if (readOnly) return err(readOnlyError)
       const result = connect(workspace, agentId, skillId)
       if (!result.ok) return result
       commit(result.value.workspace)
@@ -336,8 +352,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       ),
 
     delegate: (fromAgentId, toAgentId) => {
-      const { workspace } = get()
+      const { workspace, readOnly } = get()
       if (workspace === null) return err(notOpen)
+      if (readOnly) return err(readOnlyError)
       const result = delegate(workspace, fromAgentId, toAgentId)
       if (!result.ok) return result
       commit(result.value.workspace)
@@ -370,8 +387,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       commit(next)
     },
     moveNodes: (moves) => {
-      const { workspace } = get()
-      if (workspace === null) return
+      const { workspace, readOnly } = get()
+      if (workspace === null || readOnly) return
       const moved = moveNodes(workspace, moves)
       if (moved !== workspace) commit(moved)
     },
@@ -391,8 +408,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     undo: () => {
-      const { history, selection, revision } = get()
-      if (history === null || !canUndo(history)) return
+      const { history, selection, revision, readOnly } = get()
+      if (history === null || readOnly || !canUndo(history)) return
       const stepped = undoHistory(history)
       const restored = { ...stepped.present, viewport: history.present.viewport }
       const next = replacePresent(stepped, restored)
@@ -403,8 +420,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       })
     },
     redo: () => {
-      const { history, selection, revision } = get()
-      if (history === null || !canRedo(history)) return
+      const { history, selection, revision, readOnly } = get()
+      if (history === null || readOnly || !canRedo(history)) return
       const stepped = redoHistory(history)
       const restored = { ...stepped.present, viewport: history.present.viewport }
       const next = replacePresent(stepped, restored)

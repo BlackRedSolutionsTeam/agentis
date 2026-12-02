@@ -1,6 +1,4 @@
-import { APP_INFO, createWorkspace, updateWorkspace, type Workspace } from '@agentis/core'
-import { serializeAgentFile } from '@agentis/core/agent-file'
-import { defaultBaseName, exportFileName } from '@agentis/core/export'
+import { createWorkspace, updateWorkspace, type Workspace } from '@agentis/core'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { API_LIMITS, PROJECT_FILTER_NONE } from '../../contract'
@@ -17,9 +15,6 @@ import {
   workflowIdSchema,
   workflowSummaryShape,
 } from './shapes'
-
-const MAX_AGENT_FILE_OUTPUT = 512_000
-const MAX_IMPORT_CHARS = 5_000_000
 
 function countsOf(ws: Workspace) {
   return {
@@ -114,42 +109,10 @@ export function registerWorkflowReadTools(server: McpServer, context: McpContext
               updatedAt: snapshot.updatedAt,
               lastEditSource: snapshot.lastEditSource,
               project: projectRefOf(snapshot.projectId, index),
+              community: snapshot.community,
               problems,
             },
           )
-        },
-      ),
-  )
-
-  server.registerTool(
-    'export_agent_file',
-    {
-      title: 'Export .agent file',
-      description:
-        'Return the full .agent JSON of a workflow (the Agentis exchange format, re-importable with import_agent_file or in the app). Save the content to a file named like fileName. Fails above 512 KB: use get_workflow_graph instead.',
-      inputSchema: z.object({ workflowId: workflowIdSchema }),
-      outputSchema: z.object({ fileName: z.string(), content: z.string(), bytes: z.number() }),
-      annotations: { readOnlyHint: true, idempotentHint: true },
-    },
-    (args) =>
-      runTool(
-        context,
-        'export_agent_file',
-        { access: 'read', workflowId: args.workflowId },
-        async () => {
-          const { workspace } = await workflows.read(principal.userId, args.workflowId)
-          const content = serializeAgentFile(workspace, {
-            app: APP_INFO,
-            savedAt: new Date().toISOString(),
-          })
-          const bytes = Buffer.byteLength(content)
-          if (bytes > MAX_AGENT_FILE_OUTPUT) {
-            throw new ToolInputError(
-              `The .agent file has ${bytes} bytes, above the ${MAX_AGENT_FILE_OUTPUT} byte limit for MCP. Use get_workflow_graph and get_agent to read it in parts, or export it from the app.`,
-            )
-          }
-          const fileName = exportFileName(defaultBaseName(workspace.name), 'agent', 'workflow')
-          return success(`${fileName}: ${bytes} bytes.`, { fileName, content, bytes })
         },
       ),
   )
@@ -307,50 +270,5 @@ export function registerWorkflowWriteTools(server: McpServer, context: McpContex
           )
         },
       ),
-  )
-
-  server.registerTool(
-    'import_agent_file',
-    {
-      title: 'Import .agent file',
-      description:
-        'Create a new workflow from the text of a .agent file (older versions are migrated). The file id is never reused. Example: {"content":"{\\"format\\":\\"agentis.agent\\",...}","name":"Imported team"}.',
-      inputSchema: z.object({
-        content: z.string().min(2).max(MAX_IMPORT_CHARS).describe('Full text of the .agent file.'),
-        name: z
-          .string()
-          .trim()
-          .min(1)
-          .max(80)
-          .optional()
-          .describe('Overrides the name inside the file.'),
-        projectId: projectIdSchema.optional().describe('Project to put the workflow in.'),
-      }),
-      outputSchema: z.object({
-        workflow: workflowSummaryShape,
-        migratedFrom: z.number().optional(),
-      }),
-      annotations: { readOnlyHint: false, destructiveHint: false },
-    },
-    (args) =>
-      runTool(context, 'import_agent_file', { access: 'write' }, async () => {
-        const imported = await workflows.importFile(principal.userId, args.content, {
-          projectId: args.projectId,
-        })
-        const summary =
-          args.name === undefined
-            ? imported.summary
-            : await workflows.patch(
-                principal.userId,
-                imported.summary.id,
-                { name: args.name },
-                { source: 'mcp', clientName: context.clientName },
-              )
-        const index = await loadProjectIndex(context)
-        return success(`Imported "${summary.name}" (id ${summary.id}).`, {
-          workflow: toWorkflowView(summary, index),
-          ...(imported.migratedFrom === undefined ? {} : { migratedFrom: imported.migratedFrom }),
-        })
-      }),
   )
 }

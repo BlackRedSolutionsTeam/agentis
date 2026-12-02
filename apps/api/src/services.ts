@@ -1,3 +1,4 @@
+import { createCommunityService, type CommunityService } from './community/service'
 import type { Database } from './db/client'
 import type { Env } from './env'
 import type { Logger } from './logger'
@@ -34,12 +35,14 @@ export interface Services {
   clientIp: ClientIpResolver
   workflows: WorkflowService
   projects: ProjectService
+  community: CommunityService
   mcpTokens: McpTokenService
 }
 
 export function createServices(deps: AppDeps): Services {
   const events = deps.events ?? createWorkflowEvents()
   const authLimiter = deps.rateLimitEnabled ? createPostgresRateLimiter(deps.db) : null
+  const workflows = createWorkflowService({ db: deps.db, events })
   return {
     env: deps.env,
     db: deps.db,
@@ -49,8 +52,9 @@ export function createServices(deps: AppDeps): Services {
     limiter: authLimiter ?? allowAllRateLimiter,
     authLimiter,
     clientIp: deps.clientIp ?? createClientIpResolver(deps.env),
-    workflows: createWorkflowService({ db: deps.db, events }),
+    workflows,
     projects: createProjectService({ db: deps.db }),
+    community: createCommunityService({ db: deps.db, workflows }),
     mcpTokens: createMcpTokenService(deps.db),
   }
 }

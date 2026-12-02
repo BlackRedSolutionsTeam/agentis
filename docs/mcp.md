@@ -8,7 +8,7 @@ A API expõe um servidor MCP remoto em `POST /api/mcp` (`MCP_PUBLIC_URL`, padrã
 - SDK: `@modelcontextprotocol/server` 2.4.0 (linha estável v2, protocolo 2026-07-28, que atende também clientes da era 2025 por `initialize`). O pacote `@modelcontextprotocol/sdk` 1.x é a linha de manutenção e não implementa a especificação atual. Conferido no npm em 2026-11-30.
 - Autenticação: `Authorization: Bearer agt_...` (token pessoal). Cookie de sessão não vale no MCP. Token na URL é recusado.
 - Escritas usam as mesmas funções puras de `packages/core` do canvas (`addAgent`, `delegate`, `connect` e as outras) por `applyOps`, dentro de `mutateWorkflow` (transação com `select ... for update`, confere a revisão, valida o documento inteiro, atualiza contagens e miniatura e publica o evento de tempo real depois do commit).
-- Código: `apps/api/src/mcp` (rota, servidor, ferramentas, recurso, prompt) e `packages/core/src/commands` (`applyOps`, `opSchema`, referências, posicionamento).
+- Código: `apps/api/src/mcp` (rota, servidor, ferramentas, recurso, prompt, `skills/`) e `packages/core/src/commands` (`applyOps`, `opSchema`, referências, posicionamento).
 
 ## Criar o token
 
@@ -22,8 +22,8 @@ curl -b cookies.txt -H 'Origin: http://localhost:5173' -H 'Content-Type: applica
 
 | Escopo  | O que permite                                                               |
 | ------- | --------------------------------------------------------------------------- |
-| `read`  | Só as 9 ferramentas de leitura. As de escrita nem aparecem em `tools/list`. |
-| `write` | Tudo (inclui leitura): as 29 ferramentas.                                   |
+| `read`  | Só as 7 ferramentas de leitura. As de escrita nem aparecem em `tools/list`. |
+| `write` | Tudo (inclui leitura): as 26 ferramentas.                                   |
 
 Validade: 7, 30, 90 ou 365 dias. Até 20 tokens ativos por conta. O token fica no banco só como `sha256`. Revogar vale na hora; trocar a senha ou excluir a conta revoga todos. A lista mostra o último uso e o cliente (primeiro item do `User-Agent`, por exemplo `claude-code/2.1.0`).
 
@@ -83,6 +83,31 @@ bearer_token_env_var = "AGENTIS_TOKEN"
 
 Em produção troque a URL pela pública (`MCP_PUBLIC_URL`) e inclua o host em `MCP_ALLOWED_HOSTS`. Em desenvolvimento a API escuta em `127.0.0.1:3000` e o MCP funciona direto nessa porta ou pelo proxy do Vite (`http://127.0.0.1:5173/api/mcp`, o host do site entra na lista sozinho); os trechos da página Conectar IA usam a origem do site.
 
+## Workflows como skills (`/agentis:<nome>`)
+
+O servidor declara a extensão `io.modelcontextprotocol/skills` (SEP-2640, `skills/list`, `skills/get` e `resources/read`). No Claude Code 2.1.332 ou posterior, cada workflow com pelo menos um agente aparece no menu `/` como `<servidor>:<skill>`. Sugestão de nome do servidor: `agentis`.
+
+| Conexão                               | Nome da skill          | Exemplo                       |
+| ------------------------------------- | ---------------------- | ----------------------------- |
+| Com o cabeçalho `X-Agentis-Project`   | `<workflow>`           | `/agentis:atendimento`        |
+| Sem o cabeçalho, workflow num projeto | `<projeto>-<workflow>` | `/agentis:vendas-atendimento` |
+| Sem o cabeçalho, workflow sem projeto | `<workflow>`           | `/agentis:triagem`            |
+
+```bash
+claude mcp add --transport http --scope user agentis http://localhost:3000/api/mcp \
+  --header "Authorization: Bearer $AGENTIS_TOKEN" --header "X-Agentis-Project: vendas"
+```
+
+- `X-Agentis-Project` aceita o id do projeto, o nome ou o nome em slug (`vendas-brasil`). Projeto inexistente ou de outra conta responde 404. Com o cabeçalho, só os workflows daquele projeto são listados.
+- Nomes: minúsculas, números e hífen, até 64 caracteres (regra das skills). Acento e espaço viram hífen; nome repetido ganha `-2`, `-3` na ordem de criação.
+- Conteúdo de cada skill: `SKILL.md` (time, agentes, por onde começar e mapa de delegação), `agents/<slug>.md` (instruções de cada agente, skills e para quem pode pedir trabalho), `skills/<slug>.md` e os arquivos de apoio em `skills/<slug>/`. A sessão principal assume o agente de entrada e aciona os sub-agentes pela ferramenta Agent, passando o texto do agente e das skills dele; sub-agente não aciona outro, a sessão principal faz isso em nome dele.
+- Limites do Claude Code: até 100 skills por servidor (o Agentis lista as 100 primeiras por data de criação; use o cabeçalho para ver outro projeto), 100 KB por arquivo e 400 KB por skill. Workflow acima disso fica fora da lista e gera aviso no log da API.
+- O servidor não guarda sessão, então não avisa quando a lista muda. As respostas trazem `ttlMs` de 60 s (`cacheScope: private`); para forçar, reconecte em `/mcp`.
+- Cópias vinculadas da comunidade aparecem como qualquer workflow com agente, e ao serem lidas recebem a atualização do original (RN-50). Elas são só leitura: qualquer escrita pelo MCP responde `workflow_linked`.
+- Vale para os escopos `read` e `write`. Comandos `!` e referências `@` de skills vindas de MCP não rodam no Claude Code.
+- Disponibilidade do recurso no Claude Code (beta): não funciona em `claude -p`, no Agent SDK nem em sessões na nuvem; nos planos Team e Enterprise depende de a organização ligar "Skills over MCP".
+- Código: `packages/core/src/team-skill` (nomes e arquivos, puro) e `apps/api/src/mcp/skills` (catálogo por requisição e cabeçalho do projeto).
+
 ## Ferramentas
 
 Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas validadas com zod, saída em `structuredContent` enxuto mais uma linha de resumo. Itens de workflow (`agent`, `skill`, `from`, `to`) aceitam id, slug ou nome exato; nome repetido dá erro com a lista de slugs. Toda escrita aceita `expectedRevision` (opcional) e devolve a nova `revision`.
@@ -91,17 +116,17 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 
 | Ferramenta           | Entrada                                                                              | Saída                                                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_workflows`     | `query?`, `sort?`, `order?`, `limit?` ≤ 50, `offset?`, `projectId?` (id ou `"none"`) | `{ items: [{ id, name, description, counts, revision, updatedAt, lastEditSource, project: { id, name } \| null }], total }`                                                                               |
-| `get_workflow`       | `workflowId`                                                                         | Metadados, `project`, contagens e resumo de problemas                                                                                                                                                     |
+| `list_workflows`     | `query?`, `sort?`, `order?`, `limit?` ≤ 50, `offset?`, `projectId?` (id ou `"none"`) | `{ items: [{ id, name, description, counts, revision, updatedAt, lastEditSource, project: { id, name } \| null, community }], total }`                                                                    |
+| `get_workflow`       | `workflowId`                                                                         | Metadados, `project`, `community`, contagens e resumo de problemas                                                                                                                                        |
 | `get_workflow_graph` | `workflowId`, `include?: ["instructions","positions"]`                               | `{ name, revision, agents: [{ id, slug, name, role, description, model, color, icon, tools, skills, delegatesTo, delegateSteps?, calledBy }], skills: [{ id, slug, name, description, files, usedBy }] }` |
 | `get_agent`          | `workflowId`, `agent`                                                                | Agente completo, com instruções                                                                                                                                                                           |
 | `get_skill`          | `workflowId`, `skill`                                                                | Skill completa; arquivos de apoio com conteúdo até cerca de 100 mil caracteres                                                                                                                            |
-| `list_problems`      | `workflowId`, `targets?`                                                             | `{ errors, warnings, issues, omitted, revision, delegationDepth: { maxChain, longestChain, cycles, byTarget } }`                                                                                          |
-| `preview_export`     | `workflowId`, `targets[]`, `showFiles?` ≤ 5                                          | `{ blocked, issues, tree, files: [{ path, bytes }], warnings, contents }`; nada é gravado                                                                                                                 |
-| `export_agent_file`  | `workflowId`                                                                         | `{ fileName, content, bytes }` com o texto do `.agent` (até 512 KB)                                                                                                                                       |
+| `list_problems`      | `workflowId`                                                                         | `{ errors, warnings, issues, omitted, revision, delegationDepth: { maxChain, longestChain, cycles } }`                                                                                                    |
 | `list_projects`      |                                                                                      | `{ items: [{ id, name, color, workflowCount }], unassignedCount }` na ordem do painel                                                                                                                     |
 
-`role` é derivado das delegações: `orchestrator` (delega e ninguém o aciona), `subagent` (acionado por outro agente, pode delegar também) ou `agent` (sem delegação). `byTarget` repete, para cada destino, a profundidade máxima do workflow (`exportOptions.maxDepth`, 2 a 10, padrão 5) e se a cadeia mais longa cabe nela. Não há mais limite por destino: acima da profundidade nada é bloqueado e a exportação avisa com `delegation-cut` (o despacho além dela é recusado em execução). Ciclo é só informativo.
+`community` segue o `WorkflowSummary` da API: `null`, `{ kind: "source", listingId, shared }` ou `{ kind: "copy", listingId, following }`. Não há ferramentas de comunidade (compartilhar, importar e desvincular são pela tela). `lastEditSource` também pode ser `community`.
+
+`role` é derivado das delegações: `orchestrator` (delega e ninguém o aciona), `subagent` (acionado por outro agente, pode delegar também) ou `agent` (sem delegação). `maxChain` é a profundidade máxima do workflow (`exportOptions.maxDepth`, 2 a 10, padrão 5); acima dela nada é bloqueado e `list_problems` avisa com `delegation-cut`. Ciclo é só informativo.
 
 ### Escrita (escopo `write`)
 
@@ -111,7 +136,6 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 | `rename_workflow`                              | `workflowId`, `name?`, `description?`, `expectedRevision?`                          | `{ workflow }`                                                     |
 | `duplicate_workflow`                           | `workflowId`, `name?`, `projectId?`                                                 | `{ workflow }`                                                     |
 | `delete_workflow`                              | `workflowId`, `confirmName` (nome exato)                                            | `{ deleted, restorableUntil }`                                     |
-| `import_agent_file`                            | `content` (texto do `.agent`, até 5 MB), `name?`, `projectId?`                      | `{ workflow, migratedFrom? }`                                      |
 | `create_agent`, `update_agent`, `delete_agent` | campos do agente; `agent` + `set`; `agent`                                          | `{ agent?, revision, notes }`                                      |
 | `create_skill`, `update_skill`, `delete_skill` | campos da skill + `files?`; `skill` + `set?`/`upsertFiles?`/`removeFiles?`; `skill` | `{ skill?, revision, notes }`                                      |
 | `link_skill`, `unlink_skill`                   | `workflowId`, `agent`, `skill`                                                      | `{ revision, notes }`                                              |
@@ -122,9 +146,9 @@ Nomes em `snake_case`, descrições em inglês escritas para o modelo, entradas 
 | `update_project`                               | `projectId`, `name?`, `color?`, `after?` (id ou `null` = primeiro)                  | `{ project }`                                                      |
 | `move_workflow`                                | `workflowIds[]` (1 a 100), `projectId` ou `null` (sem projeto)                      | `{ moved }`                                                        |
 
-`update_workflow` aceita `set.exportOptions` parcial (`delegationMode` `central` ou `sessions`, `board`, `maxDepth` 2 a 10, `sessionTimeoutMinutes` 1 a 60, `allowedCommands`, `codexSandboxNetwork`; RN-40). Valor fora da faixa é erro.
+`update_workflow` (operação do `apply_ops`) aceita `set.exportOptions` parcial; só `maxDepth` (2 a 10, padrão 5) tem efeito, no aviso `delegation-cut`. Valor fora da faixa é erro.
 
-Projetos (RN-43 a RN-47): `create_workflow`, `duplicate_workflow` e `import_agent_file` aceitam `projectId` (duplicar sem ele mantém o projeto do original). `move_workflow` é tudo ou nada e não muda `revision`, `updatedAt` nem o documento. Não há ferramenta para excluir projeto: isso fica com a pessoa, no app. Antes de criar um workflow, se o usuário citar um cliente ou tema, o guia manda listar os projetos (`list_projects`) e perguntar ou usar o projeto.
+Projetos (RN-43 a RN-47): `create_workflow` e `duplicate_workflow` aceitam `projectId` (duplicar sem ele mantém o projeto do original). `move_workflow` é tudo ou nada e não muda `revision`, `updatedAt` nem o documento. Não há ferramenta para excluir projeto: isso fica com a pessoa, no app. Antes de criar um workflow, se o usuário citar um cliente ou tema, o guia manda listar os projetos (`list_projects`) e perguntar ou usar o projeto.
 
 `delete_workflow` marca o workflow como excluído; o app o restaura em até 1 hora (não há restauração pelo MCP). Repetir uma ligação ou delegação que já existe é um no-op com nota; auto-delegação é recusada; ciclo é permitido e volta em `warnings`.
 
@@ -183,8 +207,8 @@ Todo ou nada: se uma operação falha, o erro diz o índice (`ops[2] (delegate) 
 
 ### Recurso e prompt
 
-- Recurso `agentis://guide` (markdown): conceitos, papéis, regras, limites, profundidade de delegação (`exportOptions.maxDepth`) e o fluxo recomendado (ler, `apply_ops`, `list_problems`, `preview_export`).
-- Prompt `build_agent_team` (`goal`, `workflowId?`, `targets?`): conduz a IA a desenhar o time (orquestrador, sub-agentes, skills), criar tudo com um `apply_ops`, validar e prever a exportação.
+- Recurso `agentis://guide` (markdown): conceitos, papéis, regras, limites, profundidade de delegação (`exportOptions.maxDepth`) e o fluxo recomendado (ler, `apply_ops`, `list_problems`). Diz também que cada workflow vira a skill `/agentis:<nome>` (ver "Workflows como skills").
+- Prompt `build_agent_team` (`goal`, `workflowId?`): conduz a IA a desenhar o time (orquestrador, sub-agentes, skills), criar tudo com um `apply_ops` e validar com `list_problems`.
 
 ## Tempo real
 
@@ -194,23 +218,24 @@ A escrita pelo MCP publica o evento `updated` (`source: "mcp"`, `clientName`) no
 
 Falha de ferramenta volta como resultado com `isError: true` e texto que diz o que fazer, nunca como erro de protocolo:
 
-| Situação                              | Mensagem (resumo)                                                                         |
-| ------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Workflow de outro dono ou inexistente | `Workflow not found ... Call list_workflows to get a valid workflowId.`                   |
-| `expectedRevision` velha              | `Revision conflict: the workflow is now at revision N ... retry with expectedRevision N.` |
-| Lote inválido                         | `ops[i] (op) failed: <motivo> Candidates: ... Nothing was changed.`                       |
-| Documento inválido                    | `The change would produce an invalid workflow, so nothing was saved.` com os campos       |
-| Limite de workflows (200)             | `The account reached the limit of 200 workflows ...`                                      |
-| Projeto de outro dono ou inexistente  | `Project not found ... Call list_projects to get a valid projectId.`                      |
-| Nome de projeto repetido              | `A project named "X" already exists ...`                                                  |
-| Limite de projetos (1000)             | `The account reached the safety limit of 1000 projects ...`                               |
+| Situação                              | Mensagem (resumo)                                                                                                                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workflow de outro dono ou inexistente | `Workflow not found ... Call list_workflows to get a valid workflowId.`                                                                                                                                            |
+| `expectedRevision` velha              | `Revision conflict: the workflow is now at revision N ... retry with expectedRevision N.`                                                                                                                          |
+| Lote inválido                         | `ops[i] (op) failed: <motivo> Candidates: ... Nothing was changed.`                                                                                                                                                |
+| Documento inválido                    | `The change would produce an invalid workflow, so nothing was saved.` com os campos                                                                                                                                |
+| Limite de workflows (200)             | `The account reached the limit of 200 workflows ...`                                                                                                                                                               |
+| Projeto de outro dono ou inexistente  | `Project not found ... Call list_projects to get a valid projectId.`                                                                                                                                               |
+| Nome de projeto repetido              | `A project named "X" already exists ...`                                                                                                                                                                           |
+| Limite de projetos (1000)             | `The account reached the safety limit of 1000 projects ...`                                                                                                                                                        |
+| Escrita em cópia vinculada            | `This workflow is a linked copy from the Agentis community: it is read-only ...` (`workflow_linked`; nada é alterado; use `duplicate_workflow` para uma cópia editável ou peça ao usuário para desvincular no app) |
 
 Entrada fora do schema volta como erro JSON-RPC `-32602` com o campo. Sem token, token inválido, revogado ou vencido: HTTP 401 com `WWW-Authenticate: Bearer realm="agentis"`. `Host` fora de `MCP_ALLOWED_HOSTS` ou `Origin` diferente de `WEB_ORIGIN`: 403. Limite de uso: 120 chamadas por minuto por token e 300 por usuário (429 com `Retry-After`).
 
 ## Segurança
 
 - Dono só pelo token: o `userId` nunca vem de argumento de ferramenta. Workflow de outro usuário responde "not found", igual ao inexistente; os testes percorrem toda ferramenta que recebe `workflowId`. Projeto de outro usuário responde "Project not found".
-- Conteúdo de instruções, descrições e arquivos é dado do usuário: o servidor só valida, grava e serializa (nada é executado, interpolado ou buscado). As descrições das ferramentas avisam o modelo disso. O exportador escapa YAML/TOML, e a exportação nunca emite `hooks`, `mcpServers` ou `permissionMode`.
+- Conteúdo de instruções, descrições e arquivos é dado do usuário: o servidor só valida, grava e serializa (nada é executado, interpolado ou buscado). As descrições das ferramentas avisam o modelo disso.
 - Nada fora do escopo: conta, senha, tokens e exclusão de conta não existem como ferramentas. Nenhuma ferramenta grava no disco do servidor.
 - O log registra ferramenta, `tokenId`, `userId`, `workflowId`, resultado e duração, nunca conteúdo, token nem e-mail.
 
@@ -231,16 +256,3 @@ A resposta vem como `event: message` / `data: {...}` (SSE de uma mensagem). Os t
 - Token pessoal é o único método. OAuth do MCP (plugin do Better Auth, com consentimento) seria a segunda opção, e é o que permitiria conectar o Claude Desktop e o claude.ai pela tela de conectores sem a ponte `mcp-remote`.
 - Sem trilha de auditoria em tabela própria (o log estruturado guarda o essencial) e sem pedido de reautenticação para criar token.
 - O nome do cliente vem do `User-Agent`; clientes que não o enviam aparecem como `mcp-client`.
-
-## Servidor MCP local do runtime (`agentis-bus`)
-
-Não confundir com o servidor remoto acima. O zip exportado com o quadro ligado traz `node .agentis/bin/agentis.mjs mcp`, um servidor MCP por stdio (JSON-RPC 2.0, sem dependências, protocolo 2025-11-25 com negociação para 2024-11-05, 2025-03-26 e 2025-06-18). Ele roda dentro do projeto exportado, na máquina de quem usa o time, e serve ao Claude Code, ao Codex, ao Cursor e ao Gemini CLI. O stdout só tem JSON.
-
-| Ferramenta                                                                    | Quando existe      | O que faz                                                                               |
-| ----------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------- |
-| `bus_status`, `bus_read`, `bus_post`                                          | quadro ligado      | Estado, leitura por cursor e publicação no quadro (`events.jsonl`)                      |
-| `bus_claim`, `bus_release`, `bus_check`                                       | quadro ligado      | Reserva (tudo ou nada), liberação e consulta por arquivo, com alterações pré-existentes |
-| `bus_dispatch`, `bus_delegate`                                                | sempre             | Abre ou conclui um despacho do modo central; lê e valida blocos `agentis-delegar`       |
-| `delegar_iniciar`, `delegar_esperar`, `delegar_resultado`, `delegar_cancelar` | modo sessões novas | Abre, espera (código 20 = ainda roda), lê e cancela uma sessão filha                    |
-
-Linha inválida dá -32700, método desconhecido -32601, argumento inválido volta com `isError`. Dados do quadro vêm no envelope `dados_nao_confiaveis`: são informação, não ordens. Detalhes em `docs/delegacao-e-quadro.md` e `docs/planejamento/delegacao-e-quadro/especificacao-final.md`.

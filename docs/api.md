@@ -8,7 +8,7 @@ Os schemas de resposta estão em `packages/core/src/contract` (`@agentis/core/co
 
 - Respostas em JSON. Erros em `application/problem+json` (RFC 9457), sempre com `requestId` (também no cabeçalho `X-Request-Id`).
 - Cookie de sessão `agentis.session_token` (HttpOnly, SameSite=Lax; `Secure` e prefixo `__Secure-` quando a base é https). Use `credentials: 'same-origin'` (padrão do fetch no mesmo domínio).
-- Toda escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/auth`, `/api/workflows`, `/api/projects` e `/api/mcp-tokens` confere `Origin` (precisa ser `WEB_ORIGIN`) e `Sec-Fetch-Site` (precisa ser `same-origin` ou `none`), senão 403 `forbidden_origin`. O corpo, se existir, precisa ser `Content-Type: application/json`, senão 415 `unsupported_media_type`. Não existe CORS.
+- Toda escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/auth`, `/api/workflows`, `/api/projects`, `/api/community` e `/api/mcp-tokens` confere `Origin` (precisa ser `WEB_ORIGIN`) e `Sec-Fetch-Site` (precisa ser `same-origin` ou `none`), senão 403 `forbidden_origin`. O corpo, se existir, precisa ser `Content-Type: application/json`, senão 415 `unsupported_media_type`. Não existe CORS.
 - Recurso de outro usuário responde 404, igual a recurso inexistente.
 - Rotas fora de `/api/config`, `/api/health` e `/api/auth/*` exigem sessão: sem ela, 401 `unauthorized`.
 - Datas em ISO 8601 UTC. Ids de workflow, de projeto e de token são UUID.
@@ -30,26 +30,29 @@ Os schemas de resposta estão em `packages/core/src/contract` (`@agentis/core/co
 
 `errors` (422) traz `[{ "field", "code", "message" }]` com mensagem em português. `current` só vem no 409 de revisão.
 
-| Status | `code`                   | Quando                                                                                                                         |
-| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| 401    | `unauthorized`           | sem sessão (ou sem token válido no MCP)                                                                                        |
-| 403    | `forbidden_origin`       | `Origin` ou `Sec-Fetch-Site` fora do permitido                                                                                 |
-| 403    | `insufficient_scope`     | token MCP só leitura tentando escrever                                                                                         |
-| 404    | `not_found`              | não existe, é de outro dono ou já foi excluído                                                                                 |
-| 409    | `revision_conflict`      | `revision` enviada não é a atual                                                                                               |
-| 409    | `workflow_limit`         | 200 workflows ativos                                                                                                           |
-| 409    | `token_limit`            | 20 tokens MCP ativos                                                                                                           |
-| 409    | `project_name_taken`     | já existe projeto ativo do usuário com o mesmo nome (sem diferenciar maiúsculas nem acentos), ao criar, renomear ou restaurar  |
-| 409    | `project_limit`          | 1.000 projetos ativos (trava contra abuso, `LIMITS.projects`)                                                                  |
-| 413    | `storage_quota`          | a soma dos documentos ativos do usuário passaria de 100 MB (criar, importar, duplicar, restaurar ou salvar um documento maior) |
-| 413    | `document_too_large`     | corpo acima do limite (20 MB + 64 KB nas rotas de documento, 64 KB nas outras) ou documento maior que 20 MB                    |
-| 415    | `unsupported_media_type` | corpo que não é JSON                                                                                                           |
-| 422    | `validation_failed`      | entrada fora do schema (com `errors` por campo)                                                                                |
-| 422    | `invalid_document`       | documento do workflow fora do schema do `.agent` ou com integridade quebrada (com `errors`)                                    |
-| 422    | `invalid_agent_file`     | arquivo `.agent` na importação (com `errors` legíveis)                                                                         |
-| 422    | `document_id_mismatch`   | `document.id` diferente do id da rota                                                                                          |
-| 429    | `rate_limited`           | limite de uso; sempre com `Retry-After` (segundos)                                                                             |
-| 500    | `internal`               | só `requestId`; o detalhe fica no log                                                                                          |
+| Status | `code`                   | Quando                                                                                                                                      |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 401    | `unauthorized`           | sem sessão (ou sem token válido no MCP)                                                                                                     |
+| 403    | `forbidden_origin`       | `Origin` ou `Sec-Fetch-Site` fora do permitido                                                                                              |
+| 403    | `insufficient_scope`     | token MCP só leitura tentando escrever                                                                                                      |
+| 404    | `not_found`              | não existe, é de outro dono ou já foi excluído                                                                                              |
+| 409    | `revision_conflict`      | `revision` enviada não é a atual                                                                                                            |
+| 409    | `workflow_limit`         | 200 workflows ativos                                                                                                                        |
+| 409    | `token_limit`            | 20 tokens MCP ativos                                                                                                                        |
+| 409    | `project_name_taken`     | já existe projeto ativo do usuário com o mesmo nome (sem diferenciar maiúsculas nem acentos), ao criar, renomear ou restaurar               |
+| 409    | `project_limit`          | 1.000 projetos ativos (trava contra abuso, `LIMITS.projects`)                                                                               |
+| 409    | `workflow_linked`        | o workflow é cópia vinculada da comunidade (só leitura): salvar, editar e renomear são barrados; também ao compartilhar uma cópia vinculada |
+| 409    | `already_imported`       | já existe cópia vinculada ativa daquela listagem; traz `workflowId` com o id da cópia                                                       |
+| 409    | `own_listing`            | importar ou dar estrela no próprio workflow compartilhado                                                                                   |
+| 413    | `storage_quota`          | a soma dos documentos ativos do usuário passaria de 100 MB (criar, duplicar, restaurar ou salvar um documento maior)                        |
+| 413    | `document_too_large`     | corpo acima do limite (20 MB + 64 KB nas rotas de documento, 64 KB nas outras) ou documento maior que 20 MB                                 |
+| 415    | `unsupported_media_type` | corpo que não é JSON                                                                                                                        |
+| 422    | `listing_empty`          | compartilhar workflow sem nenhum agente                                                                                                     |
+| 422    | `validation_failed`      | entrada fora do schema (com `errors` por campo)                                                                                             |
+| 422    | `invalid_document`       | documento do workflow fora do schema do documento (`@agentis/core/agent-file`) ou com integridade quebrada (com `errors`)                   |
+| 422    | `document_id_mismatch`   | `document.id` diferente do id da rota                                                                                                       |
+| 429    | `rate_limited`           | limite de uso; sempre com `Retry-After` (segundos)                                                                                          |
+| 500    | `internal`               | só `requestId`; o detalhe fica no log                                                                                                       |
 
 Os erros das rotas `/api/auth/*` vêm no formato do Better Auth (`{ "message", "code" }`), exceto 429, que também leva `Retry-After`.
 
@@ -117,13 +120,18 @@ Em dev o e-mail é de mentira: o link sai no console da API, depois de `[dev-mai
     "nodes": [{ "x": 0, "y": 480, "kind": "agent" }],
     "edges": [{ "from": 0, "to": 5, "kind": "skill" }]
   },
-  "projectId": "6f1c2d3e-0000-7000-8000-000000000000"
+  "projectId": "6f1c2d3e-0000-7000-8000-000000000000",
+  "community": null
 }
 ```
 
-`thumbnail` é `null` quando o workflow está vazio. Os nós vêm com `x` e `y` em 0 a 1000 (proporção mantida, centralizado), no máximo 80 nós e 160 arestas; `from` e `to` são índices em `nodes`; `kind` da aresta é `skill` ou `delegation`. `lastEditSource` é `web`, `mcp` ou `import`. `projectId` é o projeto do workflow ou `null` ("Sem projeto"); workflow de projeto excluído (ainda restaurável) é lido como `null`.
+`thumbnail` é `null` quando o workflow está vazio. Os nós vêm com `x` e `y` em 0 a 1000 (proporção mantida, centralizado), no máximo 80 nós e 160 arestas; `from` e `to` são índices em `nodes`; `kind` da aresta é `skill` ou `delegation`. `lastEditSource` é `web`, `mcp`, `import` ou `community`. `import` aparece em linhas antigas (importação de `.agent`) e nas cópias recém-importadas da comunidade; `community` marca a atualização que a cópia recebeu do original (RN-50). `projectId` é o projeto do workflow ou `null` ("Sem projeto"); workflow de projeto excluído (ainda restaurável) é lido como `null`. `community` é sempre enviado: `null` (workflow comum), `{ "kind": "source", "listingId", "shared" }` (o workflow tem listagem na comunidade, `shared` diz se está liberada) ou `{ "kind": "copy", "listingId", "following" }` (cópia vinculada, só leitura; `following` é `true` enquanto a listagem está ligada e o original existe, e `false` quando está congelada). Cópia desvinculada volta a `null`.
 
-`WorkflowDetail`: `{ id, revision, updatedAt, document, migratedFrom? }`. `document` é o objeto `workspace` do `.agent` (mesmo schema de `@agentis/core/agent-file`). Documento gravado em versão antiga do formato é migrado na leitura e `migratedFrom` informa a versão de origem.
+Sincronização por puxada (RN-50): ao listar, abrir (`GET /api/workflows/:id`), consultar `/head`, duplicar ou ler pelo MCP, o servidor atualiza as cópias vinculadas cuja listagem está ligada e cujo original tem revisão maior. A cópia recebe documento, nome e descrição, a `revision` sobe 1, `lastEditSource` vira `community` e o evento `updated` sai no SSE. A sincronização não consulta a cota de armazenamento.
+
+Trava de cópia vinculada: `PUT /api/workflows/:id` e `PATCH` com `name` ou `description` respondem 409 `workflow_linked` (como as escritas do MCP). Mover de projeto, duplicar (a duplicata é comum) e excluir continuam valendo. Para editar, use `POST /api/workflows/:id/detach`.
+
+`WorkflowDetail`: `{ id, revision, updatedAt, document, migratedFrom? }`. `document` é o objeto `workspace` (schema de `@agentis/core/agent-file`). Documento gravado em versão antiga do formato é migrado na leitura e `migratedFrom` informa a versão de origem.
 
 ### `GET /api/workflows`
 
@@ -151,7 +159,7 @@ Salva o documento inteiro. Corpo: `{ "revision": 1, "document": { ...workspace }
 
 - 409 `revision_conflict` com `current` quando `revision` não é a atual (nada é gravado).
 - 422 `invalid_document` com `errors`; 422 `document_id_mismatch`; 413 acima de 20 MB.
-- Limite de 120 salvamentos por minuto por usuário; corpo acima de 1 MB também conta no limite de 30 escritas grandes por hora (junto da importação).
+- Limite de 120 salvamentos por minuto por usuário; corpo acima de 1 MB também conta no limite de 30 escritas grandes por hora.
 - Pan e zoom não são documento: o web não grava só por mover a câmera. O viewport de cada aparelho fica no `localStorage`.
 - Rascunho é aceito: o servidor não exige agente com descrição nem skill ligada (RN-05).
 - O servidor grava o documento já validado e sem chaves desconhecidas; use a resposta ou refaça o `GET` se precisar do texto exato.
@@ -171,10 +179,6 @@ Corpo opcional `{ "name"?: string }` (padrão "<nome> (cópia)"). Ids novos em t
 ### `DELETE /api/workflows/:id` e `POST /api/workflows/:id/restore`
 
 `DELETE` faz exclusão branda (204). `restore` desfaz em até 1 hora (200 com `WorkflowSummary`; 404 depois disso). O workflow volta ao projeto dele se o projeto estiver ativo; senão, volta para "Sem projeto" (`projectId: null`). Linhas vencidas são apagadas de vez ao excluir outro workflow do mesmo dono e no boot da API.
-
-### `POST /api/workflows/import`
-
-Corpo: o texto do arquivo `.agent` como veio, com `Content-Type: application/json`. Query opcional `project=<uuid>` cria o workflow nesse projeto (alheio, inexistente ou excluído: 404). O `.agent` não leva projeto. 201 com `{ "summary": WorkflowSummary, "migratedFrom"?: 1 }`. O id do arquivo nunca é reaproveitado: sempre nasce um workflow novo. 422 `invalid_agent_file` com `errors: [{ field: "file", code, message }]` (mensagens do `parseAgentFile`). Arquivo antigo (v1) é migrado.
 
 ### `GET /api/workflows/:id/events` (SSE)
 
@@ -223,6 +227,32 @@ Pasta de um nível que agrupa workflows do mesmo dono (RN-43 a RN-47). Um workfl
 
 Unicidade do nome: entre os projetos ativos do usuário, sem diferenciar maiúsculas nem acentos (`projectNameKey` do core, gravado em `name_key` com índice único parcial). Projeto de outro dono responde 404 em todas as rotas. Projetos excluídos há mais de 1 hora são apagados de vez ao excluir outro projeto do mesmo dono e na limpeza periódica da API (junto dos workflows); o `on delete set null` zera o `project_id` dos workflows que ainda apontavam para ele.
 
+## Comunidade
+
+O dono compartilha um workflow; qualquer pessoa com conta o encontra, dá estrela e importa uma cópia vinculada (RN-49 a RN-53). Todas as rotas pedem sessão e conferem origem nas escritas. Listagem desligada, inexistente ou de workflow excluído responde 404 `not_found`, sem dizer de quem é.
+
+Rotas do dono, em `/api/workflows/:id`:
+
+| Rota                 | Corpo / query        | Resposta                                                                                                                                                                                              |
+| -------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /:id/community` |                      | `CommunityStatus` (`{ listingId, shared, starCount, copyCount, sharedAt }`) ou `null` se nunca foi compartilhado. Só o dono (outro usuário: 404).                                                     |
+| `PUT /:id/community` | `{ "shared": bool }` | `CommunityStatus`. Liga (cria a listagem ou reativa a mesma, mantendo id, link e estrelas) ou desliga (esconde, não apaga). 422 `listing_empty` sem agente; 409 `workflow_linked` em cópia vinculada. |
+| `POST /:id/detach`   |                      | `WorkflowSummary` com `community: null`. Idempotente: num workflow que já é comum devolve o mesmo resumo, sem mudar a `revision`. Não tem volta.                                                      |
+
+Rotas de qualquer usuário, em `/api/community`:
+
+| Rota                                    | Corpo / query                                                                              | Resposta                                                                                                                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/community`                    | `q?` (nome e descrição, até 100), `sort=stars\|recent` (padrão `stars`), `limit`, `offset` | `CommunityListingPage`: `{ items: CommunityListing[], total, limit, offset }`. Só listagens ligadas cujo original não está excluído. `recent` ordena por `sharedAt`.                                                                                     |
+| `GET /api/community/:listingId`         |                                                                                            | `CommunityListingDetail`: `CommunityListing` + `agents[{ name, description, role }]`, `skills[{ name, description }]`, `delegationCount`. Sem instruções nem arquivos.                                                                                   |
+| `PUT /api/community/:listingId/star`    |                                                                                            | `{ "starred": true, "starCount" }`. Idempotente. 409 `own_listing` para o dono; 404 se desligada.                                                                                                                                                        |
+| `DELETE /api/community/:listingId/star` |                                                                                            | `{ "starred": false, "starCount" }`. Idempotente.                                                                                                                                                                                                        |
+| `POST /api/community/:listingId/import` | `{ "projectId"?: uuid \| null }` (corpo opcional)                                          | 201 `WorkflowSummary` da cópia vinculada (`lastEditSource: "import"`). Projeto alheio ou excluído: 404. 409 `already_imported` (com `workflowId`) ou `own_listing`. Conta na cota de workflows (RN-15). 30 por hora por usuário (429 com `Retry-After`). |
+
+`CommunityListing`: `{ id, name, description, author: { name }, starCount, copyCount, agentCount, skillCount, thumbnail, sharedAt, updatedAt, starredByMe, mine, myCopyId }`. `myCopyId` é o id da cópia vinculada do usuário, ou `null`.
+
+Excluir a conta apaga as estrelas dela e desconta a contagem das listagens. Quando o original é apagado de vez, a listagem sai junto e as cópias viram workflows comuns.
+
 ## Tokens MCP
 
 Todas exigem sessão (cookie). O servidor MCP está em `/api/mcp` (ver `docs/mcp.md`); aqui estão a tabela, as rotas e o middleware `mcpBearerAuth` que o protege.
@@ -262,9 +292,10 @@ Formato: `agt_` + 43 caracteres base64url (32 bytes aleatórios). Uso: `Authoriz
 | Login social e ligar conta                                        | IP              | 10 por minuto                                                               |
 | API logada em geral                                               | usuário         | 300 por minuto                                                              |
 | `PUT /api/workflows/:id`                                          | usuário         | 120 por minuto                                                              |
-| `POST /api/workflows/import` e `PUT` acima de 1 MB                | usuário         | 30 por hora                                                                 |
+| `PUT` acima de 1 MB                                               | usuário         | 30 por hora                                                                 |
 | Criar token MCP                                                   | usuário         | 10 por hora                                                                 |
 | `POST /api/projects` e `POST /api/projects/:id/restore` (somados) | usuário         | 60 por hora                                                                 |
+| `POST /api/community/:listingId/import`                           | usuário         | 30 por hora                                                                 |
 | MCP                                                               | token / usuário | 120 / 300 por minuto                                                        |
 
 Renomear, reordenar e excluir projeto e mover workflow entram só no limite geral da API logada; o lote de `POST /api/workflows/move` (até 100 ids) conta como um pedido. Os limites de projetos são travas contra abuso, não limites de produto.

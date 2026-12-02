@@ -1399,3 +1399,13 @@
   left: var(--library-inset, 0px);
   transition: left var(--dur) var(--ease);
 }
+
+.canvas-root[data-readonly] .node-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvas-root[data-readonly] .skill-chip-remove,
+.canvas-root[data-readonly] .edge-delete {
+  display: none;
+}

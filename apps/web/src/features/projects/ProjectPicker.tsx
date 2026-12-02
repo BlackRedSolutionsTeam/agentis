@@ -22,12 +22,20 @@ interface ProjectPickerProps {
   total: number
   readOnly: boolean
   onSelect: (filter: ProjectFilter) => void
+  mode?: 'filter' | 'destination'
 }
 
 const OPTION =
   'flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors duration-(--dur-fast) ease-(--ease) hover:bg-surface-3 focus-visible:bg-surface-3 pointer-coarse:h-11 disabled:opacity-50'
 
-export function ProjectPicker({ filter, total, readOnly, onSelect }: ProjectPickerProps) {
+export function ProjectPicker({
+  filter,
+  total,
+  readOnly,
+  onSelect,
+  mode = 'filter',
+}: ProjectPickerProps) {
+  const destination = mode === 'destination'
   const [open, setOpen] = useState(false)
   const narrow = useMediaQuery('(max-width: 639px)')
   const list = useProjectList()
@@ -75,8 +83,13 @@ export function ProjectPicker({ filter, total, readOnly, onSelect }: ProjectPick
   }
 
   const body = (
-    <div role="listbox" aria-label="Filtrar por projeto" className="flex flex-col gap-0.5">
-      {option('all', <LayoutGrid size={15} aria-hidden="true" />, ALL_LABEL, total, ALL_FILTER)}
+    <div
+      role="listbox"
+      aria-label={destination ? 'Projeto de destino' : 'Filtrar por projeto'}
+      className="flex flex-col gap-0.5"
+    >
+      {!destination &&
+        option('all', <LayoutGrid size={15} aria-hidden="true" />, ALL_LABEL, total, ALL_FILTER)}
       {list.isPending ? (
         <Skeleton className="mx-2.5 my-1 h-6" />
       ) : (
@@ -100,19 +113,23 @@ export function ProjectPicker({ filter, total, readOnly, onSelect }: ProjectPick
         list.data?.unassignedCount ?? 0,
         NONE_FILTER,
       )}
-      <div className="bg-border my-1 h-px" role="separator" />
-      <button
-        type="button"
-        disabled={readOnly}
-        onClick={() => {
-          setOpen(false)
-          openNewProject()
-        }}
-        className={cn(OPTION, 'text-agent')}
-      >
-        <FolderPlus size={15} aria-hidden="true" />
-        Novo projeto
-      </button>
+      {!destination && (
+        <>
+          <div className="bg-border my-1 h-px" role="separator" />
+          <button
+            type="button"
+            disabled={readOnly}
+            onClick={() => {
+              setOpen(false)
+              openNewProject()
+            }}
+            className={cn(OPTION, 'text-agent')}
+          >
+            <FolderPlus size={15} aria-hidden="true" />
+            Novo projeto
+          </button>
+        </>
+      )}
     </div>
   )
 
@@ -121,7 +138,7 @@ export function ProjectPicker({ filter, total, readOnly, onSelect }: ProjectPick
       type="button"
       aria-haspopup="listbox"
       aria-expanded={open}
-      aria-label={`Projeto: ${label}`}
+      aria-label={`${destination ? 'Projeto de destino' : 'Projeto'}: ${label}`}
       onClick={() => {
         setOpen((value) => !value)
       }}
@@ -146,7 +163,7 @@ export function ProjectPicker({ filter, total, readOnly, onSelect }: ProjectPick
           onClose={() => {
             setOpen(false)
           }}
-          title="Projetos"
+          title={destination ? 'Projeto de destino' : 'Projetos'}
           sheetOnMobile
         >
           <div className="max-h-[60dvh] overflow-y-auto px-4 pt-2 pb-4">{body}</div>
@@ -160,8 +177,8 @@ export function ProjectPicker({ filter, total, readOnly, onSelect }: ProjectPick
       open={open}
       onOpenChange={setOpen}
       align="start"
-      portal
-      panelLabel="Projetos"
+      portal={!destination}
+      panelLabel={destination ? 'Projeto de destino' : 'Projetos'}
       className="max-h-[60dvh] w-64 overflow-y-auto"
       trigger={trigger}
     >

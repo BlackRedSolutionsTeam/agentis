@@ -8,6 +8,7 @@ import { preloadEditor } from '@/app/preloadEditor'
 import { cn } from '@/shared/ui/cn'
 import { relativeTime } from '@/shared/ui/relativeTime'
 import { GraphThumb } from '@/shared/ui/GraphThumb'
+import { CommunityBadge, isLinkedCopy } from '@/features/community'
 import { isPickClick, useCardDrag } from './cardDrag'
 import { WorkflowMenu, type WorkflowMenuHandlers } from './WorkflowMenu'
 
@@ -206,7 +207,12 @@ export function WorkflowCard({
           )}
         </div>
         <div className="absolute top-2 right-2 z-20">
-          <WorkflowMenu name={workflow.name} readOnly={readOnly} {...handlers} />
+          <WorkflowMenu
+            name={workflow.name}
+            readOnly={readOnly}
+            linked={isLinkedCopy(workflow.community)}
+            {...handlers}
+          />
         </div>
         <div className="flex flex-col gap-2 p-3">
           <InlineName
@@ -219,6 +225,7 @@ export function WorkflowCard({
             <Count icon={Bot} value={workflow.agentCount} label="agentes" />
             <Count icon={Network} value={workflow.delegationCount} label="delegações" />
             <Count icon={FileText} value={workflow.skillCount} label="skills" />
+            <CommunityBadge community={workflow.community} />
           </div>
           <p
             className="text-text-3 text-xs"

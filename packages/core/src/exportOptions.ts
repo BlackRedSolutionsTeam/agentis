@@ -1,14 +1,14 @@
-import { LIMITS as RUNTIME_LIMITS } from '@agentis/runtime'
 import { z } from 'zod'
 import { domainError, type DomainError } from './errors'
+import { EXPORT_OPTION_LIMITS } from './limits'
 import { err, ok, type Result } from './result'
 import type { ExportOptions } from './types'
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   delegationMode: 'central',
   board: true,
-  maxDepth: RUNTIME_LIMITS.maxDepth.default,
-  sessionTimeoutMinutes: RUNTIME_LIMITS.sessionTimeoutMinutes.default,
+  maxDepth: EXPORT_OPTION_LIMITS.maxDepth.default,
+  sessionTimeoutMinutes: EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.default,
   allowedCommands: [],
   codexSandboxNetwork: false,
 }
@@ -18,19 +18,23 @@ const FORBIDDEN_COMMAND = /[\r\n()*]/
 const allowedCommand = z
   .string()
   .min(1)
-  .max(RUNTIME_LIMITS.allowedCommands.maxLength)
+  .max(EXPORT_OPTION_LIMITS.allowedCommands.maxLength)
   .refine((value) => !FORBIDDEN_COMMAND.test(value), 'Comando com caractere não permitido.')
 
 export const exportOptionsSchema = z.object({
   delegationMode: z.enum(['central', 'sessions']),
   board: z.boolean(),
-  maxDepth: z.number().int().min(RUNTIME_LIMITS.maxDepth.min).max(RUNTIME_LIMITS.maxDepth.max),
+  maxDepth: z
+    .number()
+    .int()
+    .min(EXPORT_OPTION_LIMITS.maxDepth.min)
+    .max(EXPORT_OPTION_LIMITS.maxDepth.max),
   sessionTimeoutMinutes: z
     .number()
     .int()
-    .min(RUNTIME_LIMITS.sessionTimeoutMinutes.min)
-    .max(RUNTIME_LIMITS.sessionTimeoutMinutes.max),
-  allowedCommands: z.array(allowedCommand).max(RUNTIME_LIMITS.allowedCommands.max),
+    .min(EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.min)
+    .max(EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.max),
+  allowedCommands: z.array(allowedCommand).max(EXPORT_OPTION_LIMITS.allowedCommands.max),
   codexSandboxNetwork: z.boolean(),
 })
 
@@ -49,20 +53,20 @@ export function normalizeExportOptions(input: unknown): ExportOptions {
   const commands = Array.isArray(raw['allowedCommands']) ? raw['allowedCommands'] : []
   const valid = commands
     .filter((item): item is string => allowedCommand.safeParse(item).success)
-    .slice(0, RUNTIME_LIMITS.allowedCommands.max)
+    .slice(0, EXPORT_OPTION_LIMITS.allowedCommands.max)
   return {
     delegationMode: raw['delegationMode'] === 'sessions' ? 'sessions' : 'central',
     board: typeof raw['board'] === 'boolean' ? raw['board'] : DEFAULT_EXPORT_OPTIONS.board,
     maxDepth: clampInt(
       raw['maxDepth'],
-      RUNTIME_LIMITS.maxDepth.min,
-      RUNTIME_LIMITS.maxDepth.max,
+      EXPORT_OPTION_LIMITS.maxDepth.min,
+      EXPORT_OPTION_LIMITS.maxDepth.max,
       DEFAULT_EXPORT_OPTIONS.maxDepth,
     ),
     sessionTimeoutMinutes: clampInt(
       raw['sessionTimeoutMinutes'],
-      RUNTIME_LIMITS.sessionTimeoutMinutes.min,
-      RUNTIME_LIMITS.sessionTimeoutMinutes.max,
+      EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.min,
+      EXPORT_OPTION_LIMITS.sessionTimeoutMinutes.max,
       DEFAULT_EXPORT_OPTIONS.sessionTimeoutMinutes,
     ),
     allowedCommands: [...new Set(valid)],
@@ -86,7 +90,7 @@ export function mergeExportOptions(
   return err(
     domainError(
       'export-options-invalid',
-      `Opção de exportação inválida${field === undefined ? '' : ` (${field})`}: ${issue?.message ?? 'valor fora da faixa.'}`,
+      `Opção de delegação inválida${field === undefined ? '' : ` (${field})`}: ${issue?.message ?? 'valor fora da faixa.'}`,
       field,
     ),
   )

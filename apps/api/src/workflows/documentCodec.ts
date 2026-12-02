@@ -33,7 +33,3 @@ export function checkWorkspaceDocument(
   })
   return toCheck(parseAgentFile(text, Buffer.byteLength(text)))
 }
-
-export function checkAgentFileText(text: string): DocumentCheck {
-  return toCheck(parseAgentFile(text, Buffer.byteLength(text)))
-}

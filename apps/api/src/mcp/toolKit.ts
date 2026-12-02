@@ -72,14 +72,14 @@ function describeProblem(error: ProblemError): string {
       return `${error.detail.replace(/^Já existe um projeto chamado /, 'A project named ').replace(/\.$/, '')} already exists. Pick another name or use the existing project (list_projects).`
     case 'project_limit':
       return 'The account reached the safety limit of 1000 projects. Ask the user to delete one in the Agentis app before creating another.'
+    case 'workflow_linked':
+      return 'This workflow is a linked copy from the Agentis community: it is read-only and only receives updates from its author. Nothing was changed. Ask the user to click "Desvincular para editar" in the Agentis app (or duplicate_workflow to get an editable copy).'
     case 'storage_quota':
       return 'The account storage quota is full. Delete workflows with delete_workflow or shorten the content before writing more.'
     case 'document_too_large':
       return 'The workflow would exceed the 20 MB limit. Shorten instructions or supporting files.'
     case 'invalid_document':
       return `The change would produce an invalid workflow, so nothing was saved.${describeFieldProblems(error)}`
-    case 'invalid_agent_file':
-      return `The .agent content could not be imported.${describeFieldProblems(error)}`
     case 'validation_failed':
       return `Invalid input.${describeFieldProblems(error)}`
     default:

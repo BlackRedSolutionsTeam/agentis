@@ -34,6 +34,9 @@ const CASES: RouteCase[] = [
   { method: 'DELETE', path: '/api/workflows/:id' },
   { method: 'POST', path: '/api/workflows/:id/duplicate', body: () => ({}) },
   { method: 'POST', path: '/api/workflows/:id/restore' },
+  { method: 'GET', path: '/api/workflows/:id/community' },
+  { method: 'PUT', path: '/api/workflows/:id/community', body: () => ({ shared: true }) },
+  { method: 'POST', path: '/api/workflows/:id/detach' },
 ]
 
 const PROJECT_CASES: RouteCase[] = [
@@ -121,26 +124,6 @@ describe('isolamento por dono', () => {
     expect(body.items.map((item) => item.name)).toEqual(['Do intruso'])
     expect(body.total).toBe(1)
   })
-
-  it('importar nunca reaproveita o id do arquivo de outro usuário', async () => {
-    const created = await createWorkflow(t, owner)
-    const detail = await t.call(`/api/workflows/${created.id}`, { cookie: owner.cookie })
-    const document = z
-      .object({ document: z.record(z.string(), z.unknown()) })
-      .parse(await detail.json()).document
-    const text = JSON.stringify({
-      format: 'agentis.agent',
-      version: 2,
-      savedAt: new Date().toISOString(),
-      app: { name: 'Agentis', version: '0.1.0' },
-      workspace: document,
-    })
-    const response = await t.call('/api/workflows/import', { cookie: intruder.cookie, text })
-    expect(response.status).toBe(201)
-    const rows = await t.db.select().from(workflows)
-    expect(rows.filter((row) => row.id === created.id)).toHaveLength(1)
-    expect(rows).toHaveLength(2)
-  })
 })
 
 describe('isolamento de projetos', () => {
@@ -217,26 +200,13 @@ describe('isolamento de projetos', () => {
     expect((await workflowRow(mine.id))?.projectId).toBeNull()
   })
 
-  it('criar e importar com projectId alheio dão 404 e nada é gravado', async () => {
+  it('criar com projectId alheio dá 404 e nada é gravado', async () => {
     const foreign = await createProject(owner, 'Alheio')
     const created = await t.call('/api/workflows', {
       cookie: intruder.cookie,
       json: { name: 'Novo', projectId: foreign },
     })
     expect(created.status).toBe(404)
-    const source = await createWorkflow(t, owner)
-    const text = JSON.stringify({
-      format: 'agentis.agent',
-      version: 2,
-      savedAt: new Date().toISOString(),
-      app: { name: 'Agentis', version: '0.1.0' },
-      workspace: source.document,
-    })
-    const imported = await t.call(`/api/workflows/import?project=${foreign}`, {
-      cookie: intruder.cookie,
-      text,
-    })
-    expect(imported.status).toBe(404)
     const rows = await t.db.select().from(workflows).where(eq(workflows.ownerId, intruder.id))
     expect(rows).toHaveLength(0)
   })
@@ -256,7 +226,6 @@ describe('autenticação obrigatória', () => {
   const paths: [string, string][] = [
     ['GET', '/api/workflows'],
     ['POST', '/api/workflows'],
-    ['POST', '/api/workflows/import'],
     ['GET', '/api/workflows/00000000-0000-4000-8000-000000000000'],
     ['PUT', '/api/workflows/00000000-0000-4000-8000-000000000000'],
     ['DELETE', '/api/workflows/00000000-0000-4000-8000-000000000000'],

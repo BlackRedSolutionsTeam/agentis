@@ -48,6 +48,7 @@ const WORKFLOW: WorkflowSummary = {
   lastEditSource: 'web',
   thumbnail: null,
   projectId: A,
+  community: null,
 }
 
 function renderDialog() {

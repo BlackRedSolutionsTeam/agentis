@@ -1,16 +1,9 @@
-import type { AgentRole, Delegation, ExportTargetId, Id, Workspace } from './types'
+import type { AgentRole, Delegation, Id, Workspace } from './types'
 
 export const AGENT_ROLE_LABEL: Record<AgentRole, string> = {
   orchestrator: 'Orquestrador',
   subagent: 'Sub-agente',
   agent: 'Agente',
-}
-
-export const EXPORT_TARGET_LABEL: Record<ExportTargetId, string> = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex',
-  cursor: 'Cursor',
-  'gemini-cli': 'Gemini CLI',
 }
 
 export interface DelegationAnalysis {

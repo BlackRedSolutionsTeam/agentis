@@ -288,25 +288,6 @@ describe('workflows nos projetos', () => {
     expect((await t.call('/api/workflows?project=abc', { cookie: user.cookie })).status).toBe(422)
   })
 
-  it('importa direto no projeto', async () => {
-    const project = await createProject(t, user, { name: 'Acme' })
-    const created = await createWorkflow(t, user, { example: true })
-    const text = JSON.stringify({
-      format: 'agentis.agent',
-      version: 2,
-      savedAt: new Date().toISOString(),
-      app: { name: 'Agentis', version: '0.1.0' },
-      workspace: created.document,
-    })
-    const response = await t.call(`/api/workflows/import?project=${project.id}`, {
-      cookie: user.cookie,
-      text,
-    })
-    expect(response.status).toBe(201)
-    const body = await readJson(response, z.object({ summary: summarySchema }))
-    expect(body.summary.projectId).toBe(project.id)
-  })
-
   it('mover pelo PATCH não muda revision nem updatedAt e não publica evento', async () => {
     const project = await createProject(t, user, { name: 'Acme' })
     const created = await createWorkflow(t, user)

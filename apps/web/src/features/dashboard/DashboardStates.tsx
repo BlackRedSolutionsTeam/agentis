@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { FileUp, Plus, Sparkles } from 'lucide-react'
+import { Plus, Sparkles } from 'lucide-react'
 import { DURATION, EASE, useEffectsLevel, variants } from '@/shared/motion'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -30,11 +30,10 @@ export function CardSkeletons({ visible }: { visible: boolean }) {
 interface EmptyProps {
   onCreate: () => void
   onExample: () => void
-  onImport: () => void
   busy: boolean
 }
 
-export function EmptyDashboard({ onCreate, onExample, onImport, busy }: EmptyProps) {
+export function EmptyDashboard({ onCreate, onExample, busy }: EmptyProps) {
   const reduced = useEffectsLevel() === 'reduced'
   return (
     <motion.div
@@ -58,7 +57,8 @@ export function EmptyDashboard({ onCreate, onExample, onImport, busy }: EmptyPro
       <div className="flex flex-col gap-1">
         <h2 className="font-display text-xl font-semibold">Seu primeiro workflow</h2>
         <p className="text-text-2 text-[13px]">
-          Ligue agentes às skills que eles usam e exporte para sua IA.
+          Ligue agentes às skills que eles usam e use o workflow no Claude Code pelo MCP, como{' '}
+          {'/agentis:<nome>'}.
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
@@ -79,15 +79,6 @@ export function EmptyDashboard({ onCreate, onExample, onImport, busy }: EmptyPro
         >
           {busy ? <Spinner size={14} /> : <Sparkles size={14} aria-hidden="true" />}
           Carregar exemplo
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={busy}
-          onClick={onImport}
-          className="h-10 pointer-coarse:h-11"
-        >
-          <FileUp size={14} aria-hidden="true" />
-          Importar .agent
         </Button>
       </div>
     </motion.div>

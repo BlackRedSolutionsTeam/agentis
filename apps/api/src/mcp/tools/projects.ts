@@ -39,7 +39,7 @@ export function registerProjectReadTools(server: McpServer, context: McpContext)
     {
       title: 'List projects',
       description:
-        'List the projects (folders that group workflows) of the connected account in the order shown in the app, with how many workflows each holds and how many workflows have no project. Use it to find a projectId before create_workflow, duplicate_workflow, import_agent_file, move_workflow or list_workflows.',
+        'List the projects (folders that group workflows) of the connected account in the order shown in the app, with how many workflows each holds and how many workflows have no project. Use it to find a projectId before create_workflow, duplicate_workflow, move_workflow or list_workflows.',
       inputSchema: z.object({}),
       outputSchema: z.object({
         items: z.array(projectShape),

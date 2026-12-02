@@ -15,19 +15,40 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import type { Database } from '../db/client'
-import { projects, workflows } from '../db/schema'
+import { communityListings, projects, workflows } from '../db/schema'
 import { PROJECT_FILTER_NONE, type ListWorkflowsQuery } from '../contract'
 
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 export type Executor = Database | Transaction
-export type WorkflowRow = typeof workflows.$inferSelect
+export type WorkflowRecord = typeof workflows.$inferSelect
+export type WorkflowRow = WorkflowRecord & {
+  ownListingId: string | null
+  ownListingShared: boolean | null
+  following: boolean
+}
 export type NewWorkflowRow = typeof workflows.$inferInsert
 
 const activeProjectId = sql<
   string | null
 >`(select p.id from ${projects} as p where p.id = "workflows"."project_id" and p.deleted_at is null)`
 
-const workflowColumns = { ...getTableColumns(workflows), projectId: activeProjectId }
+const ownListingId = sql<
+  string | null
+>`(select l.id from ${communityListings} as l where l.workflow_id = "workflows"."id")`
+
+const ownListingShared = sql<
+  boolean | null
+>`(select l.shared from ${communityListings} as l where l.workflow_id = "workflows"."id")`
+
+const following = sql<boolean>`exists (select 1 from ${communityListings} as l join ${workflows} as o on o.id = l.workflow_id where l.id = "workflows"."source_listing_id" and l.shared and o.deleted_at is null)`
+
+const workflowColumns = {
+  ...getTableColumns(workflows),
+  projectId: activeProjectId,
+  ownListingId,
+  ownListingShared,
+  following,
+}
 
 function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`)
@@ -109,7 +130,7 @@ export async function findRestorable(
   ownerId: string,
   id: string,
   windowMinutes: number,
-): Promise<WorkflowRow | undefined> {
+): Promise<WorkflowRecord | undefined> {
   const [row] = await db
     .select()
     .from(workflows)
@@ -182,6 +203,7 @@ export async function clearDeleted(
     .set({
       deletedAt: null,
       projectId: sql`case when ${activeProjectId} is null then null else ${workflows.projectId} end`,
+      sourceListingId: sql`case when exists (select 1 from ${workflows} as other where other.owner_id = ${ownerId} and other.deleted_at is null and other.source_listing_id = "workflows"."source_listing_id") then null else ${workflows.sourceListingId} end`,
     })
     .where(and(eq(workflows.id, id), eq(workflows.ownerId, ownerId)))
     .returning(workflowColumns)
