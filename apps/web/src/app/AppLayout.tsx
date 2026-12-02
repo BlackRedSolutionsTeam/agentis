@@ -191,22 +191,24 @@ export function AppLayout() {
     <div className="bg-void flex h-full flex-col md:flex-row">
       {tablet && <Sidebar rail={!desktop} />}
       {!tablet && <MobileHeader />}
-      <main className="relative min-w-0 flex-1 overflow-y-auto">
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className="surface-backdrop" data-soft aria-hidden="true" />
         <div className="dot-grid" aria-hidden="true" />
-        <VerifyBanner />
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={pageKeyOf(location.pathname)}
-            variants={reduced ? variants.reducedFade : variants.pageEnter}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            className="relative"
-          >
-            <PresenceLocation>{outlet}</PresenceLocation>
-          </motion.div>
-        </AnimatePresence>
+        <div className="relative h-full overflow-y-auto">
+          <VerifyBanner />
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={pageKeyOf(location.pathname)}
+              variants={reduced ? variants.reducedFade : variants.pageEnter}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="relative"
+            >
+              <PresenceLocation>{outlet}</PresenceLocation>
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </main>
       <AnimatePresence>
         {showFab && (
