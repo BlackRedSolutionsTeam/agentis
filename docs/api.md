@@ -66,11 +66,14 @@ Os erros das rotas `/api/auth/*` vêm no formato do Better Auth (`{ "message", "
   "mcpUrl": "http://localhost:3000/api/mcp",
   "limits": { "storageBytesPerUser": 104857600, "workflowsPerUser": 200 },
   "emailVerificationRequired": true,
-  "password": { "minLength": 8, "maxLength": 128 }
+  "password": { "minLength": 8, "maxLength": 128 },
+  "captchaSiteKey": null
 }
 ```
 
 Google e GitHub só ficam `true` quando `*_CLIENT_ID` e `*_CLIENT_SECRET` do provedor estão no `.env`. Esconda o botão (ou desative com dica) quando for `false`. A política de senha vem daqui; não fixe os números na tela.
+
+`captchaSiteKey` é a chave pública do Cloudflare Turnstile, ou `null` quando o captcha está desligado. Ligado, `POST /api/auth/sign-in/email`, `/api/auth/sign-up/email` e `/api/auth/request-password-reset` exigem o token do widget no cabeçalho `x-captcha-response` (uso único). Sem o cabeçalho a resposta é 400 com `code: "MISSING_RESPONSE"`; token recusado, 403 com `code: "VERIFICATION_FAILED"`.
 
 `GET /api/health` devolve `{ "status": "ok", "version": "0.1.0" }`.
 

@@ -138,6 +138,7 @@ export const configSchema = z.object({
   password: z
     .object({ minLength: z.number().int(), maxLength: z.number().int() })
     .default({ minLength: 8, maxLength: 128 }),
+  captchaSiteKey: z.string().nullable().default(null),
 })
 
 export type AppConfig = z.infer<typeof configSchema>

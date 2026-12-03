@@ -39,12 +39,47 @@ describe('base da API', () => {
         mcpUrl: z.string(),
         emailVerificationRequired: z.boolean(),
         password: z.object({ minLength: z.number(), maxLength: z.number() }),
+        captchaSiteKey: z.string().nullable(),
       }),
     )
     expect(config.providers).toEqual({ google: false, github: false })
     expect(config.mcpUrl).toBe('http://localhost:3000/api/mcp')
     expect(config.emailVerificationRequired).toBe(true)
     expect(config.password).toEqual({ minLength: 8, maxLength: 128 })
+    expect(config.captchaSiteKey).toBeNull()
+  })
+
+  it('com Turnstile ligado, /api/config expõe só a chave do site e o login exige o captcha', async () => {
+    const withCaptcha = createTestApp({
+      env: { TURNSTILE_SITE_KEY: 'chave-do-site', TURNSTILE_SECRET_KEY: 'chave-secreta' },
+    })
+    const config = await readJson(
+      await withCaptcha.call('/api/config'),
+      z.object({ captchaSiteKey: z.string().nullable() }),
+    )
+    const body = JSON.stringify(config)
+    const paths = [
+      '/api/auth/sign-in/email',
+      '/api/auth/sign-up/email',
+      '/api/auth/request-password-reset',
+    ]
+    const responses = await Promise.all(
+      paths.map((path) =>
+        withCaptcha.call(path, {
+          json: { email: 'alguem@example.com', password: 'senha-qualquer-123', name: 'Alguém' },
+        }),
+      ),
+    )
+    const codes = await Promise.all(
+      responses.map(async (response) =>
+        readJson(response, z.object({ code: z.string() })).then((error) => error.code),
+      ),
+    )
+    await withCaptcha.close()
+    expect(config.captchaSiteKey).toBe('chave-do-site')
+    expect(body).not.toContain('chave-secreta')
+    expect(responses.map((response) => response.status)).toEqual([400, 400, 400])
+    expect(codes).toEqual(['MISSING_RESPONSE', 'MISSING_RESPONSE', 'MISSING_RESPONSE'])
   })
 
   it('GET /api/config liga o provedor só quando as duas chaves existem', async () => {

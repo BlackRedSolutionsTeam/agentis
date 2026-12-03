@@ -14,6 +14,8 @@ Em [/cadastro](https://agentis.blackred.com.br/cadastro) você cria a conta com 
 - **Reenviar verificação**: pela tela de login, se o link expirou.
 - Os botões de Google e GitHub só funcionam quando o provedor está ligado no servidor; senão, ficam desativados.
 
+Login, cadastro e "Esqueci a senha" passam por uma verificação de segurança da Cloudflare (Turnstile). Quase sempre ela termina sozinha em um ou dois segundos; se pedir, marque a caixa antes de enviar.
+
 Há limite de tentativas de login por IP e por e-mail. Se aparecer um erro de excesso de tentativas, espere o tempo informado.
 
 ## Esqueci a senha

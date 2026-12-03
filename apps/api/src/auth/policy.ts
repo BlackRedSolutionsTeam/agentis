@@ -7,6 +7,12 @@ export const VERIFY_EMAIL_TTL_SECONDS = 60 * 60
 export const RESET_PASSWORD_TTL_SECONDS = 60 * 30
 export const DELETE_ACCOUNT_TTL_SECONDS = 60 * 60
 
+export const CAPTCHA_ENDPOINTS = [
+  '/sign-up/email',
+  '/sign-in/email',
+  '/request-password-reset',
+] as const
+
 export const AUTH_RATE_RULES = {
   '/sign-in/email': { window: 60, max: 5 },
   '/sign-up/email': { window: 600, max: 3 },

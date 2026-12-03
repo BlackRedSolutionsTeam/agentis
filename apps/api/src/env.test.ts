@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedMcpHosts, loadEnv } from './env'
+import { allowedMcpHosts, loadEnv, turnstileKeys } from './env'
 
 const base = {
   DATABASE_URL: 'postgres://x',
@@ -60,5 +60,20 @@ describe('envio de e-mail desativado', () => {
   it('escuta em 127.0.0.1 por padrão e aceita API_HOST', () => {
     expect(loadEnv(base).API_HOST).toBe('127.0.0.1')
     expect(loadEnv({ ...base, API_HOST: '0.0.0.0' }).API_HOST).toBe('0.0.0.0')
+  })
+})
+
+describe('chaves do Turnstile', () => {
+  it('sem chaves o captcha fica desligado', () => {
+    expect(turnstileKeys(loadEnv(base))).toBeNull()
+  })
+
+  it('liga com as duas chaves', () => {
+    const env = loadEnv({ ...base, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'segredo' })
+    expect(turnstileKeys(env)).toEqual({ siteKey: 'site', secretKey: 'segredo' })
+  })
+
+  it('uma chave sem a outra é configuração inválida', () => {
+    expect(() => loadEnv({ ...base, TURNSTILE_SITE_KEY: 'site' })).toThrow(/TURNSTILE_SECRET_KEY/)
   })
 })

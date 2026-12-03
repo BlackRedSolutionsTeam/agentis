@@ -54,6 +54,10 @@ Os botões ficam desativados (com dica) até o par de chaves estar no `.env`; re
 
 URL de retorno (callback) em cada provedor, com `BETTER_AUTH_URL` como base: `http://localhost:5173/api/auth/callback/google` e `http://localhost:5173/api/auth/callback/github`. Em produção, troque pelo domínio público. Cada provedor só liga com o par completo.
 
+### Ativar o captcha (Cloudflare Turnstile)
+
+Login, cadastro e "Esqueci a senha" pedem o Turnstile quando `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` estão no `.env` (só uma das duas impede a API de subir). Sem elas, o captcha fica desligado. Crie o widget no painel da Cloudflare, em Turnstile, com o hostname de produção. Em dev, use as chaves de teste da Cloudflare, que sempre passam: `TURNSTILE_SITE_KEY=1x00000000000000000000AA` e `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`. Em produção a API também confere se o token foi emitido para o hostname de `WEB_ORIGIN`.
+
 ### Problemas comuns
 
 - Porta 5432 ocupada: pare o outro Postgres ou mude a porta no `compose.yaml` e no `.env`.

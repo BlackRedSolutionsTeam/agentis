@@ -18,6 +18,15 @@ describe('describeAuthError', () => {
     expect(describeAuthError({ status: 403 }, 'sign-in').kind).toBe('unverified')
   })
 
+  it('captcha recusado ou ausente não vira e-mail não verificado', () => {
+    expect(describeAuthError({ code: 'VERIFICATION_FAILED', status: 403 }, 'sign-in').kind).toBe(
+      'captcha',
+    )
+    expect(describeAuthError({ code: 'MISSING_RESPONSE', status: 400 }, 'sign-up').kind).toBe(
+      'captcha',
+    )
+  })
+
   it('limite de tentativas vem do status 429', () => {
     expect(describeAuthError({ status: 429 }).kind).toBe('rate-limit')
   })

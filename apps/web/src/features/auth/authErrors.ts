@@ -16,6 +16,7 @@ export type AuthFailureKind =
   | 'network'
   | 'weak-password'
   | 'last-method'
+  | 'captcha'
   | 'other'
 
 export interface AuthFailure {
@@ -26,7 +27,14 @@ export interface AuthFailure {
 const CREDENTIALS: AuthFailure = { kind: 'credentials', message: 'E-mail ou senha incorretos.' }
 const UNVERIFIED: AuthFailure = { kind: 'unverified', message: 'Confirme seu e-mail para entrar.' }
 
+const CAPTCHA: AuthFailure = {
+  kind: 'captcha',
+  message: 'Não deu para confirmar que você é humano. Tente de novo.',
+}
+
 const BY_CODE: Record<string, AuthFailure> = {
+  VERIFICATION_FAILED: CAPTCHA,
+  MISSING_RESPONSE: CAPTCHA,
   INVALID_EMAIL_OR_PASSWORD: CREDENTIALS,
   INVALID_PASSWORD: { kind: 'credentials', message: 'A senha atual não confere.' },
   EMAIL_NOT_VERIFIED: UNVERIFIED,

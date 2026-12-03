@@ -1,10 +1,10 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { haveIBeenPwned } from 'better-auth/plugins'
+import { captcha, haveIBeenPwned } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import type { Database } from '../db/client'
 import * as schema from '../db/schema'
-import { allowedWebOrigins, socialCredentials, type Env } from '../env'
+import { allowedWebOrigins, socialCredentials, turnstileKeys, type Env } from '../env'
 import type { Logger } from '../logger'
 import type { Mailer } from '../mail/mailer'
 import {
@@ -19,6 +19,7 @@ import { discardUnverifiedPasswordLogin } from './accountHooks'
 import { logAuthMessage } from './logLevel'
 import {
   AUTH_RATE_RULES,
+  CAPTCHA_ENDPOINTS,
   DELETE_ACCOUNT_TTL_SECONDS,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -53,6 +54,21 @@ function webLink(env: Env, path: string, token: string, param = 'token'): string
   const url = new URL(path, env.WEB_ORIGIN)
   url.searchParams.set(param, token)
   return url.toString()
+}
+
+function captchaPlugins(env: Env) {
+  const keys = turnstileKeys(env)
+  if (keys === null) return []
+  return [
+    captcha({
+      provider: 'cloudflare-turnstile',
+      secretKey: keys.secretKey,
+      endpoints: [...CAPTCHA_ENDPOINTS],
+      ...(env.NODE_ENV === 'production'
+        ? { allowedHostnames: [new URL(env.WEB_ORIGIN).hostname] }
+        : {}),
+    }),
+  ]
 }
 
 export function createAuth(deps: AuthDeps) {
@@ -162,6 +178,7 @@ export function createAuth(deps: AuthDeps) {
       haveIBeenPwned({
         enabled: env.CHECK_PWNED_PASSWORDS ?? env.NODE_ENV === 'production',
       }),
+      ...captchaPlugins(env),
     ],
   })
 }

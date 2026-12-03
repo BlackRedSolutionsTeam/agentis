@@ -10,4 +10,5 @@ export const FALLBACK_CONFIG: AppConfig = {
   mcpUrl: '',
   emailVerificationRequired: false,
   password: { minLength: 8, maxLength: 128 },
+  captchaSiteKey: null,
 }

@@ -9,6 +9,8 @@ import { describeAuthError } from './authErrors'
 import { AUTH_PATHS } from './authRoutes'
 import { validateEmail, validateName, validateNewPassword } from './authRules'
 import { SocialButtons } from './SocialButtons'
+import { CaptchaBox } from './CaptchaBox'
+import { captchaBlock, useCaptcha } from './useCaptcha'
 import { checkAll, useField } from './useField'
 
 export function SignUpPage() {
@@ -28,6 +30,7 @@ export function SignUpPage() {
   const [failure, setFailure] = useState<string | null>(null)
   const [exists, setExists] = useState(false)
   const [shakeKey, setShakeKey] = useState(0)
+  const captcha = useCaptcha()
 
   if (session.data !== null && !session.isPending) return <Navigate to="/app" replace />
 
@@ -40,6 +43,12 @@ export function SignUpPage() {
       { id: 'signup-password', field: password },
     ])
     if (!valid) return
+    const blocked = captchaBlock(captcha)
+    if (blocked !== null) {
+      setFailure(blocked)
+      setShakeKey((value) => value + 1)
+      return
+    }
     setBusy(true)
     setFailure(null)
     setExists(false)
@@ -48,7 +57,9 @@ export function SignUpPage() {
       name: name.value.trim(),
       email: address,
       password: password.value,
+      fetchOptions: { headers: captcha.headers() },
     })
+    captcha.reset()
     if (result.error !== null) {
       setBusy(false)
       const problem = describeAuthError(result.error, 'sign-up')
@@ -129,6 +140,7 @@ export function SignUpPage() {
             />
             <StrengthMeter password={password.value} policy={policy} />
           </div>
+          <CaptchaBox enabled={captcha.enabled} attach={captcha.attach} />
           <SubmitButton busy={busy} idleLabel="Criar conta" busyLabel="Criando conta…" />
         </form>
         <SocialButtons callbackPath="/app" onError={setFailure} onBusyChange={setSocialBusy} />

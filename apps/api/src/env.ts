@@ -24,8 +24,17 @@ const envSchema = z
     REQUIRE_EMAIL_VERIFICATION: booleanFlag.default(true),
     CHECK_PWNED_PASSWORDS: booleanFlag.optional(),
     TRUSTED_IP_HEADER: z.string().optional(),
+    TURNSTILE_SITE_KEY: z.string().optional(),
+    TURNSTILE_SECRET_KEY: z.string().optional(),
   })
   .superRefine((env, context) => {
+    if ((env.TURNSTILE_SITE_KEY === undefined) !== (env.TURNSTILE_SECRET_KEY === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['TURNSTILE_SECRET_KEY'],
+        message: 'o Turnstile precisa das duas chaves (TURNSTILE_SITE_KEY e TURNSTILE_SECRET_KEY)',
+      })
+    }
     if (env.NODE_ENV !== 'production') return
     if (env.MAIL_DRIVER === 'console') {
       context.addIssue({
@@ -64,6 +73,17 @@ export function socialCredentials(
   const clientId = provider === 'google' ? env.GOOGLE_CLIENT_ID : env.GITHUB_CLIENT_ID
   const clientSecret = provider === 'google' ? env.GOOGLE_CLIENT_SECRET : env.GITHUB_CLIENT_SECRET
   return clientId !== undefined && clientSecret !== undefined ? { clientId, clientSecret } : null
+}
+
+export interface TurnstileKeys {
+  siteKey: string
+  secretKey: string
+}
+
+export function turnstileKeys(env: Env): TurnstileKeys | null {
+  const siteKey = env.TURNSTILE_SITE_KEY
+  const secretKey = env.TURNSTILE_SECRET_KEY
+  return siteKey !== undefined && secretKey !== undefined ? { siteKey, secretKey } : null
 }
 
 const LOOPBACK_TWINS: Record<string, string> = {

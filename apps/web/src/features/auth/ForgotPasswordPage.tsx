@@ -10,6 +10,8 @@ import { AUTH_PATHS } from './authRoutes'
 import { validateEmail } from './authRules'
 import { MAIL_FADE } from './mailMotion'
 import { DevMailHint, EnvelopeDrawing, ResendRing } from './MailSent'
+import { CaptchaBox } from './CaptchaBox'
+import { captchaBlock, useCaptcha } from './useCaptcha'
 import { useCooldown } from './useCooldown'
 import { checkAll, useField } from './useField'
 
@@ -21,18 +23,30 @@ export function ForgotPasswordPage() {
   const [sent, setSent] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const cooldown = useCooldown()
+  const captcha = useCaptcha()
 
   async function send(): Promise<void> {
+    const blocked = captchaBlock(captcha)
+    if (blocked !== null) {
+      setFailure(blocked)
+      return
+    }
     setBusy(true)
     setFailure(null)
     const result = await authClient.requestPasswordReset({
       email: email.value.trim(),
       redirectTo: AUTH_PATHS.reset,
+      fetchOptions: { headers: captcha.headers() },
     })
+    captcha.reset()
     setBusy(false)
     if (result.error !== null) {
       const problem = describeAuthError(result.error, 'reset')
-      if (problem.kind === 'rate-limit' || problem.kind === 'network') {
+      if (
+        problem.kind === 'rate-limit' ||
+        problem.kind === 'network' ||
+        problem.kind === 'captcha'
+      ) {
         setFailure(problem.message)
         return
       }
@@ -106,6 +120,7 @@ export function ForgotPasswordPage() {
           </motion.form>
         )}
       </AnimatePresence>
+      <CaptchaBox enabled={captcha.enabled} attach={captcha.attach} />
     </AuthPage>
   )
 }

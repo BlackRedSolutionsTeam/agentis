@@ -199,6 +199,7 @@ export interface PublicConfig {
   limits: { storageBytesPerUser: number; workflowsPerUser: number }
   emailVerificationRequired: boolean
   password: { minLength: number; maxLength: number }
+  captchaSiteKey: string | null
 }
 
 export const SORT_FIELDS = ['updated', 'created', 'name'] as const

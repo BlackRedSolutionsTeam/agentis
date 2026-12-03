@@ -9,6 +9,8 @@ import { describeAuthError, describeProviderError } from './authErrors'
 import { AUTH_PATHS } from './authRoutes'
 import { nextPath, validateCurrentPassword, validateEmail } from './authRules'
 import { SocialButtons } from './SocialButtons'
+import { CaptchaBox } from './CaptchaBox'
+import { captchaBlock, useCaptcha } from './useCaptcha'
 import { checkAll, useField } from './useField'
 
 const RATE_LIMIT_COOLDOWN_S = 30
@@ -28,6 +30,7 @@ export function LoginPage() {
   )
   const [shakeKey, setShakeKey] = useState(0)
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null)
+  const captcha = useCaptcha()
 
   if (session.data !== null && !session.isPending) return <Navigate to={next} replace />
 
@@ -50,12 +53,20 @@ export function LoginPage() {
     ) {
       return
     }
+    const blocked = captchaBlock(captcha)
+    if (blocked !== null) {
+      setFailure(blocked)
+      setShakeKey((value) => value + 1)
+      return
+    }
     setBusy(true)
     setFailure(null)
     const result = await authClient.signIn.email({
       email: email.value.trim(),
       password: password.value,
+      fetchOptions: { headers: captcha.headers() },
     })
+    captcha.reset()
     if (result.error === null) {
       await session.refetch()
       void navigate(next, { replace: true })
@@ -124,6 +135,7 @@ export function LoginPage() {
               </Link>
             }
           />
+          <CaptchaBox enabled={captcha.enabled} attach={captcha.attach} />
           <SubmitButton busy={busy} idleLabel="Entrar" busyLabel="Entrando…" />
         </form>
         <SocialButtons callbackPath={next} onError={setFailure} onBusyChange={setSocialBusy} />
